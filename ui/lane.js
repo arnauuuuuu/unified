@@ -1,25 +1,28 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from "./vendor/preact.js";
 import { Icon } from "./icons.js";
 import {
+  AGENTS,
   FAILURE,
   NAME,
   SETUP,
   TERMINAL,
-  beingReviewed,
   clock,
   doing,
+  isLocked,
+  isWorking,
   loginCommand,
-  other,
+  names,
   plural,
   statusText,
   summary,
 } from "./text.js";
 
 /** El carril de una IA: su conversación, lo que hace ahora y los cambios que tiene listos. */
-export function Lane({ agent, info, entries, tool, strengths, proposal, conflicts, act }) {
+export function Lane({ agent, team, info, entries, tool, strengths, proposal, conflicts, zoomed, onZoom, act }) {
   const lane = info?.[agent];
   const working = lane?.status === "working";
-  const flow = usePinnedToBottom();
+  const others = team.filter((other) => other !== agent);
+  const flow = usePinnedToBottom(Boolean(info));
   const blocks = useMemo(() => toBlocks(entries, agent), [entries, agent]);
   const lastFailure = blocks.findLast((block) => block.type === "failure");
   const lastReview = blocks.findLast((block) => block.type === "review");
@@ -33,17 +36,17 @@ export function Lane({ agent, info, entries, tool, strengths, proposal, conflict
         return html`<div class="prose" dangerouslySetInnerHTML=${{ __html: block.html }} />`;
       case "request":
         return html`<div class="request">
-          <p class="who">${block.lane ? "Tú" : "Tú, a las dos"}</p>
+          <p class="who">${block.to.length > 2 ? `Tú, a ${names(block.to)}` : block.to.length > 1 ? "Tú, a las dos" : "Tú"}</p>
           <p class="text">${block.text}</p>
         </div>`;
       case "tasks":
         return html`<${Tasks} tasks=${block.tasks} />`;
       case "review":
-        return html`<${Review} ...${{ block, info, agent, act }} current=${block === lastReview} />`;
+        return html`<${Review} ...${{ block, info, act }} current=${block === lastReview} />`;
       case "applied":
         return html`<${Applied} ...${{ block, agent, act }} />`;
       case "failure":
-        return html`<${Failure} ...${{ block, agent, tool, act }}
+        return html`<${Failure} ...${{ block, agent, others, info, tool, act }}
           current=${lane?.status === "failed" && block === lastFailure} />`;
       default:
         return html`<p class="notice">${block.text}</p>`;
@@ -57,14 +60,16 @@ export function Lane({ agent, info, entries, tool, strengths, proposal, conflict
         <p class="state" aria-live="polite">${info ? statusText(info, agent) : toolText(tool)}</p>
         ${working && html`<${Clock} since=${lane.since} />`}
         ${working && html`<button class="quiet" onClick=${() => act.stop(agent)}>${Icon.stop}Parar</button>`}
+        ${onZoom && html`<button class="quiet zoom" onClick=${onZoom} aria-label=${zoomed ? "Ver todas" : `Ampliar a ${NAME[agent]}`}
+          title=${zoomed ? "Ver todas" : "Ampliar"}>${zoomed ? Icon.shrink : Icon.expand}</button>`}
       </header>
       <div class="flow" ref=${flow} tabindex="-1">
         ${blocks.map((block, index) => html`<div class="block" key=${block.id}>${view(block, index)}</div>`)}
         ${!info && tool?.state === "ready" && html`<${Strengths} text=${strengths} act=${act} />`}
         ${!info && tool && tool.state !== "ready" && html`<${Setup} agent=${agent} tool=${tool} act=${act} />`}
-        ${proposal && html`<${Proposal} ...${{ agent, proposal, act }} />`}
+        ${proposal && html`<${Proposal} ...${{ agent, team: info.plan.team, proposal, act }} />`}
       </div>
-      ${lane?.changes.length > 0 && html`<${Changes} ...${{ agent, info, conflicts, act }} />`}
+      ${lane?.changes.length > 0 && html`<${Changes} ...${{ agent, others, info, conflicts, act }} />`}
     </section>
   `;
 }
@@ -73,7 +78,7 @@ export function Lane({ agent, info, entries, tool, strengths, proposal, conflict
 function toBlocks(entries, agent) {
   const blocks = [];
   for (const entry of entries) {
-    if (entry.lane && entry.lane !== agent) continue;
+    if (entry.lane ? entry.lane !== agent : entry.to && !entry.to.includes(agent)) continue;
     const last = blocks.at(-1);
     if (entry.type !== "action") blocks.push(entry);
     else if (last?.type === "actions") last.items.push(entry);
@@ -83,7 +88,7 @@ function toBlocks(entries, agent) {
 }
 
 /** Sigue lo último mientras el usuario no suba a leer algo. */
-function usePinnedToBottom() {
+function usePinnedToBottom(enabled) {
   const ref = useRef();
   const pinned = useRef(true);
   useEffect(() => {
@@ -93,7 +98,7 @@ function usePinnedToBottom() {
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
   useLayoutEffect(() => {
-    if (pinned.current) ref.current.scrollTop = ref.current.scrollHeight;
+    if (enabled && pinned.current) ref.current.scrollTop = ref.current.scrollHeight;
   });
   return ref;
 }
@@ -150,14 +155,31 @@ const Tasks = ({ tasks }) => html`
   </div>
 `;
 
-function Review({ block, info, agent, act, current }) {
-  const author = other(agent);
-  const busy = info[author].status === "working";
+/** Un botón si solo hay a quién; si hay varias, una lista para elegir. */
+function Give({ label, among, isBusy = () => false, onGive }) {
+  if (among.length < 2) {
+    return among.map((agent) => html`<button disabled=${isBusy(agent)} onClick=${() => onGive(agent)}>${label} ${NAME[agent]}</button>`);
+  }
+  const onChange = (event) => {
+    const agent = event.target.value;
+    event.target.value = "";
+    onGive(agent);
+  };
+  return html`
+    <select class="give" aria-label=${label} value="" disabled=${among.every(isBusy)} onChange=${onChange}>
+      <option value="" hidden>${label}…</option>
+      ${among.map((agent) => html`<option value=${agent} disabled=${isBusy(agent)}>${NAME[agent]}</option>`)}
+    </select>
+  `;
+}
+
+function Review({ block, info, act, current }) {
+  const { author } = block;
   return html`
     <div class="card">
       <h3>Lo que ve en el trabajo de ${NAME[author]}</h3>
       <div class="prose" dangerouslySetInnerHTML=${{ __html: block.html }} />
-      ${current && html`<button disabled=${busy} onClick=${() => act.fix(agent)}>Que lo corrija ${NAME[author]}</button>`}
+      ${current && html`<button disabled=${isLocked(info, author)} onClick=${() => act.fix(block.id)}>Que lo corrija ${NAME[author]}</button>`}
     </div>
   `;
 }
@@ -170,9 +192,11 @@ const Applied = ({ block, agent, act }) => html`
   </p>
 `;
 
-function Failure({ block, agent, tool, act, current }) {
+function Failure({ block, agent, others, info, tool, act, current }) {
   const setup = SETUP[agent];
-  const peer = NAME[other(agent)];
+  const { order } = info[agent];
+  // Lo que toca su propia copia solo puede hacerlo ella, y nadie revisa lo suyo.
+  const able = ["fix", "resolve"].includes(order?.type) ? [] : others.filter((other) => other !== order?.author);
   const stopped = block.kind === "stopped";
   const known = block.kind !== "other" && !stopped;
   const title = stopped ? block.message : FAILURE[block.kind](agent);
@@ -183,8 +207,8 @@ function Failure({ block, agent, tool, act, current }) {
       ${current && block.kind === "logged_out" && html`<${Login} agent=${agent} tool=${tool} />`}
       ${current && block.kind === "not_installed" && html`<${Command} text=${setup.install} before=${`Instálalo desde ${TERMINAL}:`} />`}
       ${current && html`<div class="buttons">
-        <button onClick=${() => act.retry(agent, false)}>Reintentar</button>
-        ${known && html`<button onClick=${() => act.retry(agent, true)}>Pasárselo a ${peer}</button>`}
+        <button onClick=${() => act.retry(agent)}>Reintentar</button>
+        ${known && html`<${Give} label="Pasárselo a" among=${able} isBusy=${(other) => isLocked(info, other)} onGive=${(other) => act.retry(agent, other)} />`}
       </div>`}
     </div>
   `;
@@ -239,9 +263,11 @@ function Command({ before, text }) {
 }
 
 /** Las tareas que le tocarían, antes de que el usuario dé el visto bueno. */
-function Proposal({ agent, proposal, act }) {
+function Proposal({ agent, team, proposal, act }) {
   const mine = proposal.map((task, index) => ({ ...task, index })).filter((task) => task.agent === agent);
-  const [to, arrow] = [NAME[other(agent)], agent === "claude" ? Icon.right : Icon.left];
+  const others = team.filter((other) => other !== agent);
+  const toRight = AGENTS.indexOf(agent) < AGENTS.indexOf(others[0]);
+  const give = (task, agent) => act.editTask(task.index, { agent });
   return html`
     <div class="proposal">
       <h3>${mine.length ? "Le tocaría" : "En este reparto no tiene tareas"}</h3>
@@ -250,13 +276,15 @@ function Proposal({ agent, proposal, act }) {
           <div class="card" key=${task.index}>
             <details>
               <summary>${task.title}</summary>
-              <textarea aria-label="Instrucciones" rows="6" value=${task.instructions}
+              <textarea aria-label="Instrucciones" rows="6" value=${task.instructions} placeholder="Tu mensaje, tal cual. Si quieres, añade algo."
                 onInput=${(e) => act.editTask(task.index, { instructions: e.target.value })} />
             </details>
             <div class="buttons">
-              <button class="quiet" onClick=${() => act.editTask(task.index, { agent: other(agent) })}>
-                ${agent === "gpt" && arrow}Pasar a ${to}${agent === "claude" && arrow}
-              </button>
+              ${others.length === 1
+                ? html`<button class="quiet" onClick=${() => give(task, others[0])}>
+                    ${!toRight && Icon.left}Pasar a ${NAME[others[0]]}${toRight && Icon.right}
+                  </button>`
+                : html`<${Give} label="Pasar a" among=${others} onGive=${(other) => give(task, other)} />`}
               <button class="quiet" onClick=${() => act.editTask(task.index, null)}>Quitar</button>
             </div>
           </div>
@@ -266,10 +294,9 @@ function Proposal({ agent, proposal, act }) {
   `;
 }
 
-function Changes({ agent, info, conflicts, act }) {
-  const { changes, status } = info[agent];
-  const peer = other(agent);
-  const locked = status === "working" || beingReviewed(info, agent);
+function Changes({ agent, others, info, conflicts, act }) {
+  const { changes } = info[agent];
+  const locked = isLocked(info, agent);
   const total = (key) => changes.reduce((sum, file) => sum + file[key], 0);
   return html`
     <footer>
@@ -287,7 +314,7 @@ function Changes({ agent, info, conflicts, act }) {
           <span class="removed">−${total("removed")}</span>
         </button>
         ${!locked && !conflicts && html`<div class="buttons">
-          <button disabled=${info[peer].status === "working"} onClick=${() => act.review(agent)}>Que lo revise ${NAME[peer]}</button>
+          <${Give} label="Que lo revise" among=${others} isBusy=${(other) => isWorking(info, other)} onGive=${(other) => act.review(agent, other)} />
           <button class="primary" onClick=${() => act.apply(agent)}>Pasar a mi proyecto</button>
         </div>`}
       </div>

@@ -12,6 +12,7 @@ mod disk;
 pub mod engine;
 mod gate;
 pub mod job;
+pub mod local;
 mod looks;
 pub mod mirror;
 mod process;

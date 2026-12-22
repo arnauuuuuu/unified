@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     agent::{Agent, Each},
     disk,
+    local::Local,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -39,13 +40,6 @@ pub struct AgentSettings {
     pub model: Option<String>,
     /// Ruta del programa, si no está donde se espera.
     pub program: Option<PathBuf>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Local {
-    /// Dirección del programa que la tiene, como `http://localhost:11434`.
-    pub url: String,
-    pub model: String,
 }
 
 impl Default for Settings {

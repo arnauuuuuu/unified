@@ -3,9 +3,21 @@ import { api, onEngine } from "./api.js";
 import { Confirm, Diff, Settings } from "./dialogs.js";
 import { Icon, Mark } from "./icons.js";
 import { Lane } from "./lane.js";
-import { AGENTS, NAME, beingReviewed, jobState, statusText } from "./text.js";
+import { AGENTS, NAME, involved, isLocked, isMany, jobState, lanesOf, names, number, statusText } from "./text.js";
 
 const EMPTY = { settings: null, tools: null, project: null, projects: [], jobs: [], current: null, entries: {} };
+
+/** Las que eligió la última vez, para proponerlas en el siguiente encargo. */
+const LAST_PICKED = "elegidas";
+
+/** Para quién es el próximo mensaje mientras el usuario no elija: quienes ya están en ello. */
+function firstPicked(info, team) {
+  if (!isMany(team)) return team;
+  const own = info ? involved(info) : [];
+  const before = own.length ? own : (localStorage.getItem(LAST_PICKED) ?? "").split(" ");
+  const picked = team.filter((agent) => before.includes(agent));
+  return picked.length ? picked : team;
+}
 
 /** Aplica a la pantalla un aviso del motor. */
 function reduce(state, event) {
@@ -36,8 +48,14 @@ function App() {
   const [conflicts, setConflicts] = useState({});
   const [draftPlan, setDraftPlan] = useState(null);
   const [removing, setRemoving] = useState([]);
+  const [choices, setChoices] = useState({});
+  const [zoom, setZoom] = useState(null);
   const { settings, tools, project, jobs, current } = state;
+  const team = settings?.team ?? [];
   const info = jobs.find((job) => job.id === current);
+  // Lo que se elige va con cada encargo; el que aún no existe, con su proyecto.
+  const choice = { picked: firstPicked(info, team), split: true, ...choices[current ?? project?.path] };
+  const choose = (choice, id = current ?? project.path) => setChoices((old) => ({ ...old, [id]: choice }));
   const patch = (changes) => setState((old) => ({ ...old, ...changes }));
 
   const attempt = async (work) => {
@@ -60,7 +78,7 @@ function App() {
   }, []);
 
   // Al volver de la terminal, puede que ya esté instalado o con la sesión iniciada.
-  const allReady = tools && !tools.git_problem && AGENTS.every((agent) => tools[agent].state === "ready");
+  const allReady = tools && !tools.git_problem && team.every((agent) => tools[agent].state === "ready");
   useEffect(() => {
     if (!tools || allReady) return;
     addEventListener("focus", detectTools);
@@ -90,6 +108,7 @@ function App() {
   useEffect(() => setDraftPlan(info?.plan?.tasks ?? null), [planKey]);
 
   const select = (id) => {
+    setZoom(null);
     patch({ current: id, entries: {} });
     if (!id) return;
     attempt(async () => {
@@ -114,14 +133,16 @@ function App() {
     detectTools,
     openSettings: () => setDialog("settings"),
     stop: (agent) => attempt(() => api.stop(current, agent)),
-    review: (author) => attempt(() => api.review(current, author)),
-    fix: (reviewer) => attempt(() => api.fix(current, reviewer)),
-    retry: (agent, handOver) => attempt(() => api.retry(current, agent, handOver)),
+    review: (author, reviewer) => attempt(() => api.review(current, author, reviewer)),
+    fix: (entry) => attempt(() => api.fix(current, entry)),
+    retry: (agent, to) => attempt(() => api.retry(current, agent, to)),
     resolve: (agent) => (clash(agent, null), attempt(() => api.resolve(current, agent))),
-    apply: (agent) =>
+    apply: (...agents) =>
       attempt(async () => {
-        const done = await api.apply(current, agent);
-        clash(agent, done.result === "conflicts" ? done.files : null);
+        for (const agent of agents) {
+          const done = await api.apply(current, agent);
+          clash(agent, done.result === "conflicts" ? done.files : null);
+        }
       }),
     undo: (entry) =>
       attempt(async () => {
@@ -147,7 +168,7 @@ function App() {
   const removeJob = (job) =>
     setDialog({
       confirm: "¿Borrar este encargo?",
-      text: "Se borran la conversación y las copias de las dos IA. Lo que ya esté en tu proyecto se queda.",
+      text: "Se borran la conversación y las copias de las IA. Lo que ya esté en tu proyecto se queda.",
       action: "Borrar",
       onConfirm: async () => {
         // Si el proyecto es enorme tarda unos segundos, sobre todo en Windows.
@@ -162,29 +183,51 @@ function App() {
     attempt(async () => {
       await api.saveSettings({ ...settings, last_project: project?.path ?? null });
       patch({ settings });
+      // Si ha añadido alguna, es para usarla: que salga marcada.
+      if (String(settings.team) !== String(team)) (localStorage.removeItem(LAST_PICKED), setChoices({}));
       detectTools();
       return true;
     });
 
+  // Con más de dos, solo las que pintan algo: las elegidas y las que ya han hecho algo o, si hay
+  // un reparto por aprobar, las que tienen tareas.
+  const lanesNow = () => {
+    if (!isMany(team)) return info ? lanesOf(info, team) : team;
+    const proposed = info?.plan && draftPlan?.map((task) => task.agent);
+    if (proposed?.length) return AGENTS.filter((agent) => proposed.includes(agent) || info[agent].changes.length);
+    const picked = team.filter((agent) => choice.picked.includes(agent));
+    return AGENTS.filter((agent) => picked.includes(agent) || (info && lanesOf(info, team).includes(agent)));
+  };
+
   if (!settings) return error && html`<${Toast} text=${error} />`;
+  const lanes = lanesNow();
+  const shown = lanes.length > 2 && lanes.includes(zoom) ? [zoom] : lanes;
+  // Con muchas, ir una por una a pasar lo que han hecho se hace largo.
+  const ready = info && lanes.length > 2 ? lanes.filter((agent) => info[agent].changes.length && !isLocked(info, agent)) : [];
   const lane = (agent) => html`<${Lane}
     key=${`${agent}/${current}`}
     agent=${agent}
+    team=${team}
     info=${info}
     entries=${info ? Object.values(state.entries) : []}
     tool=${tools?.[agent]}
     strengths=${settings[agent].strengths}
     proposal=${info?.plan && draftPlan}
     conflicts=${conflicts[`${current}/${agent}`]}
+    zoomed=${shown.length < lanes.length}
+    onZoom=${lanes.length > 2 && (() => setZoom(zoom ? null : agent))}
     act=${act}
   />`;
 
   return html`
-    <${Sidebar} ...${{ state, removing, select, openProject, removeJob, openSettings: act.openSettings }} />
+    <${Sidebar} ...${{ state, team, removing, select, openProject, removeJob, openSettings: act.openSettings }} />
     <main>
-      <div class="lanes">
-        ${AGENTS.map(lane)}
-        <p class="project-node" title=${project?.path}>${project?.name ?? "Tu proyecto"}</p>
+      <div class="lanes n${shown.length}">
+        <div class="grid">${shown.map(lane)}</div>
+        <p class="project-node" title=${project?.path}>
+          <span>${project?.name ?? "Tu proyecto"}</span>
+          ${ready.length > 1 && html`<button class="link" title="Lo de ${names(ready)}" onClick=${() => act.apply(...ready)}>Pasar todo</button>`}
+        </p>
       </div>
       ${tools?.git_problem && html`<p class="notice" role="alert">${tools.git_problem}</p>`}
       ${!project
@@ -192,12 +235,12 @@ function App() {
         : info?.plan
           ? html`<${PlanBar}
               plan=${info.plan}
-              planner=${settings.planner}
               empty=${!draftPlan?.length}
               onDrop=${() => attempt(() => api.dropPlan(current))}
+              onAll=${() => attempt(() => api.useAll(current))}
               onStart=${() => attempt(() => api.startPlan(current, draftPlan))}
             />`
-          : html`<${Composer} key=${current ?? project.path} ...${{ project, info, tools, settings, attempt, select }} />`}
+          : html`<${Composer} key=${current ?? project.path} ...${{ project, info, tools, settings, choice, choose, attempt, select }} />`}
     </main>
     ${error && html`<${Toast} text=${error} onClose=${() => setError(null)} />`}
     ${dialog === "settings" &&
@@ -216,7 +259,7 @@ function App() {
 }
 
 function DiffActions({ agent, info, act, onOpen, onDone }) {
-  const locked = info[agent].status === "working" || beingReviewed(info, agent);
+  const locked = isLocked(info, agent);
   return html`
     <button class="quiet" onClick=${onOpen}>Abrir su copia</button>
     <button class="quiet" disabled=${locked} onClick=${() => act.discard(agent)}>Descartar…</button>
@@ -224,7 +267,7 @@ function DiffActions({ agent, info, act, onOpen, onDone }) {
   `;
 }
 
-function Sidebar({ state, removing, select, openProject, removeJob, openSettings }) {
+function Sidebar({ state, team, removing, select, openProject, removeJob, openSettings }) {
   const { project, projects, jobs, current } = state;
   const menu = useRef();
   const choose = (path) => ((menu.current.open = false), openProject(path));
@@ -232,7 +275,7 @@ function Sidebar({ state, removing, select, openProject, removeJob, openSettings
     <aside>
       <details class="projects" ref=${menu}>
         <summary>
-          <${Mark} />
+          <${Mark} lanes=${team.map((agent) => [agent])} />
           <span class="name">${project?.name ?? "Abrir un proyecto"}</span>
           ${Icon.chevrons}
         </summary>
@@ -247,22 +290,22 @@ function Sidebar({ state, removing, select, openProject, removeJob, openSettings
       </details>
       ${project && html`<button class="new" aria-current=${current ? null : "true"} onClick=${() => select(null)}>${Icon.plus}Nuevo encargo</button>`}
       <nav aria-label="Encargos">
-        ${jobs.map((job) => html`<${JobRow} key=${job.id} job=${job} active=${job.id === current} removing=${removing.includes(job.id)} onSelect=${() => select(job.id)} onRemove=${() => removeJob(job)} />`)}
+        ${jobs.map((job) => html`<${JobRow} key=${job.id} job=${job} lanes=${lanesOf(job, team)} active=${job.id === current} removing=${removing.includes(job.id)} onSelect=${() => select(job.id)} onRemove=${() => removeJob(job)} />`)}
       </nav>
       <button class="quiet settings" onClick=${openSettings}>${Icon.sliders}Ajustes</button>
     </aside>
   `;
 }
 
-function JobRow({ job, active, removing, onSelect, onRemove }) {
-  const status = AGENTS.map((agent) => `${NAME[agent]}: ${statusText(job, agent).toLowerCase()}`).join(". ");
+function JobRow({ job, lanes, active, removing, onSelect, onRemove }) {
+  const status = lanes.map((agent) => `${NAME[agent]}: ${statusText(job, agent).toLowerCase()}`).join(". ");
   // El punto de la U se llena cuando lo que han hecho ya está en el proyecto.
   const joined =
     AGENTS.some((agent) => job[agent].report?.changed_files) && AGENTS.every((agent) => !job[agent].changes.length);
   return html`
     <div class="job">
       <button aria-current=${active ? "true" : null} title=${job.title} disabled=${removing} onClick=${onSelect}>
-        <${Mark} claude=${job.claude.status} gpt=${job.gpt.status} joined=${joined} title=${status} />
+        <${Mark} lanes=${lanes.map((agent) => [agent, job[agent].status])} joined=${joined} title=${status} />
         <span class="title">${job.title}</span>
         <span class="when">${removing ? "Borrando…" : jobState(job)}</span>
       </button>
@@ -281,23 +324,31 @@ const OpenProject = ({ onOpen }) => html`
   </div>
 `;
 
-const PlanBar = ({ plan, planner, empty, onDrop, onStart }) => html`
-  <div class="bar">
-    <p><strong>${NAME[planner]} propone este reparto.</strong> ${plan.summary}</p>
-    <button onClick=${onDrop}>Descartar</button>
-    <button class="primary" disabled=${empty} onClick=${onStart}>Empezar</button>
-  </div>
-`;
+function PlanBar({ plan, empty, onDrop, onAll, onStart }) {
+  const needed = AGENTS.filter((agent) => plan.tasks.some((task) => task.agent === agent));
+  const enough = needed.length < plan.team.length;
+  const who = plan.by ? NAME[plan.by] : "Tu IA local";
+  const says = !enough
+    ? "propone este reparto"
+    : `cree que basta con ${needed.length === 1 ? names(needed) : `${number(needed.length)}: ${names(needed)}`}`;
+  return html`
+    <div class="bar">
+      <p><strong>${who} ${says}.</strong> ${plan.summary}</p>
+      <button onClick=${onDrop}>Descartar</button>
+      ${enough && html`<button onClick=${onAll}>Usar las ${number(plan.team.length)} igualmente</button>`}
+      <button class="primary" disabled=${empty} onClick=${onStart}>Empezar</button>
+    </div>
+  `;
+}
 
 const drafts = new Map();
 
-function Composer({ project, info, tools, settings, attempt, select }) {
+function Composer({ project, info, tools, settings, choice, choose, attempt, select }) {
   const key = info?.id ?? project.path;
-  const [text, setText] = useState(drafts.get(key)?.text ?? "");
-  const [target, setTarget] = useState(drafts.get(key)?.target ?? "split");
+  const [text, setText] = useState(drafts.get(key) ?? "");
   const [sending, setSending] = useState(false);
   const area = useRef();
-  useEffect(() => void drafts.set(key, { text, target }), [text, target]);
+  useEffect(() => void drafts.set(key, text), [text]);
   useEffect(() => {
     const el = area.current;
     el.style.height = "auto";
@@ -305,34 +356,35 @@ function Composer({ project, info, tools, settings, attempt, select }) {
   }, [text]);
   useEffect(() => area.current.focus(), []);
 
-  const targets = {
-    split: ["Repartir", `${NAME[settings.planner]} propone quién hace qué y luego trabajan a la vez.`],
-    both: ["Las dos", "Hacen lo mismo cada una por su lado, para que elijas."],
-    claude: ["Claude", "Solo lo recibe Claude."],
-    gpt: ["GPT", "Solo lo recibe GPT."],
-  };
-  const needs = AGENTS.includes(target) ? [target] : AGENTS;
-  const missing = tools && needs.find((agent) => tools[agent].state === "missing");
-  const busy = info && needs.find((agent) => info[agent].status === "working" || beingReviewed(info, agent));
-  const why = missing
-    ? `Falta instalar el programa de ${NAME[missing]}.`
-    : busy
-      ? needs.length > 1
-        ? "Espera a que acaben, o escribe solo a la que esté libre."
-        : `Espera a que ${NAME[busy]} acabe, o páralo.`
-      : null;
+  const { team, planner } = settings;
+  const split = choice.split;
+  const picked = team.filter((agent) => choice.picked.includes(agent));
+  const missing = tools && picked.find((agent) => tools[agent].state === "missing");
+  const busy = info && picked.find((agent) => isLocked(info, agent));
+  const why = !picked.length
+    ? "Elige al menos una."
+    : missing
+      ? `Falta instalar el programa de ${NAME[missing]}.`
+      : busy
+        ? picked.length > 1
+          ? "Espera a que acaben, o escribe solo a la que esté libre."
+          : `Espera a que ${NAME[busy]} acabe, o páralo.`
+        : null;
   const ready = tools && !why && !sending && text.trim();
 
   const send = async () => {
     if (!ready) return;
     setSending(true);
-    const id = await attempt(() => api.send(project.path, info?.id ?? null, target, text));
+    const id = await attempt(() => api.send(project.path, info?.id ?? null, picked, split, text));
     setSending(false);
     if (!id) return;
     setText("");
+    // Tras un reparto siguen las que tengan tareas, que pueden ser menos.
+    choose(isMany(team) && split && picked.length > 1 ? { split } : choice, id);
     if (!info) {
+      if (isMany(team)) localStorage.setItem(LAST_PICKED, picked.join(" "));
       drafts.delete(key);
-      drafts.set(id, { text: "", target });
+      choose({}, key);
       select(id);
     }
   };
@@ -341,6 +393,15 @@ function Composer({ project, info, tools, settings, attempt, select }) {
     event.preventDefault();
     send();
   };
+
+  const by = NAME[picked.includes(planner) ? planner : picked[0]];
+  const hint = {
+    one: `Solo lo recibe ${NAME[picked[0]]}.`,
+    same: "Hacen lo mismo cada una por su lado, para que elijas.",
+    split: settings.local
+      ? "Primero, tu IA local mira si merece la pena repartirlo."
+      : `${by} propone quién hace qué y luego trabajan a la vez.`,
+  }[picked.length < 2 ? "one" : split ? "split" : "same"];
 
   return html`
     <form class="composer" onSubmit=${(event) => (event.preventDefault(), send())}>
@@ -354,18 +415,57 @@ function Composer({ project, info, tools, settings, attempt, select }) {
         onKeyDown=${onKeyDown}
       />
       <div class="controls">
-        <div class="targets" role="radiogroup" aria-label="Para quién">
-          ${Object.entries(targets).map(
-            ([value, [label]]) => html`<label>
-              <input type="radio" name="target" value=${value} checked=${target === value} onChange=${() => setTarget(value)} />
-              <span>${label}</span>
-            </label>`,
-          )}
-        </div>
-        <p class="hint">${why ?? targets[target][1]}</p>
+        <${isMany(team) ? PickMany : PickTwo} ...${{ team, picked, split, choose }} />
+        <p class="hint">${why ?? hint}</p>
         <button class="primary" disabled=${!ready}>Enviar</button>
       </div>
     </form>
+  `;
+}
+
+const Radio = ({ name, label, checked, onPick }) => html`
+  <label>
+    <input type="radio" name=${name} checked=${checked} onChange=${onPick} />
+    <span>${label}</span>
+  </label>
+`;
+
+/** Con dos, las cuatro cosas que se pueden hacer. Con una, no hay nada que elegir. */
+function PickTwo({ team, picked, split, choose }) {
+  if (team.length < 2) return null;
+  const both = picked.length > 1;
+  return html`
+    <div class="targets" role="radiogroup" aria-label="Para quién">
+      <${Radio} name="target" label="Repartir" checked=${both && split} onPick=${() => choose({ picked: team, split: true })} />
+      <${Radio} name="target" label="Las dos" checked=${both && !split} onPick=${() => choose({ picked: team, split: false })} />
+      ${team.map(
+        (agent) => html`<${Radio} name="target" label=${NAME[agent]} checked=${!both && picked[0] === agent}
+          onPick=${() => choose({ picked: [agent], split })} />`,
+      )}
+    </div>
+  `;
+}
+
+/** Con más, cuáles trabajan y si se lo reparten. */
+function PickMany({ team, picked, split, choose }) {
+  const toggle = (agent) => {
+    const now = picked.includes(agent) ? picked.filter((other) => other !== agent) : [...picked, agent];
+    choose({ picked: now, split });
+  };
+  return html`
+    <div class="chips" role="group" aria-label="Para quién">
+      ${team.map(
+        (agent) => html`<label class=${agent}>
+          <input type="checkbox" checked=${picked.includes(agent)} onChange=${() => toggle(agent)} />
+          <span>${NAME[agent]}</span>
+        </label>`,
+      )}
+    </div>
+    ${picked.length > 1 &&
+    html`<div class="targets" role="radiogroup" aria-label="Qué hacen">
+      <${Radio} name="how" label="Repartir" checked=${split} onPick=${() => choose({ picked, split: true })} />
+      <${Radio} name="how" label="Lo mismo" checked=${!split} onPick=${() => choose({ picked, split: false })} />
+    </div>`}
   `;
 }
 

@@ -21,6 +21,7 @@ use unified_core::{
     diff::FileDiff,
     engine::{Engine, Event},
     job::{JobInfo, Status, Task},
+    local::{self, Local},
     mirror::Apply,
     settings::Settings,
     tools::Tools,
@@ -58,6 +59,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             start,
             detect_tools,
+            local_models,
             save_settings,
             open_project,
             job,
@@ -229,6 +231,12 @@ async fn start(engine: State<'_, Engine>) -> Answer<Value> {
 #[tauri::command]
 async fn detect_tools(engine: State<'_, Engine>) -> Answer<Tools> {
     Ok(engine.detect_tools().await)
+}
+
+/// Los modelos de IA local que hay en `url`; sin ella, en este ordenador.
+#[tauri::command]
+async fn local_models(url: Option<String>) -> Vec<Local> {
+    local::models(url.as_deref()).await
 }
 
 #[tauri::command]

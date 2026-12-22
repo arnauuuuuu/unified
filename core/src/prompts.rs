@@ -31,6 +31,9 @@ pub struct News {
 const IGNORED: &str = "Lo que git ignora, como `.env`, no se recoge: si hay que cambiar algo ahí, no lo \
                        toques y dile al usuario qué tiene que poner.";
 
+/// El título de la única tarea cuando el encargo no se reparte.
+pub const WHOLE: &str = "El encargo entero";
+
 pub fn compose(order: &Order, context: &Context, settings: &Settings) -> String {
     let body = match order {
         Order::Message { text, .. } => text.clone(),

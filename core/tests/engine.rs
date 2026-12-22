@@ -2,6 +2,8 @@
 
 use std::{
     fs,
+    io::{BufRead, BufReader, Read, Write},
+    net::TcpListener,
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex},
@@ -12,6 +14,7 @@ use unified_core::{
     agent::{Agent, FailureKind},
     engine::{Engine, Event},
     job::{Content, Entry, Job, Plan, Status},
+    local::{self, Local},
     mirror::Apply,
     settings::Settings,
     tools::ToolState,
@@ -72,6 +75,11 @@ impl Scene {
         (id, plan)
     }
 
+    fn set_local(&self, local: Local) {
+        let settings = Settings { local: Some(local), ..self.engine.settings() };
+        self.engine.save_settings(settings).unwrap();
+    }
+
     async fn wait(&self, id: &str, ready: impl Fn(&Job) -> bool) -> Job {
         for _ in 0..1500 {
             let job = self.engine.job(id).unwrap();
@@ -91,6 +99,39 @@ impl Scene {
     fn log(&self, who: &str) -> String {
         fs::read_to_string(self.dir.join(format!("{who}.log"))).unwrap()
     }
+}
+
+/// Una IA local que contesta siempre lo mismo. Con ella, un sitio donde queda lo que le preguntan.
+fn local_ai(answer: &str) -> (Local, Arc<Mutex<String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(String::new()));
+    let (log, message) = (asked.clone(), serde_json::json!(answer));
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = BufReader::new(stream.unwrap());
+            let (mut head, mut length) = (String::new(), 0);
+            while stream.read_line(&mut head).unwrap() > 2 {
+                let last = head.lines().last().unwrap_or_default().to_lowercase();
+                length = last.strip_prefix("content-length: ").map_or(length, |n| n.parse().unwrap());
+            }
+            let mut body = vec![0; length];
+            stream.read_exact(&mut body).unwrap();
+            let known = !String::from_utf8_lossy(&body).contains("reasoning_effort");
+            let (status, answer) = match head.starts_with("GET /v1/models ") {
+                true => (200, r#"{"data":[{"id":"pequeña:14b"},{"id":"nomic-embed-text"}]}"#.to_owned()),
+                // Hay programas que no conocen todas las opciones.
+                false if !known => (400, r#"{"error":"unknown option"}"#.to_owned()),
+                false => (200, format!(r#"{{"choices":[{{"message":{{"content":{message}}}}}]}}"#)),
+            };
+            log.lock().unwrap().push_str(&String::from_utf8_lossy(&body));
+            let length = answer.len();
+            let head =
+                format!("HTTP/1.1 {status} X\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n");
+            stream.get_mut().write_all((head + &answer).as_bytes()).unwrap();
+        }
+    });
+    (Local { url, model: "pequeña:14b".into() }, asked)
 }
 
 const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ia-de-prueba.sh");
@@ -275,6 +316,46 @@ async fn si_quien_reparte_no_puede_reparte_otra() {
     scene.idle(&id).await;
     let asked = scene.log("kimi");
     assert!(asked.contains("entre dos asistentes") && !asked.contains("(`claude`)"), "sin contar con Claude");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn la_ia_local_ahorra_uso_cuando_basta_con_una() {
+    let scene = Scene::new().await;
+    let answer = r#"{"parts":["color"],"split":false,"who":"gpt","why":"Es un cambio pequeño."}"#;
+    let (local, asked) = local_ai(answer);
+    assert_eq!(local::models(Some(&local.url)).await, std::slice::from_ref(&local));
+    scene.set_local(local);
+    let (id, plan) = scene.split(THREE, "Cambia el color\ngpt: echo x > color.css").await;
+    assert_eq!((plan.summary.as_str(), plan.by, plan.tasks.len()), ("Es un cambio pequeño.", None, 1));
+    let asked = asked.lock().unwrap().clone();
+    assert!(asked.contains("Cambia el color") && asked.contains("LEEME.md") && asked.contains("(`kimi`)"));
+    let job = scene.engine.job(&id).unwrap();
+    assert_eq!(job.info.lanes.claude.status, Status::Idle);
+    assert!(!scene.dir.join("claude.log").exists(), "no se ha gastado uso de nadie");
+
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Gpt), ["color.css"]);
+    assert!(scene.log("gpt").contains("\n\nCambia el color\n"), "le llega el encargo tal cual");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn si_la_ia_local_no_ayuda_reparte_la_de_siempre() {
+    let scene = Scene::new().await;
+    let split = r#"{"parts":["a","b"],"split":true,"who":"gpt","why":"Hay dos partes grandes."}"#;
+    let gone = Local { url: "127.0.0.1:1".into(), model: "x".into() };
+    for (local, told) in [
+        (local_ai(split).0, "Tu IA local ve trabajo para varias: Hay dos partes grandes."),
+        (local_ai("No sé").0, "Tu IA local no ha contestado lo que se le pedía: lo decide Claude."),
+        (gone, "Tu IA local no contesta en http://127.0.0.1:1: lo decide Claude."),
+    ] {
+        scene.set_local(local);
+        let (id, plan) = scene.split(THREE, "Una tienda").await;
+        assert_eq!((plan.by, plan.tasks.len()), (Some(Agent::Claude), 2));
+        let notice = Content::Notice { text: told.into() };
+        let job = scene.engine.job(&id).unwrap();
+        assert!(job.entries.iter().any(|entry| entry.content == notice), "{:#?}", job.entries);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

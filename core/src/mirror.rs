@@ -159,6 +159,16 @@ impl Mirror {
         self.root.file_name().map_or("proyecto".into(), |n| n.to_string_lossy().into_owned())
     }
 
+    /// Los archivos de la carpeta elegida, sin lo que git ignora.
+    pub fn files(&self) -> Result<BTreeSet<String>> {
+        let mut command = self.git_on_project();
+        command.args(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"]);
+        let inside = self.prefix.to_string_lossy().replace('\\', "/");
+        let files = list(command.arg(if inside.is_empty() { "." } else { &inside }))?;
+        let inside = if inside.is_empty() { inside } else { inside + "/" };
+        Ok(files.iter().filter_map(|file| file.strip_prefix(&inside)).map(Into::into).collect())
+    }
+
     /// Crea una copia con el proyecto tal como está ahora, incluido lo que no tenga commit.
     pub fn create(&self, dir: PathBuf, settings: &Settings) -> Result<Workspace> {
         if !self.in_git {

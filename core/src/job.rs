@@ -128,6 +128,9 @@ pub struct Plan {
     /// Entre quiénes se podía repartir.
     #[serde(default)]
     pub team: Vec<Agent>,
+    /// Quién lo propone. `None`: la IA local.
+    #[serde(default)]
+    pub by: Option<Agent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -196,7 +199,12 @@ pub fn upgrade(job: &mut Value) {
                 let peers = if order["shared"] == true { json!([other(agent)]) } else { json!([]) };
                 add(order, "peers", peers);
             }
-            Some("plan") => add(order, "team", both.clone()),
+            Some("plan") => {
+                add(order, "team", both.clone());
+                if job["plan"].is_object() {
+                    add(&mut job["plan"], "by", json!(agent));
+                }
+            }
             Some("review") => add(order, "author", json!(other(agent))),
             Some("fix") => add(order, "reviewer", json!(other(agent))),
             _ => {}

@@ -19,6 +19,7 @@ use crate::{
     diff::{FileChange, FileDiff},
     disk,
     job::{Content, Entry, Job, JobInfo, Order, Plan, Report, Status, Task, upgrade},
+    local,
     mirror::{Apply, Mirror, Workspace, check_project},
     prompts::{self, Context, News},
     settings::Settings,
@@ -438,7 +439,13 @@ impl Engine {
                 continue;
             }
             // Una sola tarea sin más detalles es el encargo tal cual.
-            if tasks.len() == 1 && mine[0].instructions.is_empty() {
+            if tasks.len() == 1 && mine[0].instructions.trim().is_empty() {
+                self.push(
+                    state,
+                    id,
+                    Some(agent),
+                    Content::Notice { text: "Le toca el encargo entero.".into() },
+                )?;
                 self.start(state, id, agent, Order::Message { text: request.clone(), peers: vec![] })?;
                 continue;
             }
@@ -462,9 +469,69 @@ impl Engine {
 
         let (engine, id) = (self.clone(), id.to_owned());
         tokio::spawn(async move {
+            if let Some(plan) = engine.advise(&id, agent, &order, &stop).await {
+                let mut state = engine.state();
+                state.running.remove(&(id.clone(), agent));
+                // Al final no ha hecho falta que hiciera nada.
+                state.job_mut(&id).map(|job| job.info.lanes[agent].status = Status::Idle).ok();
+                if let Err(e) = engine.accept(&mut state, &id, plan) {
+                    eprintln!("unified: no se ha podido proponer el reparto: {e:#}");
+                }
+                return;
+            }
             let result = engine.work(&id, agent, &order, &stop).await;
             engine.finish(&id, agent, order, result).await;
         });
+        Ok(())
+    }
+
+    /// Antes de gastar uso de ninguna cuenta, pregunta a la IA local si merece la pena repartirlo.
+    /// Si basta con una, el reparto ya está hecho.
+    async fn advise(&self, id: &str, agent: Agent, order: &Order, stop: &CancellationToken) -> Option<Plan> {
+        let Order::Plan { request, team, all: false } = order else { return None };
+        let settings = self.settings();
+        let local = settings.local.as_ref()?;
+        let project = self.job(id).ok()?.info.project;
+        let say = |text: &str| Content::Notice { text: text.into() };
+        let asking = say("Preguntando a tu IA local si merece la pena repartirlo.");
+        let entry = self.push(&mut self.state(), id, Some(agent), asking).ok()?;
+
+        let ask = async {
+            let files = self.with_mirror(&project, Mirror::files).await?;
+            local::advise(local, request, team, &files, &settings).await
+        };
+        let advice = tokio::select! {
+            _ = stop.cancelled() => return None,
+            advice = ask => advice,
+        };
+        let (text, plan) = match advice {
+            Ok(advice) if advice.split => {
+                (format!("Tu IA local ve trabajo para varias: {}", advice.why), None)
+            }
+            Ok(advice) => {
+                let title = prompts::WHOLE.into();
+                let tasks = vec![Task { agent: advice.who, title, instructions: String::new() }];
+                let (request, team) = (request.clone(), team.clone());
+                let plan = Plan { summary: advice.why, tasks, request, team, by: None };
+                (format!("Tu IA local cree que basta con {}.", advice.who.name()), Some(plan))
+            }
+            Err(e) => (format!("Tu IA local {e:#}: lo decide {}.", agent.name()), None),
+        };
+        self.replace(&mut self.state(), id, entry, say(&text)).ok()?;
+        plan
+    }
+
+    /// Deja un reparto a la espera del visto bueno, o lo pone en marcha si no hay que enseñarlo antes.
+    fn accept(&self, state: &mut State, id: &str, plan: Plan) -> Result<()> {
+        if state.settings.confirm_plan {
+            state.job_mut(id)?.info.plan = Some(plan);
+        } else {
+            // Sin la barra en la que verlo, que quede dicho por qué se reparte así.
+            self.push(state, id, None, Content::Notice { text: plan.summary })?;
+            self.start_tasks(state, id, plan.request, plan.tasks)?;
+        }
+        self.changed(state, id)?;
+        self.save(state.job(id)?);
         Ok(())
     }
 
@@ -475,6 +542,9 @@ impl Engine {
         order: &Order,
         stop: &CancellationToken,
     ) -> Result<Finished, Failure> {
+        if stop.is_cancelled() {
+            return Err(Failure::stopped());
+        }
         let other_failure = |e: anyhow::Error| Failure::new(FailureKind::Other, format!("{e:#}"));
         let (cwd, conflicts) = self.prepare(id, agent, order).await.map_err(other_failure)?;
         let mut log = RunLog { reviewing: matches!(order, Order::Review { .. }), ..RunLog::default() };
@@ -650,13 +720,11 @@ impl Engine {
 
         let mut state = self.state();
         state.running.remove(&(id.into(), agent));
-        let confirm_plan = state.settings.confirm_plan;
-        if let Err(e) = self.settle(&mut state, id, agent, &order, result, changed_files, confirm_plan) {
+        if let Err(e) = self.settle(&mut state, id, agent, &order, result, changed_files) {
             eprintln!("unified: no se ha podido cerrar el turno de {}: {e:#}", agent.name());
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn settle(
         &self,
         state: &mut State,
@@ -665,30 +733,22 @@ impl Engine {
         order: &Order,
         result: Result<Finished, Failure>,
         changed_files: bool,
-        confirm_plan: bool,
     ) -> Result<()> {
         // Lo que se quedó a medias ya no va a acabar.
         for entry in state.job(id)?.unfinished(agent) {
             let Some(action) = state.job(id)?.action(entry) else { continue };
             self.replace(state, id, entry, Content::Action(Action { state: ActionState::Failed, ..action }))?;
         }
-        let mut tasks = None;
         let result = result.and_then(|finished| {
-            if let Order::Plan { request, team, .. } = order {
-                let plan = read_plan(&finished, request, team).ok_or_else(|| {
-                    let message = format!("{} no ha devuelto un reparto que se pueda usar.", agent.name());
-                    Failure::new(FailureKind::Other, message)
-                })?;
-                if confirm_plan {
-                    state.job_mut(id).map(|job| job.info.plan = Some(plan)).ok();
-                } else {
-                    tasks = Some(plan);
-                }
-            }
-            Ok(finished)
+            let Order::Plan { request, team, .. } = order else { return Ok((finished, None)) };
+            let plan = read_plan(&finished, request, team).ok_or_else(|| {
+                let message = format!("{} no ha devuelto un reparto que se pueda usar.", agent.name());
+                Failure::new(FailureKind::Other, message)
+            })?;
+            Ok((finished, Some(Plan { by: Some(agent), ..plan })))
         });
         match result {
-            Ok(finished) => {
+            Ok((finished, plan)) => {
                 if let Order::Review { author, .. } = order {
                     let last = state.job(id)?.last_message(agent);
                     let review = Content::Review { text: finished.message.clone(), author: *author };
@@ -702,6 +762,9 @@ impl Engine {
                 if order.edits() {
                     lane.report = Some(Report { at: now(), text: finished.message, changed_files });
                 }
+                if let Some(plan) = plan {
+                    return self.accept(state, id, plan);
+                }
             }
             Err(failure) => {
                 let lane = &mut state.job_mut(id)?.info.lanes[agent];
@@ -711,11 +774,6 @@ impl Engine {
             }
         }
         self.changed(state, id)?;
-        if let Some(plan) = tasks {
-            // Sin barra en la que verlo, que quede dicho por qué se reparte así.
-            self.push(state, id, None, Content::Notice { text: plan.summary })?;
-            self.start_tasks(state, id, plan.request, plan.tasks)?;
-        }
         self.save(state.job(id)?);
         Ok(())
     }

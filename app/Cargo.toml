@@ -1,6 +1,6 @@
 [package]
 name = "unified"
-description = "Claude y GPT trabajando a la vez en tu proyecto, desde un solo sitio"
+description = "Tus IA trabajando a la vez en tu proyecto, desde un solo sitio"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
