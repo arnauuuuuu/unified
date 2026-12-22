@@ -1,0 +1,484 @@
+//! Copias de trabajo del proyecto, una por IA, y cómo vuelven sus cambios.
+//!
+//! Cada proyecto tiene un *espejo*: un repositorio git aparte, en la carpeta de datos de
+//! Unified, del que salen las copias. El git del usuario, si lo hay, solo se lee: ni ramas,
+//! ni commits, ni nada en su índice. Por eso también funciona en carpetas sin git, y una IA
+//! no puede hacer `push` desde su copia, porque no tiene remotos.
+//!
+//! Los estados del proyecto se guardan como commits del espejo. Cada foto del proyecto tiene
+//! como padre el estado del que partió la copia, y así git sabe hacer la fusión a tres bandas.
+
+use std::{
+    fs,
+    path::{Component, Path, PathBuf},
+    process::{Command, Output},
+};
+
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    diff::{self, FileDiff},
+    settings::Settings,
+};
+
+/// `git merge-tree --write-tree` llegó en la 2.38.
+const MIN_GIT: (u32, u32) = (2, 38);
+
+/// En carpetas sin git nadie ha dicho qué ignorar: esto son dependencias y restos de compilar.
+const HEAVY: &str = "node_modules/\n.venv/\nvenv/\n__pycache__/\n.next/\n.nuxt/\n.turbo/\n.gradle/\ntarget/\n";
+const MAX_FILES_WITHOUT_GIT: usize = 20_000;
+
+pub struct Mirror {
+    git_dir: PathBuf,
+    /// Raíz del proyecto: la del repositorio si lo hay; si no, la carpeta elegida.
+    root: PathBuf,
+    /// La carpeta elegida, vista desde la raíz.
+    prefix: PathBuf,
+    in_git: bool,
+}
+
+/// Copia de trabajo de una IA.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Workspace {
+    pub dir: PathBuf,
+    /// Estado del proyecto del que parte.
+    pub base: String,
+    /// Ese estado más el trabajo de la IA.
+    pub head: String,
+}
+
+/// Qué ha pasado al llevar cambios al proyecto del usuario.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Apply {
+    Done { before: String, after: String },
+    /// Ya estaban todos.
+    Nothing,
+    /// Chocan con lo que hay ahora en estos archivos. No se ha tocado nada.
+    Conflicts { files: Vec<String> },
+}
+
+impl Mirror {
+    /// `data` es la carpeta de datos de Unified; los espejos van dentro.
+    pub fn open(project: &Path, data: &Path, settings: &Settings) -> Result<Self> {
+        let project = check_project(project, data)?;
+        let (root, in_git) = match repository_of(&project, data)? {
+            Some(root) => (root, true),
+            None => (project.clone(), false),
+        };
+        let prefix = project.strip_prefix(&root).context("carpeta fuera del repositorio")?.to_owned();
+        let name = root.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let id = fnv1a(root.as_os_str().as_encoded_bytes());
+        let git_dir = data.join("espejos").join(format!("{name}-{id:016x}"));
+        let mirror = Self { git_dir, root, prefix, in_git };
+        if !mirror.git_dir.join("HEAD").exists() {
+            mirror.init()?;
+        }
+        mirror.follow_user_git(settings)?;
+        Ok(mirror)
+    }
+
+    fn init(&self) -> Result<()> {
+        let format = if self.in_git {
+            read(git(&self.root).args(["rev-parse", "--show-object-format"]))?
+        } else {
+            "sha1".into()
+        };
+        fs::create_dir_all(&self.git_dir)?;
+        let mut init = git(&self.git_dir);
+        init.args(["init", "--quiet", "--bare", &format!("--object-format={format}")]);
+        run(init.arg(&self.git_dir))?;
+        // Los estados guardados solo los conoce Unified: que git no los limpie por su cuenta.
+        run(self.git().args(["config", "gc.auto", "0"]))
+    }
+
+    /// Comparte los objetos del git del usuario, para no duplicarlos, y respeta lo que ignora.
+    fn follow_user_git(&self, settings: &Settings) -> Result<()> {
+        let info = self.git_dir.join("info");
+        fs::create_dir_all(&info)?;
+        let mut exclude = String::from(".DS_Store\n");
+        if self.in_git {
+            let common = git_path(&self.root, &["--git-common-dir"])?;
+            let objects = common.join("objects").to_string_lossy().replace('\\', "/");
+            fs::write(self.git_dir.join("objects/info/alternates"), objects + "\n")?;
+            if let Ok(text) = fs::read_to_string(common.join("info/exclude")) {
+                exclude += &(text + "\n");
+            }
+            // En un clon parcial en profundidad, git tiene que saber dónde acaba la historia.
+            let (from, to) = (common.join("shallow"), self.git_dir.join("shallow"));
+            if from.exists() {
+                fs::copy(from, to)?;
+            } else if to.exists() {
+                fs::remove_file(to)?;
+            }
+        } else {
+            exclude += HEAVY;
+        }
+        // Un enlace a `node_modules` no lo tapa la regla habitual `node_modules/`.
+        for link in settings.link.iter().filter(|name| is_plain(name)) {
+            let path = self.prefix.join(link).to_string_lossy().replace('\\', "/");
+            exclude += &format!("/{path}\n");
+        }
+        fs::write(info.join("exclude"), exclude)?;
+        Ok(())
+    }
+
+    /// Carpeta en la que trabaja la IA: la que eligió el usuario, dentro de la copia.
+    pub fn cwd(&self, workspace: &Workspace) -> PathBuf {
+        workspace.dir.join(&self.prefix)
+    }
+
+    /// Nombre de la carpeta del proyecto. Las copias lo conservan porque hay herramientas
+    /// que lo usan (`npm init`, `docker compose`…).
+    pub fn name(&self) -> String {
+        self.root.file_name().map_or("proyecto".into(), |n| n.to_string_lossy().into_owned())
+    }
+
+    /// Crea una copia con el proyecto tal como está ahora, incluido lo que no tenga commit.
+    pub fn create(&self, dir: PathBuf, settings: &Settings) -> Result<Workspace> {
+        if !self.in_git {
+            self.check_size()?;
+        }
+        let commit = git(&self.root).args(["rev-parse", "--verify", "--quiet", "HEAD"]).output()?;
+        let parent = (self.in_git && commit.status.success()).then(|| text(&commit));
+        let parents: Vec<&str> = parent.iter().map(String::as_str).collect();
+        let base = self.commit(&self.project_tree()?, &parents, "Proyecto")?;
+
+        fs::create_dir_all(dir.parent().context("copia sin carpeta")?)?;
+        run(self.git().args(["worktree", "add", "--quiet", "--detach"]).arg(&dir).arg(&base))
+            .context("No se ha podido crear la copia del proyecto")?;
+        let workspace = Workspace { dir, head: base.clone(), base };
+        self.bring_ignored(&workspace, settings)?;
+        Ok(workspace)
+    }
+
+    /// Lleva a la copia lo que haya cambiado en el proyecto desde la última vez. Devuelve los
+    /// archivos en los que choca con lo que ya había hecho la IA; quedan con las marcas de
+    /// conflicto de git para que los resuelva ella.
+    pub fn sync(&self, workspace: &mut Workspace) -> Result<Vec<String>> {
+        self.record(workspace)?;
+        let tree = self.project_tree()?;
+        if tree == self.tree_of(&workspace.base)? {
+            return Ok(vec![]);
+        }
+        let project = self.commit(&tree, &[&workspace.base], "Proyecto")?;
+        let (merged, conflicts) = self.merge(&project, &workspace.head)?;
+        workspace.head = self.commit(&merged, &[&project, &workspace.head], "Puesta al día")?;
+        workspace.base = project;
+        self.checkout(workspace)?;
+        Ok(conflicts)
+    }
+
+    /// Guarda en el espejo lo que la IA ha dejado en su copia.
+    pub fn record(&self, workspace: &mut Workspace) -> Result<()> {
+        // Si se la paró en mitad de una operación de git, el cerrojo ya no es de nadie.
+        let _ = fs::remove_file(git_path(&workspace.dir, &["--git-path", "index.lock"])?);
+        run(git(&workspace.dir).args(["add", "--all", "--", "."]))?;
+        let tree = read(git(&workspace.dir).arg("write-tree"))?;
+        if tree != self.tree_of(&workspace.head)? {
+            workspace.head = self.commit(&tree, &[&workspace.head], "Trabajo de la IA")?;
+        }
+        run(git(&workspace.dir).args(["update-ref", "--no-deref", "HEAD", &workspace.head]))
+    }
+
+    /// Cambios entre dos estados guardados.
+    pub fn diff(&self, from: &str, to: &str) -> Result<Vec<FileDiff>> {
+        let diff = |format: &[&str]| {
+            let mut git = self.git();
+            // Por encima de 1 MB no se compara línea a línea: se trata como binario.
+            git.args(["-c", "core.bigFileThreshold=1m", "diff", "-M", "--no-color", "--no-ext-diff"]);
+            output(git.arg("--no-textconv").args(format).args([from, to]))
+        };
+        let (numstat, patch) = (diff(&["--numstat", "-z"])?, diff(&["--patch"])?);
+        Ok(diff::parse(&String::from_utf8_lossy(&numstat.stdout), &String::from_utf8_lossy(&patch.stdout)))
+    }
+
+    /// Lleva el trabajo de la IA al proyecto del usuario, sin hacer commit. Se fusiona con lo
+    /// que haya cambiado mientras tanto; si algo choca, no toca nada.
+    pub fn apply(&self, workspace: &mut Workspace) -> Result<Apply> {
+        let unresolved = self.unresolved(workspace)?;
+        if !unresolved.is_empty() {
+            return Ok(Apply::Conflicts { files: unresolved });
+        }
+        let tree = self.project_tree()?;
+        let before = self.commit(&tree, &[&workspace.base], "Proyecto")?;
+        let (merged, conflicts) = self.merge(&before, &workspace.head)?;
+        if !conflicts.is_empty() {
+            return Ok(Apply::Conflicts { files: conflicts });
+        }
+        if merged != tree {
+            self.write_project(&tree, &merged)?;
+        }
+        let after = self.commit(&merged, &[&before, &workspace.head], "Proyecto con cambios")?;
+        (workspace.base, workspace.head) = (after.clone(), after.clone());
+        self.checkout(workspace)?;
+        Ok(if merged == tree { Apply::Nothing } else { Apply::Done { before, after } })
+    }
+
+    /// Deshace un [`Apply::Done`], conservando lo que haya cambiado después.
+    pub fn undo(&self, before: &str, after: &str) -> Result<Apply> {
+        let tree = self.project_tree()?;
+        let now = self.commit(&tree, &[after], "Proyecto")?;
+        let target = self.commit(&self.tree_of(before)?, &[after], "Deshacer")?;
+        let (merged, conflicts) = self.merge(&now, &target)?;
+        if !conflicts.is_empty() {
+            return Ok(Apply::Conflicts { files: conflicts });
+        }
+        if merged == tree {
+            return Ok(Apply::Nothing);
+        }
+        self.write_project(&tree, &merged)?;
+        let after = self.commit(&merged, &[&now, &target], "Proyecto sin cambios")?;
+        Ok(Apply::Done { before: now, after })
+    }
+
+    pub fn remove(&self, workspace: &Workspace) -> Result<()> {
+        // Primero los enlaces: así el borrado no puede llegar a las carpetas del usuario.
+        if let Ok(entries) = fs::read_dir(self.cwd(workspace)) {
+            for path in entries.flatten().map(|e| e.path()).filter(|p| p.is_symlink()) {
+                fs::remove_file(&path).or_else(|_| fs::remove_dir(&path))?;
+            }
+        }
+        let _ = run(self.git().args(["worktree", "remove", "--force"]).arg(&workspace.dir));
+        if workspace.dir.exists() {
+            fs::remove_dir_all(&workspace.dir)?;
+        }
+        run(self.git().args(["worktree", "prune"]))
+    }
+
+    /// Borra el espejo entero, cuando ya no queda ninguna copia.
+    pub fn delete(&self) -> Result<()> {
+        fs::remove_dir_all(&self.git_dir).context("No se ha podido borrar el espejo del proyecto")
+    }
+
+    // --- Piezas de git ---------------------------------------------------------------
+
+    /// Git sobre el espejo.
+    fn git(&self) -> Command {
+        let mut command = git(&self.git_dir);
+        command.env("GIT_DIR", &self.git_dir);
+        command
+    }
+
+    /// Git sobre la carpeta del usuario, pero anotándolo todo en el espejo.
+    fn git_on_project(&self) -> Command {
+        let mut command = git(&self.root);
+        command
+            .env("GIT_DIR", &self.git_dir)
+            .env("GIT_WORK_TREE", &self.root)
+            .env("GIT_INDEX_FILE", self.index());
+        command
+    }
+
+    fn index(&self) -> PathBuf {
+        self.git_dir.join("proyecto.index")
+    }
+
+    /// Foto del proyecto tal como está en el disco, sin tocarlo.
+    fn project_tree(&self) -> Result<String> {
+        let _ = fs::remove_file(self.git_dir.join("proyecto.index.lock"));
+        if self.in_git {
+            // Partir de su índice conserva los archivos que sigue aunque estén ignorados.
+            let index = git_path(&self.root, &["--git-path", "index"])?;
+            if index.exists() {
+                fs::copy(index, self.index())?;
+            } else if self.index().exists() {
+                fs::remove_file(self.index())?;
+            }
+        }
+        // Código 1: algún archivo no se puede leer; se sigue con el resto.
+        let added = self
+            .git_on_project()
+            .args(["add", "--all", "--ignore-errors", "--", "."])
+            .output()
+            .context("No se puede ejecutar git")?;
+        ensure!(matches!(added.status.code(), Some(0 | 1)), "git: {}", error_of(&added));
+        read(self.git_on_project().arg("write-tree"))
+    }
+
+    fn write_project(&self, from: &str, to: &str) -> Result<()> {
+        run(self.git_on_project().args(["read-tree", "-m", "-u", from, to]))
+            .context("No se han podido escribir los cambios en tu proyecto")
+    }
+
+    fn commit(&self, tree: &str, parents: &[&str], message: &str) -> Result<String> {
+        let mut command = self.git();
+        command.args(["commit-tree", tree, "-m", message]);
+        for parent in parents {
+            command.args(["-p", parent]);
+        }
+        read(&mut command)
+    }
+
+    fn tree_of(&self, commit: &str) -> Result<String> {
+        read(self.git().args(["rev-parse", "--verify", &format!("{commit}^{{tree}}")]))
+    }
+
+    /// Fusión a tres bandas en memoria: el árbol resultante y los archivos en conflicto.
+    fn merge(&self, ours: &str, theirs: &str) -> Result<(String, Vec<String>)> {
+        let merged = self
+            .git()
+            .args(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs])
+            .output()?;
+        ensure!(matches!(merged.status.code(), Some(0 | 1)), "git: {}", error_of(&merged));
+        let text = String::from_utf8_lossy(&merged.stdout).into_owned();
+        let mut parts = text.split('\0').filter(|part| !part.is_empty()).map(str::to_owned);
+        let tree = parts.next().context("git no ha devuelto la fusión")?;
+        let mut conflicts: Vec<_> = parts.collect();
+        conflicts.dedup();
+        Ok((tree, conflicts))
+    }
+
+    fn checkout(&self, workspace: &Workspace) -> Result<()> {
+        run(git(&workspace.dir).args(["checkout", "--quiet", "--detach", "--force", &workspace.head]))
+    }
+
+    /// Archivos en los que la IA ha dejado marcas de conflicto sin resolver.
+    fn unresolved(&self, workspace: &Workspace) -> Result<Vec<String>> {
+        let check = self.git().args(["diff", "--check", &workspace.base, &workspace.head]).output()?;
+        let report = String::from_utf8_lossy(&check.stdout).into_owned();
+        let mut files: Vec<_> = report
+            .lines()
+            .filter_map(|line| line.strip_suffix(": leftover conflict marker")?.rsplit_once(':'))
+            .map(|(file, _)| file.to_owned())
+            .collect();
+        files.dedup();
+        Ok(files)
+    }
+
+    /// Copia o enlaza lo que git ignora pero hace falta para trabajar: `.env`, `node_modules`…
+    fn bring_ignored(&self, workspace: &Workspace, settings: &Settings) -> Result<()> {
+        let (project, copy) = (self.root.join(&self.prefix), self.cwd(workspace));
+        for name in settings.copy.iter().filter(|name| is_plain(name)) {
+            let (from, to) = (project.join(name), copy.join(name));
+            if from.is_file() && !to.exists() {
+                fs::create_dir_all(to.parent().context("archivo sin carpeta")?)?;
+                fs::copy(from, to)?;
+            }
+        }
+        for name in settings.link.iter().filter(|name| is_plain(name)) {
+            let (from, to) = (project.join(name), copy.join(name));
+            if from.is_dir() && !to.exists() {
+                fs::create_dir_all(to.parent().context("carpeta sin carpeta")?)?;
+                // En Windows puede no haber permiso para enlazar; se trabaja sin ella.
+                #[cfg(windows)]
+                let _ = std::os::windows::fs::symlink_dir(from, to);
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(from, to)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_size(&self) -> Result<()> {
+        let mut list = self.git_on_project();
+        let files = output(list.args(["ls-files", "--others", "--exclude-standard", "-z"]))?;
+        let count = files.stdout.iter().filter(|byte| **byte == 0).count();
+        ensure!(
+            count <= MAX_FILES_WITHOUT_GIT,
+            "Esta carpeta tiene {count} archivos. Elige una más concreta, o usa git y un \
+             `.gitignore` para dejar fuera lo que no sea tuyo."
+        );
+        Ok(())
+    }
+}
+
+/// Comprueba que la carpeta puede ser un proyecto y devuelve su ruta definitiva.
+pub fn check_project(project: &Path, data: &Path) -> Result<PathBuf> {
+    let project = dunce::canonicalize(project)
+        .with_context(|| format!("No encuentro la carpeta {}", project.display()))?;
+    ensure!(project.is_dir(), "{} no es una carpeta.", project.display());
+    let inside = |path: &Path| path.starts_with(&project);
+    if dirs::home_dir().as_deref().is_some_and(inside) || inside(data) {
+        bail!("Elige la carpeta de un proyecto concreto, no una que contenga toda tu carpeta personal.");
+    }
+    ensure!(!project.starts_with(data), "Esa carpeta es de Unified. Elige la del proyecto original.");
+    Ok(project)
+}
+
+/// Comprueba que hay un git lo bastante nuevo.
+pub fn check_git() -> Result<()> {
+    let version = read(git(Path::new(".")).arg("--version"))
+        .context("Unified necesita git y no lo encuentra. Instálalo desde https://git-scm.com")?;
+    // "git version 2.39.5 (Apple Git-154)"
+    let mut numbers = version.split(' ').nth(2).unwrap_or_default().split('.').map_while(|n| n.parse().ok());
+    let found: (u32, u32) = (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0));
+    ensure!(
+        found >= MIN_GIT,
+        "Tu git es el {}.{} y Unified necesita el {}.{} o posterior. Actualízalo desde https://git-scm.com",
+        found.0, found.1, MIN_GIT.0, MIN_GIT.1
+    );
+    Ok(())
+}
+
+/// Raíz del repositorio al que pertenece la carpeta, si tiene sentido trabajar sobre él.
+fn repository_of(project: &Path, data: &Path) -> Result<Option<PathBuf>> {
+    let top = git(project).args(["rev-parse", "--show-toplevel"]).output().context("No se puede ejecutar git")?;
+    if !top.status.success() || top.stdout.is_empty() {
+        return Ok(None);
+    }
+    let root = dunce::canonicalize(text(&top))?;
+    // Hay quien tiene toda su carpeta personal en git; y una carpeta puede estar ignorada
+    // por el repositorio que la contiene. En los dos casos el proyecto es la carpeta.
+    let ignored = git(project).args(["check-ignore", "--quiet", "."]).status()?.success();
+    Ok((check_project(&root, data).is_ok() && !ignored).then_some(root))
+}
+
+/// Rutas internas de un repositorio, que en las copias no están en `.git`.
+fn git_path(dir: &Path, which: &[&str]) -> Result<PathBuf> {
+    read(git(dir).args(["rev-parse", "--path-format=absolute"]).args(which)).map(PathBuf::from)
+}
+
+fn git(dir: &Path) -> Command {
+    let mut command = Command::new("git");
+    for (name, _) in std::env::vars_os() {
+        if name.as_encoded_bytes().starts_with(b"GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command.current_dir(dir).env("LC_ALL", "C");
+    for role in ["AUTHOR", "COMMITTER"] {
+        command.env(format!("GIT_{role}_NAME"), "Unified").env(format!("GIT_{role}_EMAIL"), "unified@localhost");
+    }
+    // Rutas sin escapar, rutas largas en Windows y nada de programas de terceros por medio.
+    for option in ["core.quotepath=off", "core.longpaths=true", "core.fsmonitor=false", "core.hooksPath=/dev/null"] {
+        command.args(["-c", option]);
+    }
+    crate::hide_window(&mut command);
+    command
+}
+
+fn output(command: &mut Command) -> Result<Output> {
+    let output = command.output().context("No se puede ejecutar git")?;
+    ensure!(output.status.success(), "git: {}", error_of(&output));
+    Ok(output)
+}
+
+fn run(command: &mut Command) -> Result<()> {
+    output(command).map(drop)
+}
+
+fn read(command: &mut Command) -> Result<String> {
+    output(command).map(|output| text(&output))
+}
+
+fn text(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).trim_end().to_owned()
+}
+
+fn error_of(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).trim().to_owned()
+}
+
+/// Ruta relativa y sin `..`: no sale de la carpeta.
+fn is_plain(name: &str) -> bool {
+    !name.is_empty() && Path::new(name).components().all(|part| matches!(part, Component::Normal(_)))
+}
+
+/// Resumen corto y estable de una ruta, para nombrar su espejo.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}

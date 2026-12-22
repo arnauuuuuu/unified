@@ -1,0 +1,25 @@
+//! Motor de Unified: hace trabajar a Claude y a GPT a la vez sobre el mismo proyecto.
+//!
+//! No sabe nada de la ventana. Recibe órdenes a través de [`engine::Engine`] y
+//! avisa de todo lo que pasa con [`engine::Event`].
+
+pub mod agent;
+mod claude;
+mod codex;
+pub mod diff;
+pub mod engine;
+pub mod job;
+pub mod mirror;
+mod prompts;
+pub mod settings;
+pub mod tools;
+
+/// En Windows, evita que cada programa que lanzamos abra una consola negra.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+fn hide_window(command: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+    command
+}
