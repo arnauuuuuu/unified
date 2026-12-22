@@ -523,7 +523,9 @@ impl Engine {
 
     /// Deja un reparto a la espera del visto bueno, o lo pone en marcha si no hay que enseñarlo antes.
     fn accept(&self, state: &mut State, id: &str, plan: Plan) -> Result<()> {
-        if state.settings.confirm_plan {
+        let agents: Vec<_> = plan.tasks.iter().map(|task| task.agent).collect();
+        // Mientras se preparaba, el usuario le puede haber pedido otra cosa a alguna.
+        if state.settings.confirm_plan || state.check_free(id, &agents).is_err() {
             state.job_mut(id)?.info.plan = Some(plan);
         } else {
             // Sin la barra en la que verlo, que quede dicho por qué se reparte así.

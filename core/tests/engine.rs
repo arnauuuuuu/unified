@@ -319,6 +319,30 @@ async fn si_quien_reparte_no_puede_reparte_otra() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn un_reparto_que_empieza_solo_no_pisa_a_quien_esta_con_otra_cosa() {
+    let scene = Scene::new().await;
+    let settings = Settings { confirm_plan: false, ..scene.engine.settings() };
+    scene.engine.save_settings(settings).unwrap();
+    let (slow, busy) = (scene.dir.join("reparto-lento"), scene.dir.join("ocupada"));
+    fs::write(&slow, "").unwrap();
+    fs::write(&busy, "").unwrap();
+    let id = scene.engine.send(&scene.project, None, PAIR, true, "Una tienda con IVA").unwrap();
+    // Mientras Claude lo prepara, el usuario le pide otra cosa a GPT.
+    let own = "gpt: while [ -e \"$here/ocupada\" ]; do sleep 0.02; done; echo x > suyo.txt";
+    scene.send(Some(&id), &[Agent::Gpt], own);
+    fs::remove_file(slow).unwrap();
+    let job = scene.wait(&id, |job| job.info.lanes.claude.status == Status::Done).await;
+    let plan = job.info.plan.expect("se queda a la espera");
+    fs::remove_file(busy).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Gpt), ["suyo.txt"]);
+
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Gpt), ["iva.js", "suyo.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn la_ia_local_ahorra_uso_cuando_basta_con_una() {
     let scene = Scene::new().await;
     let answer = r#"{"parts":["color"],"split":false,"who":"gpt","why":"Es un cambio pequeño."}"#;

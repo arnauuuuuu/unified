@@ -56,6 +56,7 @@ case $me in
         case "$*" in
             *--json-schema*)
                 [ -e "$here/sin-reparto" ] && sin_uso
+                while [ -e "$here/reparto-lento" ]; do sleep 0.02; done
                 echo "{\"type\":\"result\",\"is_error\":false,\"result\":\"\",\"structured_output\":$(plan)}"
                 exit ;;
         esac ;;
