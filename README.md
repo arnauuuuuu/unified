@@ -14,6 +14,8 @@ Tus IA trabajando a la vez en el mismo proyecto, desde una sola ventana y en tu 
 - **Que una revise a otra** y le pase lo que encuentre para que lo corrija.
 - **Pasarle el trabajo a otra** cuando a una se le acaba el uso.
 
+![Cuatro de seis IA trabajando en el mismo encargo](docs/varias.png)
+
 Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia: ves sus cambios archivo por archivo, los pasas a tu proyecto con un botón y los puedes deshacer. Unified no hace commits ni cambia de rama.
 
 ![El reparto propuesto, a la espera de tu visto bueno](docs/plan.png)
@@ -71,7 +73,7 @@ Desde la ventana puedes cambiar qué IA usas, qué se le da mejor a cada una (es
 
 **La IA de tu ordenador** es opcional. Con [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) abierto y algún modelo descargado, en «Si merece la pena repartir, lo dice» eliges cuál. Solo lee tu encargo y los nombres de los archivos, y contesta si conviene repartirlo o basta con una. Si no contesta en dos minutos, lo decide quien reparte.
 
-Van bien los de 12 a 14 mil millones de parámetros (14B). He probado [qwen3:14b](https://ollama.com/library/qwen3:14b) y [gemma4:12b](https://ollama.com/library/gemma4:12b) con doce encargos, y los dos aciertan en todos. Sin tarjeta gráfica tardan entre uno y dos minutos en contestar. Para descargar el primero en Ollama, que ocupa 9,3 GB:
+Van bien los de 12 a 14 mil millones de parámetros (14B). He probado [qwen3:14b](https://ollama.com/library/qwen3:14b) y [gemma4:12b](https://ollama.com/library/gemma4:12b) con doce encargos, y los dos aciertan en todos. Sin tarjeta gráfica tardan uno o dos minutos, y a veces no llegan a tiempo. Para descargar el primero en Ollama, que ocupa 9,3 GB:
 
 ```bash
 ollama pull qwen3:14b
@@ -90,7 +92,7 @@ La versión 0.2.0 añade Gemini, Grok, Kimi y Mistral, y elegir cuántas trabaja
 - **Claude y GPT:** la 0.1.0 está probada en Windows (Server 2025, con la misma base que Windows 11), en un Mac con chip de Apple (macOS 26) y en Linux. La 0.2.0, de momento solo en Linux. Con Claude Code 2.1.355 y Codex 0.179.0.
 - **Las otras cuatro:** solo en Linux. Con Antigravity CLI 1.6.2, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.7.
 
-Siempre con los programas de verdad y respuestas simuladas. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, Windows 10 y Mac con Intel.
+Siempre con los programas de verdad y respuestas simuladas. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10 y Mac con Intel.
 
 Lo que conviene saber:
 
