@@ -185,7 +185,7 @@ export const SETUP = {
   mistral: {
     program: "Mistral Vibe",
     install: windows
-      ? 'irm https://astral.sh/uv/install.ps1 | iex; & "$HOME\\.local\\bin\\uv.exe" tool install --python 3.14 mistral-vibe'
+      ? 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; & "$HOME\\.local\\bin\\uv.exe" tool install --python 3.14 mistral-vibe'
       : "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
     login: "--setup",
     account: "tu cuenta de Mistral",
