@@ -477,6 +477,17 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn en_windows_gemini_tambien_nombra_cada_archivo_una_vez() {
+        let mut turn = Turn::new(r"C:\copia ñ".into(), false);
+        let updates = feed(
+            &mut turn,
+            r#"{"sessionUpdate":"tool_call","toolCallId":"1","name":"edit_file","status":"completed","kind":"edit","title":"File a.md","locations":[{"path":"/C:/copia ñ/src/a.md"}],"rawInput":{"Path":"C:\\copia ñ\\src\\a.md"},"rawOutput":{}}"#,
+        );
+        assert_eq!(actions(&updates), [(Edit, "src/a.md", Done, None)]);
+    }
+
     #[test]
     fn los_fallos_de_gemini_llegan_como_un_mensaje_mas() {
         for (error, kind, message) in [
