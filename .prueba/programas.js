@@ -12,5 +12,10 @@ const R = process.argv[2], windows = process.platform === 'win32', t0 = Date.now
     const r = spawnSync(program, args, { stdio: ['ignore', log, log], timeout: 240000, env: { ...process.env, CODEX_NON_INTERACTIVE: '1' } }); fs.closeSync(log);
     if (r.status) bad++; console.log(`${agent}: código ${r.status}${r.error ? ` ${r.error.message}` : ''}, ${((Date.now() - t) / 1000).toFixed(0)} s`);
   }
+  if (!windows) for (const name of ['claude', 'codex', 'agy', 'grok', 'kimi', 'vibe-acp']) {
+    const file = ['.local/bin', '.grok/bin', '.kimi-code/bin'].map((d) => path.join(process.env.HOME, d, name)).find((f) => fs.existsSync(f)) ?? name;
+    const times = [0, 1].map(() => { const t = Date.now(), r = spawnSync(file, ['--version'], { timeout: 60000, encoding: 'utf8' }); return `${(r.stdout ?? String(r.error)).trim().split('\n')[0]} en ${Date.now() - t} ms`; });
+    console.log(`${name}: ${times.join(', y luego ')} (${file})`);
+  }
   console.log(`${bad} con código distinto de cero, ${((Date.now() - t0) / 1000).toFixed(0)} s en total`);
 })();

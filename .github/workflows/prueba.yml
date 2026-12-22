@@ -94,6 +94,7 @@ jobs:
             hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/p/r/instalador.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
             lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app
             plutil -p /Applications/Unified.app/Contents/Info.plist | grep -i version
+            sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu; xattr /Applications/Unified.app; du -sh /Applications/Unified.app; spctl --assess -vv /Applications/Unified.app || true   # sin firma de Apple, dice que no
           } 2>&1 | tee /tmp/p/r/instalado.txt
           for i in $(seq 240); do [ -f /tmp/p/fin-programas.txt ] && break; sleep 1; done; cp /tmp/p/salida-programas.txt /tmp/p/r/; cat /tmp/p/salida-programas.txt
       - name: Recorrido

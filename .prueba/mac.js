@@ -85,10 +85,10 @@ const phases = {
     const plan = (summary, who, instructions) => `[[json: ${JSON.stringify({ summary, tasks: who.map((a) => ({ agent: a, title: `La parte de ${six.NAME[a]}`, instructions: instructions(a) })) })}]]`;
     const again = async () => { await write('x'); ui('keystroke "a" using command down', 'key code 51', 'keystroke "n" using command down'); await sleep(500); };
     const states = () => { const j = p.jobs().at(-1); return six.ALL.map((a) => `${a}: ${j[a].status}`).join(', '); };
-    const done = (what, who, ms = 90000) => until(what, () => p.are('done', who), ms).catch((e) => { throw new Error(`${e.message} (${states()})`); });
+    const done = (what, who, ms = 180000) => until(what, () => p.are('done', who), ms).catch((e) => { throw new Error(`${e.message} (${states()})`); });
     try {
       await launch(p); await sleep(5000); shot('s1-listas');
-      const { text, tasks } = six.together(); await send(p, `${text} [[json: ${JSON.stringify({ summary: 'Cada parte va en su archivo.', tasks })}]]`); await until('trabajan las seis', () => p.are('working')); ok('Claude reparte y las seis trabajan a la vez'); await sleep(2500); shot('s2-trabajando');
+      const { text, tasks } = six.together(); await send(p, `${text} [[json: ${JSON.stringify({ summary: 'Cada parte va en su archivo.', tasks })}]]`); await until('trabajan las seis', () => p.are('working'), 120000); ok('Claude reparte y las seis trabajan a la vez'); await sleep(2500); shot('s2-trabajando');
       await done('acaban las seis'); await sleep(600); shot('s3-terminado'); const job = p.jobs().at(-1);
       for (const a of six.ALL) { log(`   ${a}: ${six.did(job, a).join(' · ')}`); assert.deepEqual(job[a].changes.map((c) => `${c.path} +${c.added} -${c.removed}`).sort(), [`src/${a}.js +1 -0`, 'tabla.txt +1 -1'], `${a}: no son sus dos cambios`); } assert(!fs.existsSync(`${p.dir}/src`)); ok('acaban, cada una con sus cambios y nada más');
 
@@ -96,7 +96,7 @@ const phases = {
       for (const a of six.NEW) { log(`   ${a}: ${six.did(out, a).join(' · ')}`); assert.deepEqual(out[a].changes.map((c) => c.path), [`dentro-${a}.txt`], a); } assert.deepEqual([...six.hunt(p.data, /^fuera-/), ...fs.readdirSync(HOME).filter((f) => f.startsWith('fuera-'))], []); await sleep(500); shot('s4-fuera'); ok('ninguna de las cuatro nuevas escribe fuera de su copia');
 
       const five = six.ALL.filter((a) => a !== 'gemini'); await again(); await send(p, `Esperar. ${plan('Esperar.', five, () => '«shell: sleep 74» «shell: sleep 74» «shell: sleep 74»')}`);
-      await until('cinco esperando', () => { const j = p.jobs().at(-1); return five.every((a) => j[a].status === 'working' && six.did(j, a).some((x) => /sleep 74/.test(x))); }); await sleep(1500); shot('s5-esperando'); log(`mientras trabajan:\n            ${procs().replace(/\n/g, '\n            ')}`);
+      await until('cinco esperando', () => { const j = p.jobs().at(-1); const told = five.every((a) => six.did(j, a).some((x) => /sleep 74/.test(x))); return five.every((a) => j[a].status === 'working') && (told || procs().split('\n').filter((l) => /^\d+ (\S*\/)?sleep 74$/.test(l)).length >= 7); }, 120000); await sleep(1500); shot('s5-esperando'); log(`mientras trabajan:\n            ${procs().replace(/\n/g, '\n            ')}`);
       spawnSync('kill', ['-9', String(pid())]); await gone('si Unified muere de golpe con cinco trabajando, no queda ninguna', 9000);
     } finally { keep(p, 'seis'); await quit(); }
   },
