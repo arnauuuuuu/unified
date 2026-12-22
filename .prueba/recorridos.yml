@@ -1,12 +1,11 @@
 
   recorrido-windows:
-    needs: instalador
+    needs: [borrador, instalador]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { path: 'C:\p\r', pattern: '*.exe', merge-multiple: true }
+      - run: mkdir -p /c/p/r && gh release download ${{ needs.borrador.outputs.version }} --pattern '*.exe' --dir /c/p/r
       - name: Recorrido como usuario corriente
         shell: powershell
         run: |
@@ -22,7 +21,7 @@
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
 
   recorrido-mac:
-    needs: instalador
+    needs: [borrador, instalador]
     runs-on: macos-latest
     timeout-minutes: 15
     env:
@@ -30,8 +29,7 @@
       CODEX_NON_INTERACTIVE: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { path: /tmp/r, pattern: '*.dmg', merge-multiple: true }
+      - run: mkdir -p /tmp/r && gh release download ${{ needs.borrador.outputs.version }} --pattern '*.dmg' --dir /tmp/r
       - name: Instalar todo
         run: |
           (curl -fsSL https://claude.ai/install.sh | bash) > /tmp/r/programas-claude.txt 2>&1 &

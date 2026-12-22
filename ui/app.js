@@ -35,6 +35,7 @@ function App() {
   const [dialog, setDialog] = useState(null);
   const [conflicts, setConflicts] = useState({});
   const [draftPlan, setDraftPlan] = useState(null);
+  const [removing, setRemoving] = useState([]);
   const { settings, tools, project, jobs, current } = state;
   const info = jobs.find((job) => job.id === current);
   const patch = (changes) => setState((old) => ({ ...old, ...changes }));
@@ -148,7 +149,13 @@ function App() {
       confirm: "¿Borrar este encargo?",
       text: "Se borran la conversación y las copias de las dos IA. Lo que ya esté en tu proyecto se queda.",
       action: "Borrar",
-      onConfirm: () => attempt(() => api.remove(job.id)),
+      onConfirm: async () => {
+        // Si el proyecto es enorme tarda unos segundos, sobre todo en Windows.
+        if (current === job.id) select(null);
+        setRemoving((ids) => [...ids, job.id]);
+        await attempt(() => api.remove(job.id));
+        setRemoving((ids) => ids.filter((id) => id !== job.id));
+      },
     });
 
   const saveSettings = (settings) =>
@@ -173,7 +180,7 @@ function App() {
   />`;
 
   return html`
-    <${Sidebar} ...${{ state, select, openProject, removeJob, openSettings: act.openSettings }} />
+    <${Sidebar} ...${{ state, removing, select, openProject, removeJob, openSettings: act.openSettings }} />
     <main>
       <div class="lanes">
         ${AGENTS.map(lane)}
@@ -217,7 +224,7 @@ function DiffActions({ agent, info, act, onOpen, onDone }) {
   `;
 }
 
-function Sidebar({ state, select, openProject, removeJob, openSettings }) {
+function Sidebar({ state, removing, select, openProject, removeJob, openSettings }) {
   const { project, projects, jobs, current } = state;
   const menu = useRef();
   const choose = (path) => ((menu.current.open = false), openProject(path));
@@ -240,26 +247,26 @@ function Sidebar({ state, select, openProject, removeJob, openSettings }) {
       </details>
       ${project && html`<button class="new" aria-current=${current ? null : "true"} onClick=${() => select(null)}>${Icon.plus}Nuevo encargo</button>`}
       <nav aria-label="Encargos">
-        ${jobs.map((job) => html`<${JobRow} key=${job.id} job=${job} active=${job.id === current} onSelect=${() => select(job.id)} onRemove=${() => removeJob(job)} />`)}
+        ${jobs.map((job) => html`<${JobRow} key=${job.id} job=${job} active=${job.id === current} removing=${removing.includes(job.id)} onSelect=${() => select(job.id)} onRemove=${() => removeJob(job)} />`)}
       </nav>
       <button class="quiet settings" onClick=${openSettings}>${Icon.sliders}Ajustes</button>
     </aside>
   `;
 }
 
-function JobRow({ job, active, onSelect, onRemove }) {
+function JobRow({ job, active, removing, onSelect, onRemove }) {
   const status = AGENTS.map((agent) => `${NAME[agent]}: ${statusText(job, agent).toLowerCase()}`).join(". ");
   // El punto de la U se llena cuando lo que han hecho ya está en el proyecto.
   const joined =
     AGENTS.some((agent) => job[agent].report?.changed_files) && AGENTS.every((agent) => !job[agent].changes.length);
   return html`
     <div class="job">
-      <button aria-current=${active ? "true" : null} title=${job.title} onClick=${onSelect}>
+      <button aria-current=${active ? "true" : null} title=${job.title} disabled=${removing} onClick=${onSelect}>
         <${Mark} claude=${job.claude.status} gpt=${job.gpt.status} joined=${joined} title=${status} />
         <span class="title">${job.title}</span>
-        <span class="when">${jobState(job)}</span>
+        <span class="when">${removing ? "Borrando…" : jobState(job)}</span>
       </button>
-      <button class="quiet remove" aria-label="Borrar el encargo «${job.title}»" onClick=${onRemove}>${Icon.trash}</button>
+      ${!removing && html`<button class="quiet remove" aria-label="Borrar el encargo «${job.title}»" onClick=${onRemove}>${Icon.trash}</button>`}
     </div>
   `;
 }

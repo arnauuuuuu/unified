@@ -17,23 +17,28 @@ defaults:
     shell: bash
 
 jobs:
-  version:
+  borrador:
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      version: ${{ steps.borrador.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - id: version
+      - id: borrador
         run: |
-          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          if gh release view "v$version" > /dev/null 2>&1; then
-            echo "::error::La $version ya está publicada. Cambia «version» en Cargo.toml."
-            exit 1
-          fi
+          version=v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          case $(gh release view "$version" --json isDraft --jq .isDraft 2> /dev/null) in
+            false)
+              echo "::error::La $version ya está publicada. Cambia «version» en Cargo.toml."
+              exit 1 ;;
+            true) # De otro intento que se quedó a medias.
+              gh release delete "$version" --yes ;;
+          esac
+          gh release create "$version" --draft --target "$GITHUB_SHA" --title "Unified ${version#v}" \
+            --notes "[Cómo instalarla](https://github.com/$GITHUB_REPOSITORY#instalarla)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   instalador:
-    needs: version
+    needs: borrador
     strategy:
       matrix:
         include:
@@ -52,36 +57,21 @@ jobs:
         run: rustup target add x86_64-apple-darwin
       - run: npx --yes @tauri-apps/cli@2 build ${{ matrix.destino }}
         working-directory: app
-      - uses: actions/upload-artifact@v7
-        with:
-          path: ${{ matrix.archivo }}
-          archive: false
-          if-no-files-found: error
+      - run: gh release upload ${{ needs.borrador.outputs.version }} ${{ matrix.archivo }} --clobber
 
   publicar:
-    needs: [version, instalador]
+    needs: [borrador, instalador]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: instaladores
-          merge-multiple: true
-      - env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          gh() { printf "%s\n" "$@"; ls -la instaladores; }
-          gh release create "v$VERSION" instaladores/* \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Unified $VERSION" \
-            --notes "[Cómo instalarla](https://github.com/$GITHUB_REPOSITORY#instalarla)"
+      - run: echo gh release edit ${{ needs.borrador.outputs.version }} --draft=false --repo "$GITHUB_REPOSITORY"
 
   recorrido-windows:
-    needs: instalador
+    needs: [borrador, instalador]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { path: 'C:\p\r', pattern: '*.exe', merge-multiple: true }
+      - run: mkdir -p /c/p/r && gh release download ${{ needs.borrador.outputs.version }} --pattern '*.exe' --dir /c/p/r
       - name: Recorrido como usuario corriente
         shell: powershell
         run: |
@@ -97,7 +87,7 @@ jobs:
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
 
   recorrido-mac:
-    needs: instalador
+    needs: [borrador, instalador]
     runs-on: macos-latest
     timeout-minutes: 15
     env:
@@ -105,8 +95,7 @@ jobs:
       CODEX_NON_INTERACTIVE: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { path: /tmp/r, pattern: '*.dmg', merge-multiple: true }
+      - run: mkdir -p /tmp/r && gh release download ${{ needs.borrador.outputs.version }} --pattern '*.dmg' --dir /tmp/r
       - name: Instalar todo
         run: |
           (curl -fsSL https://claude.ai/install.sh | bash) > /tmp/r/programas-claude.txt 2>&1 &
