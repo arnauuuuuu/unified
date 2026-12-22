@@ -1,0 +1,23 @@
+name: Prueba
+
+on:
+  push:
+    branches: [prueba-instaladores]
+
+permissions:
+  contents: write
+
+jobs:
+  sondeo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Dejar el resultado en una rama
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir r && cd r && git init -q -b prueba-resultados
+          (date; uname -a) > sondeo.txt
+          git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados
+          echo "resultado subido"
