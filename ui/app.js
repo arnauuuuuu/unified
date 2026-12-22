@@ -59,7 +59,7 @@ function App() {
   }, []);
 
   // Al volver de la terminal, puede que ya esté instalado o con la sesión iniciada.
-  const allReady = tools && AGENTS.every((agent) => tools[agent].state === "ready");
+  const allReady = tools && !tools.git_problem && AGENTS.every((agent) => tools[agent].state === "ready");
   useEffect(() => {
     if (!tools || allReady) return;
     addEventListener("focus", detectTools);

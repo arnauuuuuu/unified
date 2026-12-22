@@ -1,6 +1,8 @@
 //! La ventana: pasa las órdenes de la interfaz al motor y sus avisos a la interfaz.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod mac;
 mod markdown;
 
 use std::path::{Path, PathBuf};
@@ -9,7 +11,8 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, State, UserAttentionType, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, RunEvent, State, UserAttentionType, WebviewWindow, WebviewWindowBuilder,
+    Window, WindowEvent,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
@@ -25,9 +28,13 @@ use unified_core::{
 
 fn main() {
     let app = tauri::Builder::default()
+        // Tiene que ir el primero. Si Unified ya está abierto, enseña esa ventana y aquí se acaba.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            mac::set_menu(app)?;
             let handle = app.handle().clone();
             match open_engine(handle.clone()) {
                 Ok(engine) => {
@@ -45,7 +52,7 @@ fn main() {
                 && window.try_state::<Engine>().is_some_and(|engine| engine.busy())
             {
                 api.prevent_close();
-                confirm_close(window.app_handle().clone());
+                confirm_close(window);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -73,19 +80,24 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("no se ha podido abrir la ventana");
 
-    app.run(|app, event| {
+    app.run(|app, event| match event {
         // Antes de salir se para a las IA. Sin bloquear la ventana, que la necesitan para avisar.
-        if let RunEvent::ExitRequested { api, .. } = event
-            && let Some(engine) = app.try_state::<Engine>()
-            && engine.busy()
-        {
-            api.prevent_exit();
-            let (app, engine) = (app.clone(), engine.inner().clone());
-            tauri::async_runtime::spawn(async move {
-                engine.shutdown().await;
-                app.exit(0);
-            });
+        RunEvent::ExitRequested { api, .. } => {
+            if let Some(engine) = app.try_state::<Engine>()
+                && engine.busy()
+            {
+                api.prevent_exit();
+                let (app, engine) = (app.clone(), engine.inner().clone());
+                tauri::async_runtime::spawn(async move {
+                    engine.shutdown().await;
+                    app.exit(0);
+                });
+            }
         }
+        // El Dock no devuelve por sí solo una ventana minimizada.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_window(app),
+        _ => {}
     });
 }
 
@@ -113,6 +125,14 @@ fn call_attention(app: &AppHandle, job: &JobInfo) {
     }
 }
 
+/// Trae la ventana delante, aunque esté minimizada.
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
 fn fatal(app: &AppHandle, message: &str) {
     let dialog =
         app.dialog().message(message).title("Unified no puede abrirse").kind(MessageDialogKind::Error);
@@ -120,17 +140,17 @@ fn fatal(app: &AppHandle, message: &str) {
     dialog.show(move |_| app.exit(1));
 }
 
-fn confirm_close(app: AppHandle) {
-    app.dialog()
+fn confirm_close(window: &Window) {
+    let app = window.app_handle().clone();
+    window
+        .dialog()
         .message("Hay una IA trabajando. Si cierras, se para; lo que lleve hecho se conserva.")
         .title("¿Cerrar Unified?")
+        .parent(window)
         .buttons(MessageDialogButtons::OkCancelCustom("Parar y cerrar".into(), "Seguir".into()))
-        .show({
-            let app = app.clone();
-            move |close| {
-                if close {
-                    app.exit(0);
-                }
+        .show(move |close| {
+            if close {
+                app.exit(0);
             }
         });
 }
@@ -218,7 +238,7 @@ async fn save_settings(engine: State<'_, Engine>, settings: Settings) -> Answer<
 /// Sin `path`, pregunta qué carpeta abrir. Devuelve `null` si el usuario se arrepiente.
 #[tauri::command]
 async fn open_project(
-    app: AppHandle,
+    window: WebviewWindow,
     engine: State<'_, Engine>,
     path: Option<PathBuf>,
 ) -> Answer<Option<Project>> {
@@ -226,7 +246,8 @@ async fn open_project(
         Some(path) => path,
         None => {
             let (tx, rx) = tokio::sync::oneshot::channel();
-            app.dialog().file().set_title("Elige la carpeta del proyecto").pick_folder(move |folder| {
+            let dialog = window.dialog().file().set_title("Elige la carpeta del proyecto");
+            dialog.set_parent(&window).pick_folder(move |folder| {
                 let _ = tx.send(folder);
             });
             match rx.await.ok().flatten().and_then(|folder| folder.into_path().ok()) {

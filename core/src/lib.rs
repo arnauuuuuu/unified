@@ -7,12 +7,16 @@ pub mod agent;
 mod claude;
 mod codex;
 pub mod diff;
+mod disk;
 pub mod engine;
 pub mod job;
 pub mod mirror;
+mod process;
 mod prompts;
 pub mod settings;
 pub mod tools;
+#[cfg(windows)]
+mod windows;
 
 /// En Windows, evita que cada programa que lanzamos abra una consola negra.
 #[cfg(windows)]

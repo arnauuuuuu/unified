@@ -521,10 +521,15 @@ main {
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 20px 26px;
+  padding: 6px 20px 0;
   cursor: auto;
   user-select: text;
   -webkit-user-select: text;
+}
+/* Sitio para la etiqueta del proyecto. Con `padding`, en el Mac a veces tapa la última línea. */
+.flow::after {
+  content: "";
+  flex: 0 0 26px;
 }
 .flow button,
 .flow summary {

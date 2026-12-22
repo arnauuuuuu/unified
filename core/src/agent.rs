@@ -14,11 +14,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::{Child, Command},
+    process::Command,
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{claude, codex};
+use crate::{claude, codex, process::Process};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -207,16 +207,14 @@ async fn attempt(
         }
     };
 
-    let mut child = spawn(run, &args).map_err(|e| match e.kind() {
+    let mut process = spawn(run, &args).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => Failure::new(
             FailureKind::NotInstalled,
             format!("No encuentro el programa `{}`.", run.agent.program()),
         ),
         _ => other(&e),
     })?;
-
-    #[cfg(unix)]
-    let pid = child.id();
+    let child = &mut process.child;
 
     // El mensaje va por la entrada estándar: sin límite de tamaño ni líos de comillas.
     let mut stdin = child.stdin.take().expect("stdin");
@@ -231,7 +229,7 @@ async fn attempt(
         String::from_utf8_lossy(&all).into_owned()
     });
 
-    let mut lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
+    let mut lines = BufReader::new(child.stdout.take().expect("stdout")).split(b'\n');
     let mut exited = false;
     loop {
         // Si el programa ya ha salido, lo que quede por leer llega enseguida. Sin este
@@ -240,16 +238,17 @@ async fn attempt(
         tokio::select! {
             biased;
             _ = stop.cancelled() => {
-                terminate(&mut child).await;
+                process.stop().await;
                 return Err(Failure::stopped());
             }
-            line = lines.next_line() => match line {
+            line = lines.next_segment() => match line {
                 Ok(Some(line)) => {
+                    let line = String::from_utf8_lossy(&line);
                     let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
                     match parser.line(&event) {
                         Ok(updates) => updates.into_iter().for_each(&mut *on),
                         Err(failure) => {
-                            terminate(&mut child).await;
+                            process.stop().await;
                             return Err(failure);
                         }
                     }
@@ -263,16 +262,12 @@ async fn attempt(
 
     tokio::select! {
         _ = stop.cancelled() => {
-            terminate(&mut child).await;
+            process.stop().await;
             return Err(Failure::stopped());
         }
         _ = child.wait() => {}
     }
-    // Que no se quede en marcha un servidor que haya olvidado parar.
-    #[cfg(unix)]
-    if let Some(pid) = pid {
-        signal_tree(pid, false);
-    }
+    drop(process); // Con él se van los servidores que haya olvidado parar.
     match parser.end() {
         Some(result) => result,
         None => {
@@ -282,57 +277,11 @@ async fn attempt(
     }
 }
 
-fn spawn(run: &Run, args: &[OsString]) -> std::io::Result<Child> {
+fn spawn(run: &Run, args: &[OsString]) -> std::io::Result<Process> {
     let mut command = Command::new(&run.program);
-    command
-        .args(args)
-        .current_dir(&run.cwd)
-        .env("PATH", &run.path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    // Grupo propio, para poder parar también lo que lance la IA (servidores, tests…).
-    #[cfg(unix)]
-    command.process_group(0);
-    // Si Unified muere de golpe, que no se quede trabajando sola. Vale porque la lanza un
-    // hilo que dura tanto como el programa.
-    #[cfg(target_os = "linux")]
-    // SAFETY: prctl solo cambia un ajuste del proceso recién creado.
-    unsafe {
-        command.pre_exec(|| {
-            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-            Ok(())
-        });
-    }
-    #[cfg(windows)]
-    command.creation_flags(crate::CREATE_NO_WINDOW);
-    command.spawn()
-}
-
-/// Para el programa y todo lo que haya lanzado: primero por las buenas.
-async fn terminate(child: &mut Child) {
-    let Some(pid) = child.id() else { return };
-    signal_tree(pid, false);
-    let _ = tokio::time::timeout(Duration::from_secs(4), child.wait()).await;
-    // Aunque el programa haya salido, lo que lanzó puede seguir ahí.
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    signal_tree(pid, true);
-    let _ = child.wait().await;
-}
-
-#[cfg(unix)]
-fn signal_tree(pid: u32, force: bool) {
-    let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
-    // SAFETY: killpg solo envía una señal; el grupo es el que creamos en `spawn`.
-    unsafe { libc::killpg(pid as libc::pid_t, signal) };
-}
-
-#[cfg(windows)]
-fn signal_tree(pid: u32, _force: bool) {
-    let mut command = std::process::Command::new("taskkill");
-    command.args(["/PID", &pid.to_string(), "/T", "/F"]);
-    let _ = crate::hide_window(&mut command).output();
+    command.args(args).current_dir(&run.cwd).env("PATH", &run.path);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    Process::spawn(&mut command)
 }
 
 /// Explica un cierre inesperado a partir de lo que dejó en la salida de errores.
@@ -363,10 +312,11 @@ pub(crate) fn classify(message: &str) -> Option<FailureKind> {
     }
 }
 
-/// Ruta tal como la vería el usuario: relativa a la copia de trabajo.
+/// Ruta tal como la vería el usuario: relativa a la copia, y escrita como las escribe git.
 pub(crate) fn relative(path: &str, cwd: &Path) -> String {
-    let path = Path::new(path);
-    path.strip_prefix(cwd).unwrap_or(path).display().to_string()
+    let path = dunce::simplified(Path::new(path));
+    let path = path.strip_prefix(cwd).unwrap_or(path).display().to_string();
+    if cfg!(windows) { path.replace('\\', "/") } else { path }
 }
 
 /// Recorta por el principio: en la salida de un comando importa el final.

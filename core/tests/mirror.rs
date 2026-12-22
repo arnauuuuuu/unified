@@ -290,6 +290,105 @@ fn aunque_la_ia_haga_commits_o_ramas_no_se_pierde_nada() {
     assert_eq!(scene.git(&["branch", "--format=%(refname:short)"]), "main");
 }
 
+/// Git para Windows viene con `core.autocrlf=true`: en el disco los archivos acaban en CRLF y
+/// en el repositorio en LF. Las copias y lo que vuelve de ellas tienen que ser como en el disco.
+#[test]
+fn respeta_los_finales_de_linea_de_cada_archivo() {
+    let scene = Scene::with_git();
+    scene.git(&["config", "core.autocrlf", "true"]);
+    scene.write(".gitattributes", "*.sh text eol=lf\n*.txt working-tree-encoding=UTF-16LE\n*.id ident\n");
+    let files = [
+        ("app.js", "uno\r\ndos\r\ntres\r\ncuatro\r\ncinco\r\n"),
+        ("entrada.sh", "#!/bin/sh\necho hola\n"),
+        ("mezcla.md", "a\r\nb\nc\r\n"),
+        ("version.id", "$Id: a mano $\r\n"),
+    ];
+    files.iter().for_each(|(file, content)| scene.write(file, content));
+    let utf16: Vec<u8> = "ñu\r\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    fs::write(scene.project.join("notas.txt"), &utf16).unwrap();
+    scene.commit_all();
+
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "gpt");
+    for (file, content) in files {
+        assert_eq!(fs::read_to_string(copy.dir.join(file)).unwrap(), content, "{file} en la copia");
+    }
+    assert_eq!(fs::read(copy.dir.join("notas.txt")).unwrap(), utf16);
+
+    write(&copy.dir, "app.js", "uno\r\nDOS\r\ntres\r\ncuatro\r\ncinco\r\n");
+    write(&copy.dir, "nuevo.js", "nuevo\n");
+    scene.write("app.js", "uno\r\ndos\r\ntres\r\ncuatro\r\nCINCO\r\n");
+    mirror.record(&mut copy).unwrap();
+    let changes = mirror.diff(&copy.base, &copy.head).unwrap();
+    let changes: Vec<_> = changes.iter().map(|d| (d.file.path.as_str(), d.file.added)).collect();
+    assert_eq!(changes, [("app.js", 1), ("nuevo.js", 1)], "solo cuenta la línea que ha cambiado");
+
+    let (before, after) = done(mirror.apply(&mut copy).unwrap());
+    assert_eq!(scene.read("app.js"), "uno\r\nDOS\r\ntres\r\ncuatro\r\nCINCO\r\n");
+    assert_eq!(scene.read("nuevo.js"), "nuevo\n");
+    assert_eq!(scene.git(&["status", "--porcelain"]), " M app.js\n?? nuevo.js", "nada más ha cambiado");
+
+    done(mirror.undo(&before, &after).unwrap());
+    assert_eq!(scene.read("app.js"), "uno\r\ndos\r\ntres\r\ncuatro\r\nCINCO\r\n");
+    assert_eq!(scene.read("entrada.sh"), files[1].1);
+}
+
+/// Al reescribir un archivo entero, o con órdenes de la terminal, las IA no se fijan en eso.
+#[test]
+fn si_la_ia_cambia_los_finales_de_linea_sin_querer_se_le_devuelven() {
+    let scene = Scene::with_git();
+    scene.write("entero.js", "uno\r\ndos\r\ntres\r\n");
+    scene.write("a medias.js", "uno\r\ndos\r\n");
+    scene.write("entrada.sh", "#!/bin/sh\necho hola\n");
+    scene.write("convertir.txt", "uno\r\ndos\r\n");
+    fs::write(scene.project.join("imagen.bin"), b"\0\r\n\r\n").unwrap();
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    write(&copy.dir, "entero.js", "uno\nDOS\ntres\n");
+    write(&copy.dir, "a medias.js", "uno\r\ndos\r\ntres\n");
+    write(&copy.dir, "entrada.sh", "#!/bin/sh\r\necho adiós\r\n");
+    write(&copy.dir, "convertir.txt", "uno\ndos\n");
+    fs::write(copy.dir.join("imagen.bin"), b"\0\n\n").unwrap();
+    mirror.record(&mut copy).unwrap();
+
+    let changes = mirror.diff(&copy.base, &copy.head).unwrap();
+    let changes: Vec<_> = changes.iter().map(|d| (d.file.path.as_str(), d.file.added)).collect();
+    let expected = [("a medias.js", 1), ("convertir.txt", 2), ("entero.js", 1), ("entrada.sh", 1)];
+    assert_eq!(changes, [&expected[..], &[("imagen.bin", 0)]].concat());
+
+    done(mirror.apply(&mut copy).unwrap());
+    assert_eq!(scene.read("entero.js"), "uno\r\nDOS\r\ntres\r\n");
+    assert_eq!(scene.read("a medias.js"), "uno\r\ndos\r\ntres\r\n");
+    assert_eq!(scene.read("entrada.sh"), "#!/bin/sh\necho adiós\n");
+    assert_eq!(scene.read("convertir.txt"), "uno\ndos\n", "si es lo único que cambia, es a propósito");
+    assert_eq!(fs::read(scene.project.join("imagen.bin")).unwrap(), b"\0\n\n");
+}
+
+/// Un archivo puede estar en git y a la vez ignorado, y dejar de estarlo en cualquier momento.
+#[test]
+fn sigue_al_git_del_usuario_en_lo_que_esta_ignorado() {
+    let scene = Scene::with_git();
+    scene.write(".gitignore", "*.log\n");
+    scene.write("a.log", "a\n");
+    scene.write("raro [x].log", "b\n");
+    scene.write("c.txt", "c\n");
+    scene.git(&["add", "--force", "a.log", "raro [[]x].log"]);
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    let has = |copy: &Workspace, file: &str| copy.dir.join(file).exists();
+    assert!(has(&copy, "a.log") && has(&copy, "raro [x].log") && has(&copy, "c.txt"));
+
+    scene.write("otro.log", "x\n");
+    scene.write(".gitignore", "*.log\nc.txt\n");
+    scene.git(&["rm", "--quiet", "--cached", "a.log", "c.txt"]);
+    assert!(mirror.sync(&mut copy).unwrap().is_empty());
+    assert!(!has(&copy, "a.log") && !has(&copy, "c.txt"), "ya no son del proyecto");
+    assert!(has(&copy, "raro [x].log") && !has(&copy, "otro.log"));
+    assert_eq!((scene.read("a.log"), scene.read("c.txt")), ("a\n".into(), "c\n".into()));
+}
+
 /// Lo que git ignora no está en ningún sitio más: si se pisa, no hay forma de recuperarlo.
 #[test]
 fn no_pisa_lo_que_git_ignora_en_el_proyecto() {

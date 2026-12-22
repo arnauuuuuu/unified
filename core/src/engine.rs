@@ -16,10 +16,11 @@ use crate::{
         self, Access, Action, ActionKind, ActionState, Agent, Failure, FailureKind, Finished, Run, Update,
     },
     diff::{FileChange, FileDiff},
+    disk,
     job::{Content, Entry, Job, JobInfo, Lane, Order, Plan, Report, Status, Task},
     mirror::{Apply, Mirror, Workspace, check_project},
     prompts::{self, Context, News},
-    settings::{Settings, write_atomic},
+    settings::Settings,
     tools::Tools,
 };
 
@@ -384,7 +385,7 @@ impl Engine {
             })
             .await?;
         }
-        std::fs::remove_dir_all(self.job_dir(id)).or_else(ignore_missing)?;
+        disk::remove_dir(&self.job_dir(id))?;
         self.state().jobs.remove(id);
         self.emit(Event::Removed { job_id: id.into() });
         Ok(())
@@ -697,7 +698,7 @@ impl Engine {
 
     fn save(&self, job: &Job) {
         let file = self.job_dir(&job.info.id).join("encargo.json");
-        let saved = serde_json::to_vec(job).map_err(Into::into).and_then(|json| write_atomic(&file, &json));
+        let saved = serde_json::to_vec(job).map_err(Into::into).and_then(|json| disk::write(&file, &json));
         if let Err(e) = saved {
             eprintln!("unified: no se ha podido guardar el encargo: {e:#}");
         }
@@ -888,10 +889,6 @@ fn title_of(text: &str) -> String {
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64)
-}
-
-fn ignore_missing(e: std::io::Error) -> std::io::Result<()> {
-    if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }
 }
 
 /// Cambios de una IA que aún no están en el proyecto.
