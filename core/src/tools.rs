@@ -5,6 +5,7 @@ use std::{
     ffi::{OsStr, OsString},
     path::PathBuf,
     process::Stdio,
+    sync::OnceLock,
     time::Duration,
 };
 
@@ -96,28 +97,55 @@ async fn ask(program: &PathBuf, args: &[&str], path: &OsStr) -> Option<(bool, St
     Some((output.status.success(), String::from_utf8_lossy(&text).into_owned()))
 }
 
-/// El PATH del proceso más el de la terminal del usuario y las carpetas de siempre.
-///
-/// Una app abierta desde el escritorio no hereda lo que el usuario añade en su
-/// `.zshrc` o `.bashrc`, que es justo donde suelen estar `claude`, `codex` y `node`.
+/// Dónde está git. Mientras no esté se vuelve a buscar: puede que lo estén instalando.
+pub(crate) fn git() -> PathBuf {
+    static FOUND: OnceLock<PathBuf> = OnceLock::new();
+    let find = || which::which_in("git", Some(known_path(None)), ".").ok();
+    match FOUND.get().cloned().or_else(find) {
+        Some(program) => FOUND.get_or_init(|| program).clone(),
+        None => "git".into(),
+    }
+}
+
+/// El PATH con el que trabaja el usuario en su terminal.
 async fn user_path() -> OsString {
+    #[cfg(unix)]
+    return known_path(shell_path().await);
+    #[cfg(windows)]
+    known_path(None)
+}
+
+/// El PATH de la terminal si se conoce, el nuestro y las carpetas de siempre.
+fn known_path(shell: Option<OsString>) -> OsString {
+    // El nuestro es el de cuando se abrió Unified; lo instalado después solo está en el registro.
+    #[cfg(windows)]
+    let newer = crate::windows::current_path();
+    #[cfg(unix)]
+    let newer: [OsString; 0] = [];
+    let paths = shell.into_iter().chain(std::env::var_os("PATH")).chain(newer);
     let mut dirs: Vec<PathBuf> =
-        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+        paths.flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>()).collect();
     if cfg!(unix) {
-        if let Some(path) = shell_path().await {
-            dirs.extend(std::env::split_paths(&path));
-        }
         dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
     }
-    if let Some(home) = dirs::home_dir() {
-        dirs.extend([".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin"].map(|d| home.join(d)));
+    let mut add = |base: Option<PathBuf>, places: &[&str]| {
+        dirs.extend(base.iter().flat_map(|base| places.iter().map(|place| base.join(place))));
+    };
+    add(dirs::home_dir(), &[".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin"]);
+    if cfg!(windows) {
+        add(dirs::data_local_dir(), &["Programs/OpenAI/Codex/bin"]);
+        add(dirs::config_dir(), &["npm"]);
+        add(std::env::var_os("ProgramFiles").map(Into::into), &["Git/cmd"]);
     }
     let mut seen = HashSet::new();
     dirs.retain(|dir| !dir.as_os_str().is_empty() && seen.insert(dir.clone()));
     std::env::join_paths(dirs).unwrap_or_default()
 }
 
-async fn shell_path() -> Option<String> {
+/// Una app abierta desde el escritorio no hereda lo que el usuario añade en su `.zshrc` o
+/// `.bashrc`, que es justo donde suelen estar `claude`, `codex` y `node`.
+#[cfg(unix)]
+async fn shell_path() -> Option<OsString> {
     use std::io::IsTerminal;
     if std::io::stdin().is_terminal() {
         return None; // Abierta desde una terminal: ya tenemos su PATH.
@@ -128,5 +156,5 @@ async fn shell_path() -> Option<String> {
     let output = tokio::time::timeout(Duration::from_secs(4), command.output()).await.ok()?.ok()?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let path = text.rsplit_once("<<")?.1.split_once(">>")?.0;
-    Some(path.to_owned())
+    Some(path.into())
 }

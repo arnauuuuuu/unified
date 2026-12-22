@@ -21,6 +21,10 @@ pub fn args(run: &Run, schema: Option<&Path>) -> Vec<OsString> {
         // Escribe solo en su copia; si pide algo más, lo decide la revisión automática.
         Access::Work => args.push("--approve-for-me".into()),
     }
+    #[cfg(windows)]
+    if !chooses_sandbox(&user_config()) {
+        args.extend(["--config", "windows.sandbox=unelevated"].map(Into::into));
+    }
     args.extend(["--cd".into(), run.cwd.clone().into_os_string()]);
     if let Some(model) = &run.model {
         args.push(format!("--model={model}").into());
@@ -33,6 +37,26 @@ pub fn args(run: &Run, schema: Option<&Path>) -> Vec<OsString> {
     }
     args.push("-".into());
     args
+}
+
+/// En Windows Codex no se protege solo: hay que elegir su «sandbox», cosa que propone al abrirlo
+/// en una terminal. Sin él aprueba o rechaza cada orden una a una, y para revisar o repartir las
+/// rechaza todas. Si el usuario no ha elegido, se usa el que no pide permisos de administrador.
+#[cfg(any(windows, test))]
+fn chooses_sandbox(config: &str) -> bool {
+    let config: toml::Table = config.parse().unwrap_or_default();
+    let get = |table: &str, key: &str| config.get(table)?.get(key);
+    // La segunda es como se elegía antes, y sigue valiendo.
+    get("windows", "sandbox").is_some()
+        || get("features", "elevated_windows_sandbox").is_some_and(|on| on.as_bool() == Some(true))
+}
+
+/// La configuración del usuario para Codex. No tiene credenciales: van en otro archivo.
+#[cfg(windows)]
+fn user_config() -> String {
+    let home = std::env::var_os("CODEX_HOME").map(PathBuf::from);
+    let home = home.or_else(|| Some(dirs::home_dir()?.join(".codex")));
+    home.and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok()).unwrap_or_default()
 }
 
 pub struct Events {
@@ -144,16 +168,19 @@ fn retry(message: &str) -> Option<String> {
     Some(format!("{attempt} de {max}"))
 }
 
-/// Codex enseña `/bin/bash -lc 'npm test'`; al usuario le interesa `npm test`.
+/// Codex enseña `/bin/bash -lc 'npm test'` o `pwsh.exe -NoProfile -Command 'npm test'`; al
+/// usuario le interesa `npm test`.
 fn unwrap_shell(command: &str) -> String {
-    match shlex::split(command).as_deref() {
-        Some([shell, flag, script])
-            if flag.starts_with('-') && (shell.ends_with("sh") || shell.ends_with("sh.exe")) =>
-        {
-            script.clone()
+    let words = shlex::split(command).unwrap_or_default();
+    if let [shell, flags @ .., script] = words.as_slice() {
+        let name = shell.rsplit(['/', '\\']).next().unwrap_or(shell).to_lowercase();
+        let name = name.strip_suffix(".exe").unwrap_or(&name);
+        let is_shell = name.ends_with("sh") || matches!(name, "powershell" | "cmd");
+        if is_shell && !flags.is_empty() && flags.iter().all(|flag| flag.starts_with(['-', '/'])) {
+            return script.clone();
         }
-        _ => command.to_owned(),
     }
+    command.to_owned()
 }
 
 #[cfg(test)]
@@ -164,7 +191,21 @@ mod tests {
     fn quita_el_envoltorio_del_comando() {
         assert_eq!(unwrap_shell("/bin/bash -lc 'echo hola > a.txt && ls'"), "echo hola > a.txt && ls");
         assert_eq!(unwrap_shell("/bin/zsh -lc \"npm test\""), "npm test");
+        let windows = r"'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -Command 'npm test'";
+        assert_eq!(unwrap_shell(windows), "npm test");
+        assert_eq!(unwrap_shell(r"'C:\Windows\System32\cmd.exe' /c 'dir src'"), "dir src");
         assert_eq!(unwrap_shell("git status"), "git status");
+        assert_eq!(unwrap_shell("bash instala.sh"), "bash instala.sh");
+    }
+
+    #[test]
+    fn respeta_el_sandbox_que_haya_elegido_el_usuario() {
+        assert!(chooses_sandbox("model = \"x\"\n[windows]\nsandbox = \"elevated\"\n"));
+        assert!(chooses_sandbox("windows.sandbox = \"mxc\""));
+        assert!(chooses_sandbox("[features]\nelevated_windows_sandbox = true"));
+        assert!(!chooses_sandbox("[features]\nelevated_windows_sandbox = false"));
+        assert!(!chooses_sandbox("[windows]\nsandbox_private_desktop = true"));
+        assert!(!chooses_sandbox(""));
     }
 
     /// Eventos reales de Codex 0.179.0, sin los campos que no se usan.

@@ -1,0 +1,89 @@
+// Recorre Unified ya instalada en Windows, con los programas de verdad y las IA simuladas.
+const { spawn, spawnSync, execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), assert = require('assert');
+const { connect, sleep } = require('./cdp.js');
+const R = process.env.RESULTADOS, HOME = process.env.USERPROFILE, APP = process.env.UNIFIED_EXE;
+const t0 = Date.now(); const log = (m) => console.log(`${String(((Date.now() - t0) / 1000).toFixed(1)).padStart(6)} s  ${m}`); const ok = (m) => log(`✓ ${m}`);
+const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim();
+const desktop = (name) => { try { ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save('${R}\\${name}.png')`); } catch (e) { log(`sin captura del escritorio: ${e.message.slice(0, 200)}`); } };
+const procs = (re) => { const all = JSON.parse(ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress`)); return all.filter((p) => re.test(`${p.Name} ${p.CommandLine ?? ''}`) && !/Get-CimInstance|windows\.js/.test(p.CommandLine ?? '')); };
+const show = (list) => list.map((p) => `${p.ProcessId}<${p.ParentProcessId} ${p.Name} ${(p.CommandLine ?? '').slice(0, 110)}`).join('\n            ');
+const IAS = /^(claude|codex)[^ ]*\.exe |codex\.js|claude-code|sleep(\.exe"?)? 7\d/i;
+const gone = async (what, re = IAS, ms = 9000) => { const t = Date.now(); let left; while ((left = procs(re)).length && Date.now() - t < ms) await sleep(200); if (left.length) throw new Error(`${what}: queda\n            ${show(left)}`); ok(`${what} (${Date.now() - t} ms)`); };
+
+const mock = spawn('python', ['mock.py', '8787'], { cwd: path.join(__dirname, 'mock'), env: { ...process.env, PYTHONUTF8: '1', MOCK_LOG: path.join(R, '..', 'mock-log') }, stdio: 'ignore' });
+let port = 9300;
+async function launch(data) {
+  const child = spawn(APP, [], { env: { ...process.env, UNIFIED_HOME: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }, stdio: 'ignore' });
+  child.exited = new Promise((r) => child.on('exit', (code) => r(code)));
+  const app = await connect(port, R); app.child = child;
+  const state = (a) => `document.querySelector('.lane.${a} .state')?.textContent`;
+  app.is = (a, text, ms) => app.until(`return ${state(a)} === ${JSON.stringify(text)}`, `${a}: ${text}`, ms).catch(async (e) => { throw new Error(`${e.message} (está en «${await app.run(`return ${state(a)}`)}»)`); });
+  app.both = async (text, ms) => { await Promise.all([app.is('claude', text, ms), app.is('gpt', text, ms)]); };
+  app.say = async (who, text) => { await app.click('.targets label', who); await app.type('.composer textarea', text); await app.click('.composer .primary'); };
+  return app;
+}
+function project(name) {
+  const dir = path.join(HOME, 'Documents', name), data = path.join(HOME, `datos ${name}`);
+  for (const d of [dir, data]) fs.rmSync(d, { recursive: true, force: true });
+  fs.mkdirSync(path.join(dir, 'node_modules', 'paquete'), { recursive: true }); fs.mkdirSync(data);
+  const write = (f, t) => fs.writeFileSync(path.join(dir, f), t);
+  write('README.md', '# Tienda\r\n\r\nUna tienda.\r\n'); write('precio.txt', 'moneda = euro\r\niva = 0\r\ndescuento = 0\r\n'); write('.gitignore', 'node_modules/\n.env\n'); write('.env', 'CLAVE=1\n'); write('node_modules/paquete/index.js', 'x\n');
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  git('init', '-q', '-b', 'main', '.'); git('add', '-A'); git('commit', '-qm', 'inicial'); fs.appendFileSync(path.join(dir, 'README.md'), 'sin guardar en git\r\n');
+  fs.writeFileSync(path.join(data, 'ajustes.json'), JSON.stringify({ last_project: dir }));
+  return { dir, data, git, read: (f) => fs.readFileSync(path.join(dir, f), 'utf8'), has: (f) => fs.existsSync(path.join(dir, f)) };
+}
+const phases = {
+  async reparto() {
+    const p = project('Mi tienda ñ'); const app = await launch(p.data);
+    try {
+      await app.both('Listo, con clave de API', 60000); ok('abre y encuentra los dos programas'); await sleep(300); desktop('escritorio-1'); await app.shot('1-inicio');
+      const plan = { summary: 'Claude hace la portada y GPT el IVA.', tasks: [
+        { agent: 'claude', title: 'Portada de la tienda', instructions: '«shell: ls» «write: web/index.html | <h1>Tienda</h1>» «read: README.md» «edit: README.md | Una tienda. | La mejor tienda.» «sleep: 1.5» «say: He creado la **portada** en `web/index.html`.»' },
+        { agent: 'gpt', title: 'Cálculo del IVA', instructions: '«write: src/iva.js | export const iva = 21» «shell: cat src/iva.js» «shell: echo hola > suelto.txt» «edit: precio.txt | iva = 0 | iva = 21» «shell: git status --short» «say: El IVA está en `src/iva.js`.»' }] };
+      await app.type('.composer textarea', `Monta una tienda. [[json: ${JSON.stringify(plan)}]]`); await app.click('.composer .primary');
+      await app.until(`return document.querySelectorAll('.proposal .card').length === 2`, 'reparto propuesto', 60000); ok('Claude propone el reparto'); await app.shot('2-reparto');
+      await app.click('.bar .primary', 'Empezar'); await app.is('claude', 'Trabajando'); ok('trabajan'); await sleep(1200); await app.shot('3-trabajando');
+      await app.both('Ha terminado', 90000); await app.shot('4-terminado'); assert(!p.has('web') && !p.has('src')); ok('acaban, y el proyecto sigue intacto');
+      await app.click('.lane.gpt footer .link'); await app.find('.file .plus', 'iva = 21'); await app.shot('5-cambios'); await app.click('dialog header .quiet[aria-label="Cerrar"]'); ok('enseña los cambios de GPT');
+      await app.click('.lane.claude footer button', 'Que lo revise GPT'); await app.find('.lane.gpt .card h3', 'Lo que ve en el trabajo de Claude'); await app.both('Ha terminado', 60000); await app.shot('6-revision'); ok('GPT revisa a Claude (solo lectura)');
+      await app.click('.lane.claude footer .primary', 'Pasar a mi proyecto'); await app.find('.lane.claude .applied', 'En tu proyecto'); await app.click('.lane.gpt footer .primary', 'Pasar a mi proyecto'); await app.find('.lane.gpt .applied', 'En tu proyecto');
+      assert.equal(p.read('README.md'), '# Tienda\r\n\r\nLa mejor tienda.\r\nsin guardar en git\r\n'); assert.equal(p.read('precio.txt'), 'moneda = euro\r\niva = 21\r\ndescuento = 0\r\n'); assert(p.read('web/index.html').includes('Tienda') && p.has('src/iva.js') && p.has('suelto.txt')); ok('los dos trabajos se juntan, y cada archivo conserva sus finales de línea');
+      log(`git status del proyecto: ${p.git('status', '--short').replace(/\n/g, ' · ')}`);
+      await app.click('.lane.claude .applied button', 'Deshacer'); await app.find('.lane.claude .applied', 'Deshecho'); assert(!p.has('web/index.html') && p.has('src/iva.js')); ok('deshace solo lo de Claude');
+      await app.click('.job .remove'); await app.click('dialog .danger'); await app.until(`return document.querySelectorAll('.job').length === 0`, 'borrado'); await sleep(500);
+      assert(p.has('node_modules/paquete/index.js'), 'se ha llevado por delante node_modules'); const left = fs.readdirSync(path.join(p.data, 'encargos')); assert.deepEqual(left, []); ok('borra el encargo y sus copias sin tocar node_modules');
+    } catch (e) { await app.shot('error-reparto').catch(() => {}); throw e; } finally { keep(p, 'reparto'); app.leave(); app.child.kill(); await sleep(2500); }
+  },
+  async choque() {
+    const p = project('Otra tienda'); const app = await launch(p.data);
+    try {
+      await app.both('Listo, con clave de API', 60000);
+      await app.say('Las dos', 'Pon el IVA. [[read: precio.txt]] [[edit: precio.txt | iva = 0 | iva = {yo}]]');
+      await app.until(`return document.querySelectorAll('.lane footer').length === 2`, 'dos versiones', 60000); await app.both('Ha terminado');
+      await app.click('.lane.claude footer .primary'); await app.find('.lane.claude .applied'); await app.click('.lane.gpt footer .primary'); await app.find('.lane.gpt .clash', 'precio.txt'); await app.shot('7-choque');
+      assert.equal(p.read('precio.txt'), 'moneda = euro\r\niva = claude\r\ndescuento = 0\r\n'); ok('si chocan, avisa y no toca nada');
+      await app.say('Las dos', '[[shell: sleep 71]]'); await app.both('Trabajando'); await app.find('.lane.claude .what', 'sleep 71'); await app.find('.lane.gpt .what', 'sleep 71'); await sleep(1500);
+      log(`mientras trabajan:\n            ${show(procs(IAS))}`); await app.shot('8-parando');
+      await app.click('.lane.claude header button', 'Parar'); await app.click('.lane.gpt header button', 'Parar'); await app.both('Parado', 9000); await gone('se paran, y también lo que habían lanzado', IAS, 3000);
+    } catch (e) { await app.shot('error-choque').catch(() => {}); throw e; } finally { keep(p, 'choque'); app.leave(); app.child.kill(); await sleep(2500); }
+  },
+  async cierres() {
+    const p = project('Tercera'); let app = await launch(p.data);
+    try {
+      await app.both('Listo, con clave de API', 60000); await app.say('Las dos', '[[shell: sleep 72]]'); await app.both('Trabajando'); await app.find('.lane.gpt .what', 'sleep 72'); await app.find('.lane.claude .what', 'sleep 72'); await sleep(1000);
+      const t = Date.now(); const second = spawn(APP, [], { env: { ...process.env, UNIFIED_HOME: p.data }, stdio: 'ignore' }); const code = await Promise.race([new Promise((r) => second.on('exit', r)), sleep(6000).then(() => 'no sale')]);
+      desktop('escritorio-2'); if (code === 'no sale') second.kill(); assert.equal(code, 0, 'la segunda no sale sola'); ok(`una segunda apertura enseña la primera y se cierra (${Date.now() - t} ms)`);
+      ps(`(Get-Process -Id ${app.child.pid}).CloseMainWindow()`); await sleep(1200); desktop('escritorio-3'); assert(procs(IAS).length, 'se ha cerrado sin preguntar'); ok('al cerrar con trabajo en marcha, pregunta (ver escritorio-3)');
+      spawnSync('taskkill', ['/F', '/PID', String(app.child.pid)]); await gone('si Unified muere de golpe, no queda ninguna IA trabajando sola'); app.leave(); await sleep(2500);
+      app = await launch(p.data); await app.click('.job button'); await app.both('Parado', 60000); await app.shot('9-reabierto'); ok('al reabrir, el encargo sigue ahí');
+      ps(`(Get-Process -Id ${app.child.pid}).CloseMainWindow()`); assert.equal(await Promise.race([app.child.exited, sleep(6000).then(() => 'sigue abierta')]), 0); ok('sin trabajo en marcha, se cierra sin preguntar');
+    } catch (e) { await app.shot('error-cierres').catch(() => {}); throw e; } finally { keep(p, 'cierres'); app.leave(); app.child.kill(); await sleep(1500); }
+  },
+};
+function keep(p, name) { try { for (const id of fs.readdirSync(path.join(p.data, 'encargos'))) fs.copyFileSync(path.join(p.data, 'encargos', id, 'encargo.json'), path.join(R, `${name}-${id}.json`)); } catch {} }
+(async () => {
+  let failed = 0;
+  for (const [name, phase] of Object.entries(phases)) { log(`--- ${name}`); try { await phase(); } catch (e) { failed++; log(`✗ ${name}: ${e.stack}`); desktop(`error-${name}-escritorio`); } }
+  mock.kill(); log(failed ? `${failed} fases con fallos` : 'todo bien'); process.exit(failed ? 1 : 0);
+})();

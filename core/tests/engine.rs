@@ -1,9 +1,9 @@
 //! El motor entero, con dos IA de mentira que obedecen al pie de la letra.
-#![cfg(unix)]
 
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
+    process::Command,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -17,7 +17,7 @@ use unified_core::{
 };
 
 struct Scene {
-    _temp: tempfile::TempDir,
+    _temp: Option<tempfile::TempDir>,
     engine: Engine,
     events: Arc<Mutex<Vec<Event>>>,
     dir: PathBuf,
@@ -27,24 +27,26 @@ struct Scene {
 impl Scene {
     async fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let dir = dunce::canonicalize(temp.path()).unwrap();
+        let scene = Self::at(temp.path()).await;
+        Self { _temp: Some(temp), ..scene }
+    }
+
+    async fn at(dir: &Path) -> Self {
+        let dir = dunce::canonicalize(dir).unwrap();
         let project = dir.join("tienda");
         fs::create_dir(&project).unwrap();
         fs::write(project.join("LEEME.md"), "# Tienda\n").unwrap();
-        let fake = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ia-de-prueba.sh");
         let mut settings = Settings::default();
-        for (agent, name) in [(&mut settings.claude, "claude"), (&mut settings.gpt, "codex")] {
-            std::os::unix::fs::symlink(fake, dir.join(name)).unwrap();
-            agent.program = Some(dir.join(name));
-        }
+        settings.claude.program = Some(install(&dir, "claude"));
+        settings.gpt.program = Some(install(&dir, "codex"));
         settings.save(&dir.join("datos/ajustes.json")).unwrap();
 
         let events = Arc::new(Mutex::new(vec![]));
         let engine = Self::open(&dir, events.clone()).await;
-        Self { _temp: temp, engine, events, dir, project }
+        Self { _temp: None, engine, events, dir, project }
     }
 
-    async fn open(dir: &std::path::Path, events: Arc<Mutex<Vec<Event>>>) -> Engine {
+    async fn open(dir: &Path, events: Arc<Mutex<Vec<Event>>>) -> Engine {
         let engine =
             Engine::open(dir.join("datos"), move |event| events.lock().unwrap().push(event)).unwrap();
         engine.detect_tools().await;
@@ -56,7 +58,7 @@ impl Scene {
     }
 
     async fn wait(&self, id: &str, ready: impl Fn(&Job) -> bool) -> Job {
-        for _ in 0..500 {
+        for _ in 0..1500 {
             let job = self.engine.job(id).unwrap();
             if ready(&job) {
                 return job;
@@ -70,18 +72,52 @@ impl Scene {
         self.wait(id, |job| Agent::ALL.iter().all(|a| job.info.lane(*a).status != Status::Working)).await
     }
 
-    /// Si sigue en marcha el proceso apuntado en un archivo.
-    fn is_alive(&self, file: &str) -> bool {
-        let pid = fs::read_to_string(self.dir.join(file)).unwrap();
-        let ps = std::process::Command::new("ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();
-        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
-        !state.is_empty() && !state.starts_with('Z') // Z: ya ha muerto, falta que el sistema lo apunte.
-    }
-
     /// Lo que ha recibido una IA: argumentos y mensajes.
     fn log(&self, who: &str) -> String {
         fs::read_to_string(self.dir.join(format!("{who}.log"))).unwrap()
     }
+}
+
+const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ia-de-prueba.sh");
+
+/// Pone la IA de mentira en una carpeta, con el nombre que le toque.
+#[cfg(unix)]
+fn install(dir: &Path, name: &str) -> PathBuf {
+    std::os::unix::fs::symlink(FAKE, dir.join(name)).unwrap();
+    dir.join(name)
+}
+
+/// En Windows va como lo que instala npm: un `.cmd` que lanza el programa de verdad.
+#[cfg(windows)]
+fn install(dir: &Path, name: &str) -> PathBuf {
+    let git = Command::new("git").arg("--exec-path").output().unwrap();
+    let git = PathBuf::from(String::from_utf8(git.stdout).unwrap().trim());
+    let bash = git.ancestors().nth(3).unwrap().join("bin/bash.exe");
+    let (script, cmd) = (dir.join(name), dir.join(format!("{name}.cmd")));
+    fs::copy(FAKE, &script).unwrap();
+    let script = script.display().to_string().replace('\\', "/");
+    fs::write(&cmd, format!("@\"{}\" \"{script}\" %*\r\n", bash.display())).unwrap();
+    cmd
+}
+
+/// Si el proceso que apuntó la IA en `pid` sigue en marcha. Le da un momento para acabar.
+fn is_alive(dir: &Path) -> bool {
+    let pid = fs::read_to_string(dir.join("pid")).unwrap();
+    let running = || {
+        let mut list = Command::new(if cfg!(windows) { "tasklist" } else { "ps" });
+        if cfg!(windows) {
+            list.args(["/NH", "/FI", &format!("PID eq {}", pid.trim())]);
+        } else {
+            list.args(["-o", "stat=", "-p", pid.trim()]);
+        }
+        let list = String::from_utf8_lossy(&list.output().unwrap().stdout).trim().to_owned();
+        // Z: ya ha muerto, falta que el sistema lo apunte.
+        if cfg!(windows) { list.contains(pid.trim()) } else { !list.is_empty() && !list.starts_with('Z') }
+    };
+    (0..20).all(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        running()
+    })
 }
 
 fn files(job: &Job, agent: Agent) -> Vec<&str> {
@@ -128,24 +164,51 @@ async fn parar_mata_tambien_lo_que_haya_lanzado_y_guarda_lo_hecho() {
     let id = scene.send(
         None,
         Target::Claude,
-        "claude: echo a medias > a.txt; sleep 300 & echo $! > \"$here/pid\"; touch \"$here/ya\"; wait",
+        "claude: echo a medias > a.txt; sleep 300 & apunta $!; touch \"$here/ya\"; wait",
     );
     scene.wait(&id, |_| scene.dir.join("ya").exists()).await;
     scene.engine.stop(&id, Some(Agent::Claude));
     let job = scene.idle(&id).await;
     assert_eq!(job.info.claude.failure.as_ref().unwrap().kind, FailureKind::Stopped);
     assert_eq!(files(&job, Agent::Claude), ["a.txt"]);
-
-    assert!(!scene.is_alive("pid"));
+    assert!(!is_alive(&scene.dir));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn no_deja_servidores_olvidados() {
     let scene = Scene::new().await;
-    let forget = "claude: sleep 300 > /dev/null 2>&1 & echo $! > \"$here/pid\"";
+    let forget = "claude: sleep 300 > /dev/null 2>&1 & apunta $!";
     scene.idle(&scene.send(None, Target::Claude, forget)).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(!scene.is_alive("pid"));
+    assert!(!is_alive(&scene.dir));
+}
+
+/// Un Unified aparte, para poder matarlo: lo lanza la prueba de abajo.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "no es una prueba por sí sola"]
+async fn unified_que_muere_de_golpe() {
+    let Some(dir) = std::env::var_os("UNIFIED_QUE_MUERE") else { return };
+    let scene = Scene::at(Path::new(&dir)).await;
+    scene.send(None, Target::Claude, "claude: sleep 300 & apunta $!; touch \"$here/ya\"; wait");
+    tokio::time::sleep(Duration::from_secs(60)).await;
+}
+
+#[test]
+fn si_unified_muere_de_golpe_la_ia_no_sigue_sola() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut unified = Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "unified_que_muere_de_golpe"])
+        .env("UNIFIED_QUE_MUERE", temp.path())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let started = (0..600).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        temp.path().join("ya").exists()
+    });
+    unified.kill().unwrap();
+    unified.wait().unwrap();
+    assert!(started, "no ha llegado a empezar");
+    assert!(!is_alive(temp.path()));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -168,7 +231,7 @@ async fn una_revisa_a_la_otra_y_le_pasa_lo_que_encuentra() {
         None,
         Target::Claude,
         "Haz el menú\nclaude: echo menu > menu.js\n\
-         gpt: pwd > \"$here/donde\"; while [ ! -e \"$here/sigue\" ]; do sleep 0.02; done; acaba 'Falta el enlace.'",
+         gpt: carpeta > \"$here/donde\"; while [ ! -e \"$here/sigue\" ]; do sleep 0.02; done; acaba 'Falta el enlace.'",
     );
     scene.idle(&id).await;
     scene.engine.review(&id, Agent::Claude).unwrap();
@@ -178,8 +241,8 @@ async fn una_revisa_a_la_otra_y_le_pasa_lo_que_encuentra() {
     fs::write(scene.dir.join("sigue"), "").unwrap();
     let job = scene.idle(&id).await;
 
-    let copy = job.info.claude.workspace.as_ref().unwrap().dir.display().to_string();
-    assert_eq!(fs::read_to_string(scene.dir.join("donde")).unwrap().trim(), copy);
+    let copy = &job.info.claude.workspace.as_ref().unwrap().dir;
+    assert_eq!(Path::new(fs::read_to_string(scene.dir.join("donde")).unwrap().trim()), copy);
     assert!(scene.log("gpt").contains("--sandbox read-only"), "revisa sin poder tocar nada");
     let review = Content::Review { text: "Falta el enlace.".into() };
     assert!(job.entries.iter().any(|e| e.lane == Some(Agent::Gpt) && e.content == review));

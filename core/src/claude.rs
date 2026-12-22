@@ -37,8 +37,8 @@ pub fn args(run: &Run, auto: bool) -> Vec<OsString> {
     args
 }
 
-/// Lo que Claude Code le dice al modelo cuando un comando no escribe nada.
-const NO_OUTPUT: &str = "(Bash completed with no output)";
+/// Lo que Claude Code le dice al modelo si un comando no escribe nada: "(Bash completed…".
+const NO_OUTPUT: &str = " completed with no output)";
 
 pub struct Events {
     cwd: PathBuf,
@@ -143,7 +143,8 @@ impl Events {
                     key: block["tool_use_id"].as_str()?.into(),
                     kind: ActionKind::Other,
                     label: String::new(),
-                    output: (!output.trim().is_empty() && output != NO_OUTPUT).then(|| tail(&output, 4000)),
+                    output: (!output.trim().is_empty() && !output.ends_with(NO_OUTPUT))
+                        .then(|| tail(&output, 4000)),
                     state: if block["is_error"] == true { ActionState::Failed } else { ActionState::Done },
                 }))
             })

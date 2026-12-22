@@ -9,9 +9,11 @@
 //! como padre el estado del que partió la copia, y así git sabe hacer la fusión a tres bandas.
 
 use std::{
+    collections::BTreeSet,
     fs,
+    io::Write,
     path::{Component, Path, PathBuf},
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
 };
 
 use anyhow::{Context, Result, bail, ensure};
@@ -19,7 +21,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     diff::{self, FileDiff},
+    disk,
     settings::Settings,
+    tools,
 };
 
 /// `git merge-tree --write-tree` llegó en la 2.38.
@@ -29,6 +33,13 @@ const MIN_GIT: (u32, u32) = (2, 38);
 const HEAVY: &str =
     "node_modules/\n.venv/\nvenv/\n__pycache__/\n.next/\n.nuxt/\n.turbo/\n.gradle/\ntarget/\n";
 const MAX_FILES_WITHOUT_GIT: usize = 20_000;
+
+/// Lo que dejan los exploradores de archivos por donde pasan.
+const LITTER: &str = ".DS_Store\nThumbs.db\ndesktop.ini\n";
+
+/// Cada archivo, byte a byte como está en el disco. Git para Windows cambia de serie los
+/// finales de línea, y en un proyecto puede haber además conversiones de texto o filtros.
+const VERBATIM: &str = "* -text -ident -filter !working-tree-encoding\n";
 
 pub struct Mirror {
     git_dir: PathBuf,
@@ -96,14 +107,21 @@ impl Mirror {
         init.args(["init", "--quiet", "--bare", &format!("--object-format={format}")]);
         run(init.arg(&self.git_dir))?;
         // Los estados guardados solo los conoce Unified: que git no los limpie por su cuenta.
-        run(self.git().args(["config", "gc.auto", "0"]))
+        run(self.git().args(["config", "gc.auto", "0"]))?;
+        // Las copias están más hondas que el proyecto, y ahí también usarán git las IA.
+        run(self.git().args(["config", "core.longpaths", "true"]))
     }
 
     /// Comparte los objetos del git del usuario, para no duplicarlos, y respeta lo que ignora.
     fn follow_user_git(&self, settings: &Settings) -> Result<()> {
         let info = self.git_dir.join("info");
         fs::create_dir_all(&info)?;
-        let mut exclude = String::from(".DS_Store\n");
+        fs::write(info.join("attributes"), VERBATIM)?;
+        let mut exclude = String::from(LITTER);
+        if cfg!(windows) {
+            // Lo crean sin querer al escribir `> nul` en Git Bash, y git no puede ni leerlo.
+            exclude += "nul\n";
+        }
         if self.in_git {
             let common = git_path(&self.root, &["--git-common-dir"])?;
             let objects = common.join("objects").to_string_lossy().replace('\\', "/");
@@ -180,12 +198,50 @@ impl Mirror {
     pub fn record(&self, workspace: &mut Workspace) -> Result<()> {
         // Si se la paró en mitad de una operación de git, el cerrojo ya no es de nadie.
         let _ = fs::remove_file(git_path(&workspace.dir, &["--git-path", "index.lock"])?);
+        let _ = self.keep_line_endings(workspace); // Si no se puede, su trabajo se guarda igual.
         run(git(&workspace.dir).args(["add", "--all", "--", "."]))?;
         let tree = read(git(&workspace.dir).arg("write-tree"))?;
         if tree != self.tree_of(&workspace.head)? {
             workspace.head = self.commit(&tree, &[&workspace.head], "Trabajo de la IA")?;
         }
         run(git(&workspace.dir).args(["update-ref", "--no-deref", "HEAD", &workspace.head]))
+    }
+
+    /// Al reescribir un archivo entero, las IA le cambian sin querer los finales de línea, y todas
+    /// sus líneas contarían como suyas. Se le devuelven, salvo que ese sea justo el cambio.
+    fn keep_line_endings(&self, workspace: &Workspace) -> Result<()> {
+        let changed = ["diff-index", "-z", "--no-renames", "--diff-filter=M", &workspace.head];
+        let changed = output(git(&workspace.dir).args(changed))?;
+        // ":100644 100644 <antes> <ahora> M", la ruta, y así con cada uno
+        let changed = String::from_utf8_lossy(&changed.stdout).into_owned();
+        let mut fields = changed.split('\0');
+        let mut files = vec![];
+        while let (Some(info), Some(path)) = (fields.next(), fields.next()) {
+            // Los enlaces, que empiezan por 12, no se tocan.
+            if let [_, "100644" | "100755", before, ..] = info.split(' ').collect::<Vec<_>>()[..] {
+                files.push((before, workspace.dir.join(path)));
+            }
+        }
+        if files.is_empty() {
+            return Ok(());
+        }
+        let ids = files.iter().map(|(id, _)| format!("{id}\n")).collect();
+        let blobs = feed(git(&workspace.dir).args(["cat-file", "--batch"]), ids)?.stdout;
+        let mut blobs = blobs.as_slice();
+        for (_, file) in files {
+            // "<id> blob <tamaño>\n", el contenido y otro salto de línea
+            let end = blobs.iter().position(|byte| *byte == b'\n').context("respuesta a medias")?;
+            let size = String::from_utf8_lossy(&blobs[..end]).rsplit(' ').next().unwrap_or("").parse()?;
+            let (before, rest) = blobs[end + 1..].split_at_checked(size).context("respuesta a medias")?;
+            blobs = rest.get(1..).unwrap_or_default();
+            let Some(ending) = line_ending(before) else { continue };
+            let Ok(now) = fs::read(&file) else { continue };
+            let fixed = with_line_ending(&now, ending);
+            if !now.contains(&0) && fixed != now && fixed != before {
+                fs::write(file, fixed)?;
+            }
+        }
+        Ok(())
     }
 
     /// Cambios entre dos estados guardados.
@@ -250,22 +306,14 @@ impl Mirror {
     }
 
     pub fn remove(&self, workspace: &Workspace) -> Result<()> {
-        // Primero los enlaces: así el borrado no puede llegar a las carpetas del usuario.
-        if let Ok(entries) = fs::read_dir(self.cwd(workspace)) {
-            for path in entries.flatten().map(|e| e.path()).filter(|p| p.is_symlink()) {
-                fs::remove_file(&path).or_else(|_| fs::remove_dir(&path))?;
-            }
-        }
-        let _ = run(self.git().args(["worktree", "remove", "--force"]).arg(&workspace.dir));
-        if workspace.dir.exists() {
-            fs::remove_dir_all(&workspace.dir)?;
-        }
+        // Sin pasar por git: esto borra los enlaces sin entrar en las carpetas del usuario.
+        disk::remove_dir(&workspace.dir)?;
         run(self.git().args(["worktree", "prune"]))
     }
 
     /// Borra el espejo entero, cuando ya no queda ninguna copia.
     pub fn delete(&self) -> Result<()> {
-        fs::remove_dir_all(&self.git_dir).context("No se ha podido borrar el espejo del proyecto")
+        disk::remove_dir(&self.git_dir)
     }
 
     // --- Piezas de git ---------------------------------------------------------------
@@ -294,15 +342,6 @@ impl Mirror {
     /// Foto del proyecto tal como está en el disco, sin tocarlo.
     fn project_tree(&self) -> Result<String> {
         let _ = fs::remove_file(self.git_dir.join("proyecto.index.lock"));
-        if self.in_git {
-            // Partir de su índice conserva los archivos que sigue aunque estén ignorados.
-            let index = git_path(&self.root, &["--git-path", "index"])?;
-            if index.exists() {
-                fs::copy(index, self.index())?;
-            } else if self.index().exists() {
-                fs::remove_file(self.index())?;
-            }
-        }
         // Código 1: algún archivo no se puede leer; se sigue con el resto.
         let added = self
             .git_on_project()
@@ -310,24 +349,48 @@ impl Mirror {
             .output()
             .context("No se puede ejecutar git")?;
         ensure!(matches!(added.status.code(), Some(0 | 1)), "git: {}", error_of(&added));
+        self.follow_ignored()?;
         read(self.git_on_project().arg("write-tree"))
+    }
+
+    /// Lo ignorado no entra en la foto, salvo lo que el usuario tenga en su git a pesar de todo.
+    fn follow_ignored(&self) -> Result<()> {
+        let ignored = ["ls-files", "-z", "--cached", "--ignored", "--exclude-standard"];
+        let seen = list(self.git_on_project().args(ignored))?;
+        let kept = if self.in_git {
+            let rules = format!("--exclude-from={}", self.git_dir.join("info/exclude").display());
+            list(git(&self.root).args(ignored).arg(rules))?
+        } else {
+            BTreeSet::new()
+        };
+        let update = |how: &[&str], files: Vec<&String>| {
+            if files.is_empty() {
+                return Ok(());
+            }
+            let files = files.iter().flat_map(|file| [file.as_str(), "\0"]).collect::<String>();
+            let mut git = self.git_on_project();
+            let done = feed(git.arg("update-index").args(how).args(["-z", "--stdin"]), files)?;
+            ensure!(done.status.success(), "git: {}", error_of(&done));
+            Ok(())
+        };
+        update(&["--force-remove"], seen.difference(&kept).collect())?;
+        let is_file = |file: &&String| self.root.join(file).symlink_metadata().is_ok_and(|m| !m.is_dir());
+        update(&["--add"], kept.iter().filter(is_file).collect())
     }
 
     /// Git da por prescindible lo que ignora y lo pisaría sin avisar. Pero un `.env` del
     /// usuario no está guardado en ningún otro sitio.
     fn protect_ignored(&self, from: &str, to: &str) -> Result<()> {
         let new = ["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", from, to];
-        let new = String::from_utf8_lossy(&output(self.git().args(new))?.stdout).into_owned();
-        let taken: Vec<_> = new
-            .split('\0')
-            .filter(|file| !file.is_empty() && self.root.join(file).symlink_metadata().is_ok())
-            .collect();
+        let new = list(self.git().args(new))?;
+        let taken = new.iter().filter(|file| self.root.join(file).symlink_metadata().is_ok());
+        let taken: String = taken.flat_map(|file| [file.as_str(), "\0"]).collect();
         if taken.is_empty() {
             return Ok(());
         }
-        let ignored = self.git_on_project().args(["check-ignore", "--"]).args(taken).output()?;
+        let ignored = feed(self.git_on_project().args(["check-ignore", "--stdin", "-z"]), taken)?;
         ensure!(matches!(ignored.status.code(), Some(0 | 1)), "git: {}", error_of(&ignored));
-        let ignored = text(&ignored).replace('\n', ", ");
+        let ignored = text(&ignored).trim_end_matches('\0').replace('\0', ", ");
         ensure!(
             ignored.is_empty(),
             "No se ha pasado nada: pisaría {ignored}, que ya está en tu proyecto y git lo ignora, así que \
@@ -400,9 +463,9 @@ impl Mirror {
             let (from, to) = (project.join(name), copy.join(name));
             if from.is_dir() && !to.exists() {
                 fs::create_dir_all(to.parent().context("carpeta sin carpeta")?)?;
-                // En Windows puede no haber permiso para enlazar; se trabaja sin ella.
+                // Una unión no necesita permisos especiales, pero no llega a carpetas de red.
                 #[cfg(windows)]
-                let _ = std::os::windows::fs::symlink_dir(from, to);
+                let _ = junction::create(from, to);
                 #[cfg(unix)]
                 std::os::unix::fs::symlink(from, to)?;
             }
@@ -460,6 +523,12 @@ pub fn check_git() -> Result<()> {
 fn repository_of(project: &Path, data: &Path) -> Result<Option<PathBuf>> {
     let top =
         git(project).args(["rev-parse", "--show-toplevel"]).output().context("No se puede ejecutar git")?;
+    ensure!(
+        !error_of(&top).contains("dubious ownership"),
+        "Git no abre esta carpeta porque es de otro usuario. Si te fías de ella, ejecuta en una terminal:\n\
+         git config --global --add safe.directory \"{}\"",
+        project.display().to_string().replace('\\', "/")
+    );
     if !top.status.success() || top.stdout.is_empty() {
         return Ok(None);
     }
@@ -476,7 +545,7 @@ fn git_path(dir: &Path, which: &[&str]) -> Result<PathBuf> {
 }
 
 fn git(dir: &Path) -> Command {
-    let mut command = Command::new("git");
+    let mut command = Command::new(tools::git());
     for (name, _) in std::env::vars_os() {
         if name.as_encoded_bytes().starts_with(b"GIT_") {
             command.env_remove(name);
@@ -488,10 +557,17 @@ fn git(dir: &Path) -> Command {
             .env(format!("GIT_{role}_NAME"), "Unified")
             .env(format!("GIT_{role}_EMAIL"), "unified@localhost");
     }
-    // Rutas sin escapar, rutas largas en Windows y nada de programas de terceros por medio.
-    for option in
-        ["core.quotepath=off", "core.longpaths=true", "core.fsmonitor=false", "core.hooksPath=/dev/null"]
-    {
+    for option in [
+        "core.quotepath=off",
+        "core.longpaths=true",
+        // Nada de programas de terceros por medio.
+        "core.fsmonitor=false",
+        "core.hooksPath=/dev/null",
+        // Git para Windows espera al disco con cada archivo que guarda: que lo haga una vez al final.
+        "core.fsyncMethod=batch",
+        // Con muchos archivos, escribirlos entre todos los procesadores tarda la mitad.
+        "checkout.workers=0",
+    ] {
         command.args(["-c", option]);
     }
     crate::hide_window(&mut command);
@@ -512,12 +588,42 @@ fn read(command: &mut Command) -> Result<String> {
     output(command).map(|output| text(&output))
 }
 
+/// Ejecuta un comando que devuelve archivos separados por `\0`.
+fn list(command: &mut Command) -> Result<BTreeSet<String>> {
+    let output = output(command)?;
+    let files = String::from_utf8_lossy(&output.stdout);
+    Ok(files.split('\0').filter(|file| !file.is_empty()).map(Into::into).collect())
+}
+
+/// Ejecuta un comando dándole `input` por la entrada estándar, donde cabe cualquier lista.
+fn feed(command: &mut Command, input: String) -> Result<Output> {
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().context("No se puede ejecutar git")?;
+    let mut stdin = child.stdin.take().expect("stdin");
+    // Aparte, para que no se queden los dos esperando a que el otro lea.
+    std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    Ok(child.wait_with_output()?)
+}
+
 fn text(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).trim_end().to_owned()
 }
 
 fn error_of(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).trim().to_owned()
+}
+
+/// Con qué acaban las líneas de un texto, si acaban todas igual.
+fn line_ending(text: &[u8]) -> Option<&'static [u8]> {
+    let mut endings = text.split_inclusive(|byte| *byte == b'\n').filter(|line| line.ends_with(b"\n"));
+    let windows = endings.next()?.ends_with(b"\r\n");
+    let same = endings.all(|line| line.ends_with(b"\r\n") == windows) && !text.contains(&0);
+    same.then_some(if windows { b"\r\n" } else { b"\n" })
+}
+
+fn with_line_ending(text: &[u8], ending: &[u8]) -> Vec<u8> {
+    let lines = text.split(|byte| *byte == b'\n').map(|line| line.strip_suffix(b"\r").unwrap_or(line));
+    lines.collect::<Vec<_>>().join(ending)
 }
 
 /// Ruta relativa y sin `..`: no sale de la carpeta.

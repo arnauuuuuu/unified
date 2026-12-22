@@ -30,6 +30,11 @@ else
 fi
 printf '== %s\n%s\n' "$*" "$prompt" >> "$here/$me.log"
 
+# Apunta el número de un proceso y dice en qué carpeta está, como los ve el sistema: en Windows,
+# Git Bash los llama a su manera.
+apunta() { cat "/proc/$1/winpid" 2>/dev/null > "$here/pid" || echo "$1" > "$here/pid"; }
+carpeta() { pwd -W 2>/dev/null || pwd; }
+
 # Solo sigue cuando la otra también está trabajando.
 juntas() { touch "$here/$me.lista"; while [ ! -e "$here/$other.lista" ]; do sleep 0.02; done; }
 

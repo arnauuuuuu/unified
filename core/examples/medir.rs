@@ -1,0 +1,33 @@
+use std::{path::PathBuf, time::Instant};
+use unified_core::{mirror::Mirror, settings::Settings};
+fn main() {
+    let args: Vec<PathBuf> = std::env::args_os().skip(1).map(Into::into).collect();
+    let (project, data) = (&args[0], &args[1]);
+    std::fs::create_dir_all(data).unwrap();
+    let data = dunce::canonicalize(data).unwrap();
+    let settings = Settings::default();
+    let step = |what: &str, start: Instant| println!("{what}: {:.2} s", start.elapsed().as_secs_f32());
+    let start = Instant::now();
+    let mirror = Mirror::open(project, &data, &settings).unwrap();
+    let mut a = mirror.create(data.join("a/p"), &settings).unwrap();
+    step("primera copia", start);
+    let start = Instant::now();
+    let b = mirror.create(data.join("b/p"), &settings).unwrap();
+    step("segunda copia", start);
+    let file = std::fs::read_dir(a.dir.join("d0")).unwrap().next().unwrap().unwrap().path();
+    std::fs::write(&file, "cambiado\n").unwrap();
+    let start = Instant::now();
+    mirror.record(&mut a).unwrap();
+    step("recoger", start);
+    let start = Instant::now();
+    println!("{}", format!("{:?}", mirror.apply(&mut a).unwrap()).chars().take(12).collect::<String>());
+    step("pasar al proyecto", start);
+    let start = Instant::now();
+    mirror.sync(&mut a).unwrap();
+    step("poner al día sin cambios", start);
+    let start = Instant::now();
+    mirror.remove(&a).unwrap();
+    mirror.remove(&b).unwrap();
+    mirror.delete().unwrap();
+    step("borrar todo", start);
+}

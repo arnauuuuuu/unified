@@ -1,11 +1,11 @@
 //! Ajustes del usuario. Se guardan en `ajustes.json`, en la carpeta de datos.
 
-use std::{io::Write, path::Path, path::PathBuf};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::agent::Agent;
+use crate::{agent::Agent, disk};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -73,16 +73,6 @@ impl Settings {
     }
 
     pub fn save(&self, file: &Path) -> Result<()> {
-        write_atomic(file, &serde_json::to_vec_pretty(self)?)
+        disk::write(file, &serde_json::to_vec_pretty(self)?)
     }
-}
-
-/// Escribe entero o nada: un corte a medias no deja el archivo roto.
-pub(crate) fn write_atomic(file: &Path, content: &[u8]) -> Result<()> {
-    let dir = file.parent().context("ruta sin carpeta")?;
-    std::fs::create_dir_all(dir)?;
-    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-    temp.write_all(content)?;
-    temp.persist(file).with_context(|| format!("No se puede escribir {}", file.display()))?;
-    Ok(())
 }
