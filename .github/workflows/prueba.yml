@@ -8,6 +8,41 @@ permissions:
   contents: write
 
 jobs:
+  explora:
+    if: contains(github.event.head_commit.message, '[explora]')
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tiempos
+        run: |
+          mkdir -p r; powershell -NoProfile -Command "Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,AntivirusEnabled,IsTamperProtected; (Get-MpPreference).ExclusionPath; Get-PSDrive -PSProvider FileSystem | Format-Table Name,Used,Free; \$env:NUMBER_OF_PROCESSORS" 2>&1 | tee r/mide.txt
+          git config --system --list 2>&1 | grep -i "core\|autocrlf" | tee -a r/mide.txt
+          python .prueba/crea-grande.py "$USERPROFILE/grande" crlf 4000
+          timeout 200 bash .prueba/mide.sh "$(cygpath -u "$USERPROFILE")/grande" "$(cygpath -u "$USERPROFILE")/m" 2>&1 | tee -a r/mide.txt
+      - name: Tiempos con el antivirus en marcha
+        if: always()
+        run: |
+          powershell -NoProfile -Command "Set-MpPreference -DisableRealtimeMonitoring \$false; (Get-MpPreference).ExclusionPath | ForEach-Object { Remove-MpPreference -ExclusionPath \$_ }; Start-Sleep 5; Get-MpComputerStatus | Format-List RealTimeProtectionEnabled; (Get-MpPreference).ExclusionPath" 2>&1 | tee -a r/mide.txt
+          timeout 200 bash .prueba/mide.sh "$(cygpath -u "$USERPROFILE")/grande" "$(cygpath -u "$USERPROFILE")/m2" 2>&1 | tee -a r/mide.txt
+      - name: Un usuario corriente
+        if: always()
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force C:\p | Out-Null; Copy-Item .prueba\explora.cmd C:\p\
+          & .prueba\persona.ps1 C:\p\explora.cmd 4 | Tee-Object -Variable out; $out | Out-File -Encoding utf8 r\persona.txt
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save("$pwd\r\escritorio.png")
+      - name: Resultados
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd r && git init -q -b prueba-resultados-explora && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-explora
+
   windows:
     if: contains(github.event.head_commit.message, '[windows]')
     runs-on: windows-latest
@@ -79,3 +114,47 @@ jobs:
         run: |
           cd r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
+
+  mac:
+    if: contains(github.event.head_commit.message, '[mac]')
+    runs-on: macos-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      RESULTADOS: ${{ github.workspace }}/r
+      CODEX_NON_INTERACTIVE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Preparar
+        run: |
+          mkdir -p r && rustup target add x86_64-apple-darwin
+          (curl -fsSL https://claude.ai/install.sh | bash; curl -fsSL https://chatgpt.com/codex/install.sh | sh) > r/programas.txt 2>&1 &
+          time cargo test -p unified-core --no-fail-fast 2>&1 | tee r/pruebas.txt; wait
+      - name: Instalador
+        if: always()
+        working-directory: app
+        run: time npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin 2>&1 | tee ../r/instalador.txt; git -C .. status --short | tee -a ../r/instalador.txt; ls -la ../target/universal-apple-darwin/release/bundle/dmg | tee -a ../r/instalador.txt
+      - name: Instalar Unified
+        if: always()
+        run: |
+          {
+            hdiutil attach -quiet -mountpoint /tmp/dmg target/universal-apple-darwin/release/bundle/dmg/*.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
+            lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign -dvv /Applications/Unified.app; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app; spctl -a -vv /Applications/Unified.app || true
+            plutil -p /Applications/Unified.app/Contents/Info.plist
+            ~/.local/bin/claude --version; ~/.local/bin/codex --version
+          } 2>&1 | tee r/instalado.txt
+          mkdir -p ~/.codex && printf 'model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "http://127.0.0.1:8787/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n' > ~/.codex/config.toml
+          printf '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}' > ~/.codex/auth.json
+      - name: Recorrido
+        if: always()
+        run: node .prueba/mac.js 2>&1 | tee r/recorrido.txt
+      - name: Resultados
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp ~/Library/Logs/DiagnosticReports/*nified* r/ 2>/dev/null || true
+          cd r && git init -q -b prueba-resultados-mac && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac

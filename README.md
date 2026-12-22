@@ -16,26 +16,20 @@ Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia
 
 ![El reparto propuesto, a la espera de tu visto bueno](docs/plan.png)
 
-## Ponerlo en marcha
+## Instalarla
 
-Necesitas:
+Descarga el instalador de la [última versión](https://github.com/arnauuuuuu/unified/releases/latest):
 
-- [Rust](https://rustup.rs) 1.89 o posterior y [git](https://git-scm.com) 2.38 o posterior.
-- [Claude Code](https://code.claude.com/docs/en/setup) y [Codex](https://learn.chatgpt.com/docs/codex/cli), con la sesión iniciada. Si falta algo, la propia ventana te dice qué instalar y cómo entrar.
-- Lo que pide tu sistema para compilar apps de escritorio ([lista completa](https://v2.tauri.app/start/prerequisites/)):
-  - **Mac:** `xcode-select --install`
-  - **Windows:** Microsoft C++ Build Tools, con la opción «Desktop development with C++».
-  - **Debian y Ubuntu:** `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`
+- **Windows 10 y 11:** el `.exe`. No pide permisos de administrador. Como no está firmado, Windows avisa de que lo ha protegido: pulsa «Más información» y «Ejecutar de todas formas».
+- **Mac** (macOS 13 o posterior, con chip de Apple o Intel): el `.dmg`. Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
 
-Y después:
+Unified trabaja con tres programas: [git](https://git-scm.com) 2.38 o posterior, [Claude Code](https://code.claude.com/docs/en/setup) y [Codex](https://learn.chatgpt.com/docs/codex/cli), con la sesión iniciada en los dos últimos. Si falta algo, la propia ventana te dice qué instalar y cómo entrar.
 
-```bash
-git clone https://github.com/arnauuuuuu/unified.git
-cd unified
-cargo run --release
-```
+En Windows, además:
 
-La primera vez tarda unos minutos en compilar. Con `cargo install --path app` lo tienes como un comando más: `unified`.
+- Los programas tienen que estar en Windows. Los que tengas dentro de WSL no los ve.
+- Abre `codex` una vez en la terminal y acepta la [protección que te propone](https://learn.chatgpt.com/docs/windows/windows-sandbox). Mientras no elijas ninguna, Unified usa la que no necesita permisos de administrador, que corta peor el acceso a internet.
+- Si Windows bloquea Unified sin dejarte seguir, es el [Control Inteligente de Aplicaciones](https://support.microsoft.com/es-es/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions), que no admite excepciones: solo deja pasar programas firmados o muy conocidos.
 
 ## Cómo funciona
 

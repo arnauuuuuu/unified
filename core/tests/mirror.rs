@@ -371,21 +371,21 @@ fn sigue_al_git_del_usuario_en_lo_que_esta_ignorado() {
     let scene = Scene::with_git();
     scene.write(".gitignore", "*.log\n");
     scene.write("a.log", "a\n");
-    scene.write("raro [x]*.log", "b\n");
+    scene.write("raro [x].log", "b\n");
     scene.write("c.txt", "c\n");
-    scene.git(&["add", "--force", "a.log", "raro [[]x]*.log"]);
+    scene.git(&["add", "--force", "a.log", "raro [[]x].log"]);
     scene.commit_all();
     let mirror = scene.mirror();
     let mut copy = scene.copy(&mirror, "claude");
     let has = |copy: &Workspace, file: &str| copy.dir.join(file).exists();
-    assert!(has(&copy, "a.log") && has(&copy, "raro [x]*.log") && has(&copy, "c.txt"));
+    assert!(has(&copy, "a.log") && has(&copy, "raro [x].log") && has(&copy, "c.txt"));
 
     scene.write("otro.log", "x\n");
     scene.write(".gitignore", "*.log\nc.txt\n");
     scene.git(&["rm", "--quiet", "--cached", "a.log", "c.txt"]);
     assert!(mirror.sync(&mut copy).unwrap().is_empty());
     assert!(!has(&copy, "a.log") && !has(&copy, "c.txt"), "ya no son del proyecto");
-    assert!(has(&copy, "raro [x]*.log") && !has(&copy, "otro.log"));
+    assert!(has(&copy, "raro [x].log") && !has(&copy, "otro.log"));
     assert_eq!((scene.read("a.log"), scene.read("c.txt")), ("a\n".into(), "c\n".into()));
 }
 

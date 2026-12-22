@@ -4,6 +4,7 @@ import {
   FAILURE,
   NAME,
   SETUP,
+  TERMINAL,
   beingReviewed,
   clock,
   doing,
@@ -178,8 +179,8 @@ function Failure({ block, agent, act, current }) {
     <div class="card failure ${block.kind}">
       <h3>${title}</h3>
       ${!stopped && html`<p class="text">${block.message}</p>`}
-      ${current && block.kind === "logged_out" && html`<${Command} text=${setup.login} before=${`Entra desde una terminal con ${setup.account}:`} />`}
-      ${current && block.kind === "not_installed" && html`<${Command} text=${setup.install} before="Instálalo desde una terminal:" />`}
+      ${current && block.kind === "logged_out" && html`<${Command} text=${setup.login} before=${`Entra desde ${TERMINAL} con ${setup.account}:`} />`}
+      ${current && block.kind === "not_installed" && html`<${Command} text=${setup.install} before=${`Instálalo desde ${TERMINAL}:`} />`}
       ${current && html`<div class="buttons">
         <button onClick=${() => act.retry(agent, false)}>Reintentar</button>
         ${known && html`<button onClick=${() => act.retry(agent, true)}>Pasárselo a ${peer}</button>`}
@@ -211,10 +212,10 @@ function Setup({ agent, tool, act }) {
         ? html`
             <h3>Falta instalar ${setup.program}</h3>
             <p>Es el programa oficial con el que Unified maneja a ${NAME[agent]}.</p>
-            <${Command} text=${setup.install} before="Instálalo desde una terminal:" />
+            <${Command} text=${setup.install} before=${`Instálalo desde ${TERMINAL}:`} />
           `
         : html`<h3>Falta iniciar sesión</h3>`}
-      <${Command} text=${setup.login} before=${`${tool.state === "missing" ? "Después, entra" : "Entra desde una terminal"} con ${setup.account}:`} />
+      <${Command} text=${setup.login} before=${`${tool.state === "missing" ? "Después, entra" : `Entra desde ${TERMINAL}`} con ${setup.account}:`} />
       <div class="buttons">
         <button onClick=${act.detectTools}>Comprobar otra vez</button>
         <a href=${setup.docs}>Instrucciones oficiales</a>

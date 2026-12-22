@@ -70,3 +70,14 @@ fn registry_text(root: HKEY, key: PCWSTR, name: PCWSTR) -> Option<OsString> {
     let end = text.iter().position(|unit| *unit == 0).filter(|_| result == ERROR_SUCCESS)?;
     Some(OsString::from_wide(&text[..end]))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lee_el_path_del_equipo_ya_sin_variables() {
+        let machine = current_path()[0].to_string_lossy().to_lowercase();
+        assert!(machine.contains("system32") && !machine.contains('%'), "{machine}");
+    }
+}

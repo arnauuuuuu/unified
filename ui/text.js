@@ -96,6 +96,7 @@ export const FAILURE = {
 };
 
 const windows = navigator.userAgent.includes("Windows");
+export const TERMINAL = windows ? "PowerShell" : "una terminal";
 
 /** Cómo instalar cada programa, según su documentación oficial. */
 export const SETUP = {
