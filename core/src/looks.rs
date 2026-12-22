@@ -57,8 +57,8 @@ fn is_option(word: &Word) -> bool {
 fn parse(line: &str, console: Console) -> Option<Vec<Vec<Word>>> {
     let line: Vec<char> = line.trim().chars().collect();
     let odd = |c: char| (c.is_control() || c.is_whitespace()) && !matches!(c, ' ' | '\t');
-    // Para PowerShell estas comillas valen como las normales.
-    let curly = |c: char| console != Console::Unix && "‘’‚‛“”„".contains(c);
+    // Para PowerShell estas comillas y estos guiones valen como los normales.
+    let curly = |c: char| console != Console::Unix && "‘’‚‛“”„–—―".contains(c);
     if line.iter().any(|c| odd(*c) || curly(*c)) {
         return None;
     }
@@ -175,14 +175,14 @@ fn harmless(program: &str, words: &[Word], cwd: &str, console: Console) -> bool 
     let looks = match program {
         // Ni escriben ni lanzan nada, con ninguna de sus opciones.
         "ls" | "cat" | "head" | "tail" | "wc" | "pwd" | "nl" | "cut" | "diff" | "cmp" | "stat" | "du"
-        | "realpath" | "which" | "grep" | "egrep" | "fgrep" | "jq" | "test" | "[" | "true" => true,
-        // Lo que reciben es texto, no archivos.
-        "echo" | "tr" | "basename" | "dirname" => return true,
+        | "realpath" | "which" | "grep" | "egrep" | "fgrep" | "test" | "[" | "true" | "echo" | "tr"
+        | "basename" | "dirname" => true,
         // Sin decirle a dónde, se va a la carpeta personal.
         "cd" => matches!(args[..], [dir] if !dir.is_empty() && !dir.starts_with('-')),
         "find" => !loose && none(&["-exec", "-ok", "-delete", "-fprint", "-fls"]),
         "rg" => !loose && none(&["--pre", "--hostname-bin"]),
         "git" => !loose && git_looks(&args),
+        "jq" => !loose && jq_looks(&args),
         "sed" => match args[..] {
             ["-n", script, ref files @ ..] => {
                 !loose && prints_lines(script) && !files.iter().any(|file| file.starts_with('-'))
@@ -205,37 +205,69 @@ fn harmless(program: &str, words: &[Word], cwd: &str, console: Console) -> bool 
         | "test-path" | "resolve-path" | "out-string" | "write-output" => on_windows,
         _ => false,
     };
-    // Lo que se busca puede parecer una ruta sin serlo: `grep "/api/" src`.
-    let pattern = match program {
-        "grep" | "egrep" | "fgrep" | "rg" | "findstr" => {
-            // `-A 3`, `-g '*.js'`: lo de detrás es de la opción.
-            let taken = |arg: &str| {
-                let takes = if program == "rg" { "ABCmgtTj" } else { "ABCm" };
-                arg.starts_with('-') && !arg.starts_with("--") && arg.ends_with(|c| takes.contains(c))
-            };
-            let given = |arg: &str| match arg.strip_prefix("--") {
-                Some(long) => long.starts_with("reg") || long.starts_with("fil"),
-                None => arg.starts_with('-') && arg.contains(['e', 'f']),
-            };
-            (0..args.len())
-                .find(|&i| !args[i].starts_with('-') && !(i > 0 && taken(args[i - 1])))
-                .filter(|_| !args.iter().any(|arg| given(arg)))
+    let pattern = searched(program, &args);
+    // Lo que no nombra ningún archivo. Con comodines sí: la consola lo cambia por los que encuentre.
+    let text = |i: usize, word: &Word| {
+        let text = match program {
+            "echo" | "tr" | "basename" | "dirname" => true,
+            "cut" => word.text.starts_with("-d"),
+            "dir" | "findstr" => on_windows && is_switch(&word.text),
+            _ => Some(i) == pattern,
+        };
+        text && !word.wild
+    };
+    let stays = |word: &Word| stays(word, cwd, console, program == "git");
+    looks && words.iter().enumerate().all(|(i, word)| text(i, word) || stays(word))
+}
+
+/// Cuál de las palabras es lo que se busca, que puede parecer una ruta sin serlo: `grep "/api/" src`.
+/// Si hay dudas, ninguna, y todas tienen que pasar por rutas de dentro.
+fn searched(program: &str, args: &[&str]) -> Option<usize> {
+    // Las opciones de una letra que van solas, y las que llevan algo detrás.
+    let (alone, valued) = match program {
+        "grep" | "egrep" | "fgrep" => ("0123456789EFGHILPRUabchilnoqrsvwxyz", "ABm"),
+        "rg" => ("0FHILNPSUabcilnopqsuvwxz", "ABCEMTdgjmrt"),
+        "select-string" | "sls" => {
+            // A PowerShell le basta con el principio del nombre.
+            let named = args.iter().position(|arg| arg.to_lowercase().starts_with("-patt"));
+            return named.map(|at| at + 1).or_else(|| (!args.first()?.starts_with('-')).then_some(0));
         }
-        "select-string" | "sls" => match args.iter().position(|arg| arg.eq_ignore_ascii_case("-pattern")) {
-            Some(option) => Some(option + 1),
-            None => args.first().filter(|arg| !arg.starts_with('-')).map(|_| 0),
-        },
-        _ => None,
+        _ => return None,
     };
-    let text = |arg: &str| match program {
-        "cut" => arg.starts_with("-d"),
-        "dir" | "findstr" => on_windows && is_switch(arg),
-        _ => false,
+    // Con `-e` o `-f`, aunque vayan al final, lo que queda suelto son archivos.
+    let given = |arg: &&str| match arg.strip_prefix("--") {
+        Some(long) => long.starts_with("reg") || long.starts_with("fil"),
+        None => arg.starts_with('-') && arg.contains(['e', 'f']),
     };
-    looks
-        && words.iter().enumerate().all(|(i, word)| {
-            Some(i) == pattern || text(&word.text) || stays(word, cwd, console, program == "git")
-        })
+    if args.iter().any(given) {
+        return None;
+    }
+    let mut i = 0;
+    loop {
+        match args.get(i)?.strip_prefix('-') {
+            None | Some("") => return Some(i),
+            Some("-") => return Some(i + 1),
+            Some(long) if long.starts_with('-') => i += 1,
+            Some(short) => {
+                let rest = short.trim_start_matches(|c| alone.contains(c));
+                if !rest.is_empty() && !rest.starts_with(|c| valued.contains(c)) {
+                    return None;
+                }
+                // `-A3` lo lleva pegado. En `-A 3` es la palabra siguiente, sea la que sea.
+                i += 1 + usize::from(rest.chars().count() == 1);
+            }
+        }
+    }
+}
+
+/// jq no escribe, pero lo que se le pide puede abrir otros archivos y leer las variables del
+/// sistema. Con `-f` viene en un archivo, y no se sabe qué es.
+fn jq_looks(args: &[&str]) -> bool {
+    let reaches = ["import", "include", "env", "ENV", "--from", "--lib"];
+    args.iter().all(|arg| {
+        !reaches.iter().any(|word| arg.contains(word))
+            && (arg.starts_with("--") || flags(arg, "CMRSacehjnrs"))
+    })
 }
 
 /// Si es un archivo o una opción corta hecha solo con estas letras.
@@ -271,12 +303,13 @@ fn git_looks(args: &[&str]) -> bool {
     }
 }
 
-/// `/s` o `/c:texto`, como las opciones de los programas de Windows de toda la vida.
+/// `/s` o `/c:texto`, como las opciones de los programas de Windows de toda la vida. Con otras
+/// letras, lo de detrás puede ser un archivo.
 fn is_switch(arg: &str) -> bool {
     let mut chars = arg.chars();
     chars.next() == Some('/')
         && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && matches!(chars.next(), None | Some(':'))
+        && (chars.next().is_none() || arg.to_lowercase().starts_with("/c:"))
 }
 
 /// Si una palabra no nombra nada de fuera de la copia.
@@ -375,10 +408,14 @@ mod tests {
                 "grep \"/api/\" src/rutas.js",
                 "find . -name '*.rs' -not -path './target/*' 2>&1",
                 "rg -n -g '!dist' '/api' src",
+                "rg -inA3 --hidden --glob='!dist' '/api' src",
+                "grep -rnm 5 --include='*.js' -- '/api/v1' src",
+                "echo '/api/*' /etc && basename /etc/hosts | tr '/' '-'",
                 "sed -n '10,40p;40q' src/main.rs",
                 "sort -t, -k2,2n datos.csv | uniq -c",
                 "cut -d/ -f2 rutas.txt > /dev/null",
                 "jq '.[0] | .name' a.json",
+                "jq -rc --arg k js '.scripts | keys' src/*.json",
                 "tree -L 2 -I 'node_modules|dist' --dirsfirst",
                 "node --version",
             ],
@@ -390,6 +427,7 @@ mod tests {
                 "cat /copias/tienda/src/a.js",
                 r"find . \( -name '*.js' -o -name '*.ts' \)",
                 r#"grep "\$precio" src/mi\ carpeta/a.php"#,
+                "rg -inA3 -g'!dist' '/api' src",
             ],
             true,
         );
@@ -477,6 +515,24 @@ mod tests {
                 "grep -e x /etc/passwd",
                 "grep -E x /etc/passwd",
                 "git diff --no-index x /etc",
+                // La consola cambia los comodines por archivos: lo primero ya no es lo que se busca.
+                "grep -v /etc/*",
+                "echo /etc/*",
+                // Ni lo es si ya se ha dicho antes de otra manera.
+                "grep -v -- -x /etc/passwd",
+                "grep - /etc/passwd",
+                "grep /etc/passwd -e x",
+                "grep -m 1 -A 2 x /etc/passwd",
+                "grep -vx x /etc/passwd",
+                "rg -g'!A' . /etc/passwd",
+                "rg -g -A . /etc/passwd",
+                "rg -rA ^ /etc/passwd",
+                "rg --files /etc",
+                // jq también abre archivos por su cuenta.
+                "jq -n 'import \"auth\" as $a {search: \"/home/yo/.codex\"}; $a'",
+                "jq -rf trampa.jq a.json",
+                "jq -n env",
+                "jq . *",
             ],
             false,
         );
@@ -500,6 +556,11 @@ mod tests {
         on_windows(
             &[
                 r"Get-Content D:\a.txt",
+                r"Select-String C:\Users\yo\a.txt -Patt x",
+                r"Select-String C:\Users\yo\a.txt –Pattern x",
+                r"Get-Content –Path..\a.txt",
+                r"findstr /s /d:C:\Users\yo x *.txt",
+                r"findstr /v /g:C:\Users\yo\a.txt a.txt",
                 r"Get-Content \\servidor\a.txt",
                 r"Get-Content a.txt,\\servidor\a.txt",
                 r"Get-Content -Path:\\servidor\a.txt",

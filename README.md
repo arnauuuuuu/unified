@@ -61,7 +61,7 @@ En Windows, además:
 | Kimi | Lo para Unified | Nadie los revisa: solo se paran los que su programa da por peligrosos |
 | Mistral | Lo juzga [su revisión automática](https://docs.mistral.ai/vibe/code/safety-approvals-permissions) | Los juzga su revisión |
 
-Eso reduce el riesgo, no lo elimina: los comandos se ejecutan en tu ordenador. En Windows, el modo automático de Gemini necesita Windows 11 al día.
+Leer sí pueden, también fuera de su copia, según lo que deje el programa de cada una. Todo esto reduce el riesgo, no lo elimina: los comandos se ejecutan en tu ordenador. En Windows, el modo automático de Gemini necesita Windows 11 al día.
 
 **El uso.** Cada una gasta del límite de tu plan, igual que en la terminal. Cuantas más trabajen, más gastas, porque cada una lee el proyecto por su cuenta. Si una va con clave de API, que se paga aparte, la ventana lo avisa.
 
