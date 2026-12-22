@@ -1,5 +1,4 @@
-# Con el botón «Run workflow» de Actions: hace los instaladores y los publica en Releases.
-# Solo a mano, porque en un repositorio privado GitHub cobra los minutos, y los de Mac van caros.
+# Vuelta corta: el instalador ya hecho, en un Windows cuyo escritorio es de quien usa Unified.
 name: Prueba
 
 on:
@@ -17,66 +16,31 @@ defaults:
     shell: bash
 
 jobs:
-  borrador:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.borrador.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: borrador
-        run: |
-          version=v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          case $(gh release view "$version" --json isDraft --jq .isDraft 2> /dev/null) in
-            false)
-              echo "::error::La $version ya está publicada. Cambia «version» en Cargo.toml."
-              exit 1 ;;
-            true) # De otro intento que se quedó a medias.
-              gh release delete "$version" --yes ;;
-          esac
-          gh release create "$version" --draft --target "$GITHUB_SHA" --title "Unified ${version#v}" \
-            --notes "[Cómo instalarla](https://github.com/$GITHUB_REPOSITORY#instalarla)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-  instalador:
-    needs: borrador
-    strategy:
-      matrix:
-        include:
-          - sistema: windows-latest
-            archivo: target/release/bundle/nsis/*.exe
-          # Uno solo para los Mac con chip de Apple y con Intel.
-          - sistema: macos-latest
-            destino: --target universal-apple-darwin
-            archivo: target/universal-apple-darwin/release/bundle/dmg/*.dmg
-    runs-on: ${{ matrix.sistema }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - run: cargo test -p unified-core
-      - if: matrix.destino
-        run: rustup target add x86_64-apple-darwin
-      - run: npx --yes @tauri-apps/cli@2 build ${{ matrix.destino }}
-        working-directory: app
-      - run: gh release upload ${{ needs.borrador.outputs.version }} ${{ matrix.archivo }} --clobber
-
-  publicar:
-    needs: [borrador, instalador]
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo gh release edit ${{ needs.borrador.outputs.version }} --draft=false --repo "$GITHUB_REPOSITORY"
-
   recorrido-windows:
-    needs: [borrador, instalador]
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
-      - run: mkdir -p /c/p/r && gh release download ${{ needs.borrador.outputs.version }} --pattern '*.exe' --dir /c/p/r
+      - run: mkdir -p /c/p/r && gh release download v0.1.0 --pattern '*.exe' --dir /c/p/r && sha256sum /c/p/r/*.exe
+      - name: El paso del borrador, dos veces
+        run: |
+          cp Cargo.toml /tmp/Cargo.toml && sed -i 's/^version = .*/version = "0.0.1"/' Cargo.toml
+          export GITHUB_OUTPUT=/tmp/salida; : > $GITHUB_OUTPUT
+          { for i in 1 2; do echo "== vez $i"; bash --noprofile --norc -eo pipefail .prueba/borrador.sh; gh release list; done
+            cat /tmp/salida; gh release delete v0.0.1 --yes; echo "== al final"; gh release list; } 2>&1 | tee /c/p/r/borrador.txt
+          cp /tmp/Cargo.toml Cargo.toml
+      - name: Cambio de escritorio
+        shell: powershell
+        run: |
+          & .prueba\abrir.ps1 | Tee-Object C:\p\r\abrir.txt
+          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0 -Type DWord
+          Stop-Process -Name explorer -Force; Start-Sleep 2; "exploradores: $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count)"
       - name: Recorrido como usuario corriente
         shell: powershell
         run: |
-          Get-ChildItem C:\p\r; Copy-Item C:\p\r\*.exe C:\p\instalador.exe
+          Copy-Item C:\p\r\*.exe C:\p\instalador.exe
           Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item .prueba\recorrido.cmd C:\p\
+          Set-Content C:\p\opciones.cmd 'set ESCRITORIO=1','set FASES=bienvenida copia' -Encoding Ascii
           & .prueba\persona.ps1 C:\p\recorrido.cmd 8; $codigo = $LASTEXITCODE
           Copy-Item C:\p\salida.txt C:\p\r\salida.txt
           exit $codigo
@@ -85,31 +49,3 @@ jobs:
         run: |
           cd /c/p/r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
-
-  recorrido-mac:
-    needs: [borrador, instalador]
-    runs-on: macos-latest
-    timeout-minutes: 15
-    env:
-      RESULTADOS: /tmp/r
-      CODEX_NON_INTERACTIVE: "1"
-    steps:
-      - uses: actions/checkout@v7
-      - run: mkdir -p /tmp/r && gh release download ${{ needs.borrador.outputs.version }} --pattern '*.dmg' --dir /tmp/r
-      - name: Instalar todo
-        run: |
-          (curl -fsSL https://claude.ai/install.sh | bash) > /tmp/r/programas-claude.txt 2>&1 &
-          (curl -fsSL https://chatgpt.com/codex/install.sh | sh) > /tmp/r/programas-codex.txt 2>&1 &
-          {
-            ls -la /tmp/r; hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/r/*.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
-            lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app
-          } 2>&1 | tee /tmp/r/instalado.txt
-          wait; ~/.local/bin/claude --version; ~/.local/bin/codex --version
-      - name: Recorrido
-        run: set -o pipefail; node .prueba/mac.js 2>&1 | tee /tmp/r/recorrido.txt
-      - name: Resultados
-        if: always()
-        run: |
-          cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/r/ 2>/dev/null || true
-          cd /tmp/r && git init -q -b prueba-resultados-mac && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
-          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac

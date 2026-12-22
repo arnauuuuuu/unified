@@ -14,12 +14,35 @@ const mock = spawn('python', ['mock.py', '8787'], { cwd: path.join(__dirname, 'm
 let port = 9300;
 const windows = () => ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.ProcessName + ' «' + $_.MainWindowTitle + '»' }) -join ' · '`);
 const keys = (text, title = 'Elige la carpeta del proyecto') => ps(`Add-Type -AssemblyName System.Windows.Forms; $null = (New-Object -ComObject WScript.Shell).AppActivate('${title}'); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('${text}')`);
-// Escribe la carpeta en su casilla y pulsa «Seleccionar carpeta», como haría una herramienta de accesibilidad.
-const pick = (dir) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(`$ErrorActionPreference='Stop'; Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);'
-$A=[Windows.Automation.AutomationElement]; $h=[W.U]::FindWindow('#32770','Elige la carpeta del proyecto'); if ($h -eq 0) { throw 'no hay diálogo' }; $d=$A::FromHandle($h)
-function Busca($id) { $d.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))) }
-(Busca '1152').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('${dir}'); Start-Sleep -Milliseconds 400
-(Busca '1').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()`, 'utf16le').toString('base64')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+// Escribe la carpeta en su casilla y pulsa «Seleccionar carpeta», con los mensajes de Windows de toda la vida.
+const PICK = String.raw`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class D {
+  delegate bool P(IntPtr h, IntPtr l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, P p, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageW")] public static extern IntPtr Set(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageW")] static extern IntPtr Get(IntPtr h, uint m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll", EntryPoint="PostMessageW")] public static extern bool Post(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static string Text(IntPtr h) { var s = new StringBuilder(600); Get(h, 0x0D, (IntPtr)600, s); return s.ToString(); }
+  static string Class(IntPtr h) { var c = new StringBuilder(99); GetClassName(h, c, 99); return c.ToString(); }
+  public static IntPtr Child(IntPtr d, string cls, int id) { IntPtr f = IntPtr.Zero; EnumChildWindows(d, (h, l) => { if (Class(h) == cls && GetDlgCtrlID(h) == id) { f = h; return false; } return true; }, IntPtr.Zero); return f; }
+  public static string Tree(IntPtr d) { var o = new StringBuilder(); EnumChildWindows(d, (h, l) => { if (IsWindowVisible(h)) o.AppendFormat("{0}#{1} [{2}] · ", Class(h), GetDlgCtrlID(h), Text(h)); return true; }, IntPtr.Zero); return o.ToString(); }
+}
+'@
+$t='Elige la carpeta del proyecto'; $h=[D]::FindWindow('#32770',$t); if ($h -eq [IntPtr]::Zero) { throw 'no hay diálogo' }
+"controles: $([D]::Tree($h))"
+$e=[D]::Child($h,'Edit',1152); $b=[D]::Child($h,'Button',1); if ($e -eq [IntPtr]::Zero -or $b -eq [IntPtr]::Zero) { throw 'sin casilla o sin botón' }
+$null=[D]::Set($e,0x0C,[IntPtr]::Zero,'{dir}'); Start-Sleep -Milliseconds 400; "escrito: $([D]::Text($e))"
+foreach ($n in 1..4) {
+  if ($n % 2) { $null=[D]::Post($b,0xF5,[IntPtr]::Zero,[IntPtr]::Zero) } else { $null=[D]::Post($h,0x111,[IntPtr]1,$b) }
+  Start-Sleep -Milliseconds 1300; if ([D]::FindWindow('#32770',$t) -eq [IntPtr]::Zero) { "cerrado a la $n"; break }; "sigue abierto tras la $($n): $([D]::Text($e))"
+}`;
+const pick = (dir) => { const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PICK.replace('{dir}', dir), 'utf16le').toString('base64')], { encoding: 'utf8' }); log(`diálogo:\n            ${r.stdout.trim().replace(/\r?\n/g, '\n            ')}`); if (r.status) throw new Error(`diálogo: ${r.stderr.replace(/<[^>]+>|_x000D__x000A_/g, ' ').slice(0, 900)}`); };
 const SESSIONS = { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787', ANTHROPIC_API_KEY: 'sk-ant-mock', MOCK_KEY: 'x' };
 async function launch(data, extra = SESSIONS) {
   const env = { ...process.env, ...extra, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }; if (data) env.UNIFIED_HOME = data;
@@ -51,11 +74,12 @@ const phases = {
       const commands = await app.run(`return [...document.querySelectorAll('.command code')].map((e) => e.textContent)`); log(`órdenes para entrar: ${commands.join('  |  ')}`);
       for (const c of commands) assert(fs.existsSync(c.match(/^& "(.+)" /)[1]), `no existe: ${c}`); assert.equal(commands.length, 2);
       log(ps(`${commands[0].replace(/auth login$/, 'auth status')}; ${commands[1].replace(/login$/, '--version')}`).replace(/\s+/g, ' ')); ok('las órdenes de entrar valen tal cual en PowerShell');
+      await app.click('.lane.claude a', 'Instrucciones oficiales'); await sleep(7000); desktop('escritorio-enlace'); log(`al pulsar un enlace, a la vista: ${windows()}`); log(`Unified: ${await app.run(`return (document.querySelector('[role=alert]')?.textContent ?? 'sin avisos') + ' · ' + location.href`)}`); spawnSync('taskkill', ['/F', '/IM', 'msedge.exe']); await sleep(500);
       const dir = path.join(HOME, 'Documents', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'hola.txt'), 'hola\r\n');
       await app.click('main .primary', 'Abrir un proyecto'); await sleep(2500); desktop('escritorio-dialogo'); keys('{ESC}'); await sleep(700); assert(await app.run(`return !document.querySelector('.composer')`)); ok('el diálogo se puede cancelar');
       await app.click('main .primary', 'Abrir un proyecto'); await sleep(2000); pick(dir); await sleep(1500); desktop('escritorio-dialogo-2');
       await app.find('.project-node', 'Elegida á'); await app.shot('0-elegida'); ok('elige la carpeta con el diálogo de Windows');
-      await app.until(`return document.querySelector('.composer') && true`, 'proyecto abierto'); assert(fs.existsSync(path.join(HOME, '.unified', 'ajustes.json'))); ok(`guarda sus datos en ${path.join(HOME, '.unified')}: ${fs.readdirSync(path.join(HOME, '.unified')).join(', ')}`);
+      await app.until(`return document.querySelector('.composer') && true`, 'proyecto abierto'); assert(fs.existsSync(path.join(HOME, '.unified', 'ajustes.json'))); assert.equal(JSON.parse(fs.readFileSync(path.join(HOME, '.unified', 'ajustes.json'), 'utf8')).last_project, dir); ok(`guarda sus datos en ${path.join(HOME, '.unified')}: ${fs.readdirSync(path.join(HOME, '.unified')).join(', ')}`);
     } catch (e) { await app.shot('error-bienvenida').catch(() => {}); throw e; } finally { app.leave(); app.child.kill(); await sleep(2500); signIn(); }
   },
   async reparto() {
@@ -130,9 +154,21 @@ phases.npm = async () => {
     await app.click('.lane.claude header button', 'Parar'); await app.click('.lane.gpt header button', 'Parar'); await app.both('Parado', 9000); await gone('con los de npm: se paran, y también lo que habían lanzado', IAS, 3000);
   } catch (e) { await app.shot('error-npm').catch(() => {}); throw e; } finally { keep(p, 'npm'); app.leave(); app.child.kill(); await sleep(2500); }
 };
+phases.copia = async () => {
+  const p = project('Mi tienda ñ'); const app = await launch(p.data);
+  try {
+    await app.both('Listo, con clave de API', 60000); await app.say('Claude', 'Un archivo. [[write: hola.txt | hola]] [[say: hecho]]'); await app.is('claude', 'Ha terminado', 60000);
+    const [id] = fs.readdirSync(path.join(p.data, 'encargos')), copy = path.join(p.data, 'encargos', id, 'claude', 'Mi tienda ñ'); assert(fs.existsSync(path.join(copy, 'hola.txt')), copy);
+    await app.click('.lane.claude footer .link'); await app.find('.file .plus', 'hola'); await app.click('dialog header button', 'Abrir su copia');
+    const t = Date.now(); let open = ''; while (Date.now() - t < 12000 && !open.includes(copy)) { await sleep(500); try { open = folders(); } catch (e) { open = e.message.slice(-300); } }
+    await sleep(1200); desktop('escritorio-copia'); log(`a la vista: ${windows()}`); log(`carpetas abiertas: ${open}`); assert(open.includes(copy), 'el Explorador no enseña la copia'); ok(`«Abrir su copia» la enseña en el Explorador (${Date.now() - t} ms)`);
+  } catch (e) { await app.shot('error-copia').catch(() => {}); throw e; } finally { app.leave(); app.child.kill(); await sleep(1500); }
+};
+const folders = () => ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; @((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Document.Folder.Self.Path }) -join ' · '`);
 function keep(p, name) { try { for (const id of fs.readdirSync(path.join(p.data, 'encargos'))) fs.copyFileSync(path.join(p.data, 'encargos', id, 'encargo.json'), path.join(R, `${name}-${id}.json`)); } catch {} }
 (async () => {
   let failed = 0;
-  for (const [name, phase] of Object.entries(phases)) { log(`--- ${name}`); try { await phase(); } catch (e) { failed++; log(`✗ ${name}: ${e.stack}`); desktop(`error-${name}-escritorio`); } }
+  const only = process.env.FASES?.trim().split(' ');
+  for (const [name, phase] of Object.entries(phases).filter(([name]) => !only || only.includes(name))) { log(`--- ${name}`); try { await phase(); } catch (e) { failed++; log(`✗ ${name}: ${e.stack}`); desktop(`error-${name}-escritorio`); } }
   mock.kill(); log(failed ? `${failed} fases con fallos` : 'todo bien'); process.exit(failed ? 1 : 0);
 })();
