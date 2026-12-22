@@ -4215,7 +4215,7 @@ checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "unified"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -4233,13 +4233,14 @@ dependencies = [
 
 [[package]]
 name = "unified-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "dirs",
  "dunce",
  "junction",
  "libc",
+ "reqwest",
  "serde",
  "serde_json",
  "shlex 1.3.0",

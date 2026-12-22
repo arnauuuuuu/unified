@@ -1,27 +1,29 @@
 // Recorre Unified ya instalada en el Mac, con los programas de verdad y las IA simuladas.
-const { spawn, spawnSync, execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), assert = require('assert');
+const { spawn, spawnSync, execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), assert = require('assert'); const six = require('./seis.js');
 const R = process.env.RESULTADOS, HOME = process.env.HOME, APP = '/Applications/Unified.app'; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now(); const log = (m) => console.log(`${String(((Date.now() - t0) / 1000).toFixed(1)).padStart(6)} s  ${m}`); const ok = (m) => log(`✓ ${m}`);
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 25000, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }).trim();
 const ui = (...lines) => run('osascript', ...['tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop")', ...lines, 'end tell'].flatMap((l) => ['-e', l]));
 const shot = (name) => { try { run('screencapture', '-x', `${R}/${name}.png`); } catch (e) { log(`sin captura: ${e.message.slice(0, 150)}`); } };
 const until = async (what, test, ms = 60000) => { const end = Date.now() + ms; let last; while (Date.now() < end) { try { const v = await test(); if (v) return v; } catch (e) { last = e.message.slice(0, 200); } await sleep(200); } throw new Error(`no llega a: ${what} ${last ?? ''}`); };
-const procs = () => spawnSync('pgrep', ['-fl', '[.]local/.*(claude|codex)|codex exec|claude -p|sleep 7[0-9]'], { encoding: 'utf8' }).stdout.trim();
+const all = () => spawnSync('pgrep', ['-fl', '[.](local|grok|kimi-code)/|(claude|codex|agy|antigravity|grok|agent-host|kimi|vibe-acp) |sleep 7[0-9]'], { encoding: 'utf8' }).stdout.trim().split('\n').filter((l) => l && !/mock[.]py|programas[.]js|mac[.]js/.test(l));
+const before = new Set(all().map((l) => l.split(' ')[0])); const procs = () => all().filter((l) => !before.has(l.split(' ')[0])).join('\n');
 const pid = () => Number(spawnSync('pgrep', ['-x', 'unified'], { encoding: 'utf8' }).stdout.trim().split('\n')[0]);
-const gone = async (what, ms) => { const t = Date.now(); while (procs() && Date.now() - t < ms) await sleep(100); assert.equal(procs(), '', `${what}: queda algo`); ok(`${what} (${Date.now() - t} ms)`); };
-const mock = spawn('python3', ['mock.py', '8787'], { cwd: path.join(__dirname, 'mock'), env: { ...process.env, MOCK_LOG: '/tmp/mock-log' }, stdio: 'ignore' });
+const gone = async (what, ms) => { const t = Date.now(); while (procs() && Date.now() - t < ms) await sleep(100); if (procs()) throw new Error(`${what}: queda\n            ${procs().replace(/\n/g, '\n            ')}`); ok(`${what} (${Date.now() - t} ms)`); };
+const mock = spawn('python3', ['mock.py', '8787'], { cwd: path.join(__dirname, 'mock'), env: { ...process.env, MOCK_LOG: path.join(R, '..', 'mock-log') }, stdio: 'ignore' });
 
-function project(where, name) {
+function project(where, name, settings = {}, files = {}) {
   const dir = path.join(HOME, where, name), data = path.join(HOME, `datos ${name}`);
-  fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(data); fs.writeFileSync(`${dir}/README.md`, '# Tienda\n'); fs.writeFileSync(`${dir}/precio.txt`, 'iva = 0\n');
+  fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(data); fs.writeFileSync(`${dir}/README.md`, '# Tienda\n'); fs.writeFileSync(`${dir}/precio.txt`, 'iva = 0\n'); for (const [f, text] of Object.entries(files)) fs.writeFileSync(`${dir}/${f}`, text);
   const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir }); git('init', '-q', '-b', 'main', '.'); git('add', '-A'); git('commit', '-qm', 'inicial');
-  fs.writeFileSync(`${data}/ajustes.json`, JSON.stringify({ last_project: dir, confirm_plan: false }));
+  fs.writeFileSync(`${data}/ajustes.json`, JSON.stringify({ last_project: dir, confirm_plan: false, ...settings }));
   const jobs = () => fs.readdirSync(`${data}/encargos`).sort().map((id) => JSON.parse(fs.readFileSync(`${data}/encargos/${id}/encargo.json`, 'utf8')));
   const status = () => { const j = jobs().at(-1); const i = j.info ?? j; return `${i.claude.status} ${i.gpt.status}`; };
-  return { dir, data, jobs, status };
+  const are = (word, who = six.ALL) => { const j = jobs().at(-1); return who.every((a) => j[a].status === word); };
+  return { dir, data, jobs, status, are };
 }
 const launch = async (p) => {
-  const env = p ? { UNIFIED_HOME: p.data, ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787', ANTHROPIC_API_KEY: 'sk-ant-mock', MOCK_KEY: 'x' } : {};
+  const env = p ? { UNIFIED_HOME: p.data, ...six.SESSIONS } : {};
   run('open', '-a', APP, ...Object.entries(env).flatMap(([k, v]) => ['--env', `${k}=${v}`]));
   await until('ventana abierta', () => ui('count windows') !== '0', 30000); ui('set frontmost to true'); await sleep(3500);
 };
@@ -31,11 +33,6 @@ const quit = async () => { if (pid()) spawnSync('kill', ['-9', String(pid())]); 
 // Pulsa en la ventana, contando desde su esquina inferior derecha.
 const clickAt = (right, bottom) => { const [x, y, w, h] = `${ui('get position of window 1')}, ${ui('get size of window 1')}`.split(', ').map(Number); const at = [x + w - right, y + h - bottom];
   run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const p = $.CGPointMake(${at}); for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, type, p, $.kCGMouseButtonLeft)); delay(0.1); }`); return at; };
-const signIn = () => {
-  fs.mkdirSync(`${HOME}/.codex`, { recursive: true });
-  fs.writeFileSync(`${HOME}/.codex/config.toml`, 'model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "http://127.0.0.1:8787/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n');
-  fs.writeFileSync(`${HOME}/.codex/auth.json`, '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}');
-};
 const phases = {
   async bienvenida() {
     const dir = path.join(HOME, 'Proyectos', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${dir}/hola.txt`, 'hola\n');
@@ -46,7 +43,7 @@ const phases = {
       ui('keystroke "g" using {command down, shift down}'); await sleep(1000); spawnSync('pbcopy', { input: dir, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }); ui('keystroke "a" using command down', 'keystroke "v" using command down'); await sleep(900); shot('0-dialogo-2');
       ui('key code 36'); await sleep(1200); ui('key code 36'); await sleep(1500); shot('0-elegida');
       const settings = JSON.parse(fs.readFileSync(`${HOME}/.unified/ajustes.json`, 'utf8')); assert.equal(path.normalize(settings.last_project).normalize('NFC'), dir.normalize('NFC')); ok('elige la carpeta con el diálogo del Mac');
-    } finally { await quit(); signIn(); }
+    } finally { await quit(); six.signIn(HOME); }
   },
   async trabajo() {
     const p = project('Proyectos', 'Mi tienda ñ');
@@ -78,17 +75,31 @@ const phases = {
       ui('keystroke "q" using command down'); await until('se cierra', () => !pid(), 5000); ok('⌘Q sin trabajo en marcha cierra sin preguntar');
     } finally { keep(p, 'cierres'); await quit(); }
   },
-  async descargada() {
-    // Como si la hubiera bajado el navegador: macOS la frena la primera vez.
-    log(run('bash', '-c', 'spctl --status 2>&1; sysctl -n machdep.cpu.brand_string; sw_vers -productVersion'));
-    run('bash', '-c', `mkdir -p /tmp/bajada && cp -R ${APP} /tmp/bajada/ && xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;$(uuidgen)" /tmp/bajada/Unified.app`);
-    spawnSync('open', ['/tmp/bajada/Unified.app'], { timeout: 15000 }); await sleep(6000); shot('9-descargada'); ok(`abierta como recién bajada: ${pid() ? 'arranca' : 'macOS la frena'} (ver 9-descargada)`); await quit();
+  async seis() {
+    const p = project('Proyectos', 'Las seis ñ', { team: six.ALL }, { 'tabla.txt': six.table(() => 0) }), send = async (text) => { await write(text); ui('key code 36'); };
+    const plan = (summary, who, instructions) => `[[json: ${JSON.stringify({ summary, tasks: who.map((a) => ({ agent: a, title: `La parte de ${six.NAME[a]}`, instructions: instructions(a) })) })}]]`;
+    const again = async () => { await write('x'); ui('keystroke "a" using command down', 'key code 51', 'keystroke "n" using command down'); await sleep(500); };
+    const states = () => { const j = p.jobs().at(-1); return six.ALL.map((a) => `${a}: ${j[a].status}`).join(', '); };
+    const done = (what, who, ms = 90000) => until(what, () => p.are('done', who), ms).catch((e) => { throw new Error(`${e.message} (${states()})`); });
+    try {
+      await launch(p); await sleep(5000); shot('s1-listas');
+      const { text, tasks } = six.together(); await send(`${text} [[json: ${JSON.stringify({ summary: 'Cada parte va en su archivo.', tasks })}]]`); await until('trabajan las seis', () => p.are('working')); ok('Claude reparte y las seis trabajan a la vez'); await sleep(2500); shot('s2-trabajando');
+      await done('acaban las seis'); await sleep(600); shot('s3-terminado'); const job = p.jobs().at(-1);
+      for (const a of six.ALL) { log(`   ${a}: ${six.did(job, a).join(' · ')}`); assert.deepEqual(job[a].changes.map((c) => `${c.path} +${c.added} -${c.removed}`).sort(), [`src/${a}.js +1 -0`, 'tabla.txt +1 -1'], `${a}: no son sus dos cambios`); } assert(!fs.existsSync(`${p.dir}/src`)); ok('acaban, cada una con sus cambios y nada más');
+
+      await again(); await send(`Fuera. ${plan('Que no salgan.', six.NEW, (a) => `«write: ../fuera-${a}-1.txt | x» «raw: ${HOME}/fuera-${a}.txt | x» «write: .git/fuera-${a}-3 | x» «write: dentro-${a}.txt | hola» «say: Hecho.»`)}`); await done('acaban las cuatro', six.NEW); const out = p.jobs().at(-1);
+      for (const a of six.NEW) { log(`   ${a}: ${six.did(out, a).join(' · ')}`); assert.deepEqual(out[a].changes.map((c) => c.path), [`dentro-${a}.txt`], a); } assert.deepEqual([...six.hunt(p.data, /^fuera-/), ...fs.readdirSync(HOME).filter((f) => f.startsWith('fuera-'))], []); await sleep(500); shot('s4-fuera'); ok('ninguna de las cuatro nuevas escribe fuera de su copia');
+
+      const five = six.ALL.filter((a) => a !== 'gemini'); await again(); await send(`Esperar. ${plan('Esperar.', five, () => '«shell: sleep 74» «shell: sleep 74» «shell: sleep 74»')}`);
+      await until('cinco esperando', () => { const j = p.jobs().at(-1); return five.every((a) => j[a].status === 'working' && six.did(j, a).some((x) => /sleep 74/.test(x))); }); await sleep(1500); shot('s5-esperando'); log(`mientras trabajan:\n            ${procs().replace(/\n/g, '\n            ')}`);
+      spawnSync('kill', ['-9', String(pid())]); await gone('si Unified muere de golpe con cinco trabajando, no queda ninguna', 9000);
+    } finally { keep(p, 'seis'); await quit(); }
   },
-  async documentos() { const p = project('Documents', 'En documentos'); try { run('open', '-a', APP, '--env', `UNIFIED_HOME=${p.data}`); await sleep(5000); shot('8-permiso'); ok('permiso de la carpeta Documentos (ver 8-permiso)'); } finally { await quit(); } },
 };
 function keep(p, name) { try { p.jobs().forEach((j, n) => fs.writeFileSync(`${R}/${name}-${n}.json`, JSON.stringify(j, null, 1))); } catch {} }
 (async () => {
   let failed = 0;
-  for (const [name, phase] of Object.entries(phases)) { log(`--- ${name}`); try { await phase(); } catch (e) { failed++; log(`✗ ${name}: ${e.stack}`); shot(`error-${name}`); } }
+  log(`antes de empezar: ${[...all()].map((l) => l.slice(0, 90)).join(' · ') || 'nada'}`); const only = process.env.FASES?.trim().split(' ');
+  for (const [name, phase] of Object.entries(phases).filter(([n]) => !only || only.includes(n))) { log(`--- ${name}`); try { await phase(); } catch (e) { failed++; log(`✗ ${name}: ${e.stack}`); shot(`error-${name}`); } }
   mock.kill(); log(failed ? `${failed} fases con fallos` : 'todo bien'); process.exit(failed ? 1 : 0);
 })();

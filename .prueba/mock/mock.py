@@ -57,12 +57,18 @@ class H(BaseHTTPRequestHandler):
             return self.j(200, {"input_tokens": 100})
         import brain, importlib
         importlib.reload(brain)
-        e = brain.error(body, "claude" if self.path.startswith("/v1/messages") else "gpt")
+        e = brain.error(body, "claude" if self.path.startswith("/v1/messages") else "chat" if "/chat/completions" in self.path else "gemini" if "enerateContent" in self.path else "gpt")
         if e: return self.j(*e)
         if self.path.startswith("/v1/messages"):
             return self.claude(body, i)
         if self.path.startswith("/v1/responses"):
             return self.gpt(body, i)
+        if self.path.split("?")[0].endswith("/chat/completions"):
+            return self.chat(body, i)
+        if "enerateContent" in self.path:
+            return self.gemini(body, i)
+        if self.path.split("?")[0].endswith(":countTokens"):
+            return self.j(200, {"totalTokens": 100})
         self.j(404, {"error": {"message": "mock"}})
 
     # ---------- Anthropic ----------
@@ -88,6 +94,47 @@ class H(BaseHTTPRequestHandler):
             content = [({"type": "text", "text": b["text"]} if b["type"] == "text" else {"type": "tool_use", "id": f"toolu_{i}_{k}", "name": b["name"], "input": b["input"]}) for k, b in enumerate(b for b in blocks if b["type"] != "sleep")]
             return self.j(200, {"id": f"msg_{i}", "type": "message", "role": "assistant", "model": body.get("model"), "content": content, "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1200, "output_tokens": 50}})
         self.sse(ev)
+
+    # ---------- chat/completions: el que hablan Grok, Kimi y Mistral con un modelo propio ----------
+    def chat(self, body, i):
+        import brain
+        items = brain.chat(body)
+        base = {"id": f"chat_{i}", "object": "chat.completion.chunk", "created": 1, "model": body.get("model")}
+        text = [x["text"] for x in items if x["type"] == "text"]
+        calls = [x for x in items if x["type"] == "tool"]
+        usage = {"prompt_tokens": 1200, "completion_tokens": 40, "total_tokens": 1240}
+        tool_calls = [{"index": k, "id": f"call{i:05d}{k}"[-9:], "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c["input"], ensure_ascii=False)}} for k, c in enumerate(calls)]
+        stop = "tool_calls" if calls else "stop"
+        if not body.get("stream"):
+            msg = {"role": "assistant", "content": "".join(text)}
+            if calls: msg["tool_calls"] = tool_calls
+            return self.j(200, {**base, "object": "chat.completion", "choices": [{"index": 0, "message": msg, "finish_reason": stop}], "usage": usage})
+        chunks = [{"role": "assistant", "content": ""}]
+        for t in text:
+            mid = len(t) // 2
+            chunks += [{"content": t[:mid]}, {"content": t[mid:]}]
+        chunks += [{"tool_calls": [c]} for c in tool_calls]
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream"); self.send_header("transfer-encoding", "chunked"); self.end_headers()
+        def send(o):
+            d = f"data: {o if isinstance(o, str) else json.dumps(o, ensure_ascii=False)}\n\n".encode()
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(d), d)); self.wfile.flush()
+        for d in chunks: send({**base, "choices": [{"index": 0, "delta": d, "finish_reason": None}]})
+        send({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": stop}], "usage": usage})
+        send("[DONE]"); self.wfile.write(b"0\r\n\r\n"); self.wfile.flush()
+
+    # ---------- Gemini (Antigravity) ----------
+    def gemini(self, body, i):
+        import brain
+        parts = [({"text": x["text"]} if x["type"] == "text" else {"functionCall": {"name": x["name"], "args": x["input"], "id": f"fc{i}_{k}"}}) for k, x in enumerate(brain.gemini(body))]
+        usage = {"promptTokenCount": 1200, "candidatesTokenCount": 40, "totalTokenCount": 1240}
+        wrap = lambda ps, end: {"candidates": [{"index": 0, "content": {"role": "model", "parts": ps}, **({"finishReason": "STOP"} if end else {})}], "usageMetadata": usage, "modelVersion": "prueba", "responseId": f"r{i}"}
+        if "streamGenerateContent" not in self.path: return self.j(200, wrap(parts, True))
+        self.send_response(200); self.send_header("content-type", "text/event-stream"); self.send_header("transfer-encoding", "chunked"); self.end_headers()
+        for k, x in enumerate(parts):
+            d = f"data: {json.dumps(wrap([x], k == len(parts) - 1), ensure_ascii=False)}\r\n\r\n".encode()
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(d), d)); self.wfile.flush()
+        self.wfile.write(b"0\r\n\r\n"); self.wfile.flush()
 
     # ---------- OpenAI ----------
     def gpt(self, body, i):

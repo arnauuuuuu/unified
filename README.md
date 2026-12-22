@@ -1,16 +1,20 @@
 # Unified
 
-Claude y GPT trabajando a la vez en el mismo proyecto, desde una sola ventana y en tu ordenador. Cada una en lo que se le da mejor.
+Tus IA trabajando a la vez en el mismo proyecto, desde una sola ventana y en tu ordenador. Cada una en lo que se le da mejor, con tus cuentas y las que tú elijas: Claude, GPT, Gemini, Grok, Kimi y Mistral.
 
 ![Claude y GPT trabajando a la vez en una tienda de ejemplo](docs/trabajando.png)
 
 ## Qué puedes hacer
 
-- **Repartir un encargo.** Escribes lo que quieres. Una de las dos mira el proyecto y propone quién hace qué, según los puntos fuertes de cada una. Lo retocas si hace falta y empiezan las dos a la vez.
-- **Pedir lo mismo a las dos** y quedarte con la versión que más te guste.
+- **Elegir con cuántas trabajas.** De serie están Claude y GPT, y las demás se activan en Ajustes. Con más de dos, en cada encargo marcas cuáles quieres.
+- **Repartir un encargo.** Escribes lo que quieres. Una de ellas mira el proyecto y propone quién hace qué, según los puntos fuertes de cada una. Lo retocas si hace falta y empiezan a la vez.
+- **Saber cuándo sobran.** Si para algo basta con una, Unified te lo dice, con el motivo. Puedes hacerle caso o ponerlas a trabajar igualmente.
+- **Pedir lo mismo a varias** y quedarte con la versión que más te guste.
 - **Hablar solo con una**, dentro del mismo encargo.
-- **Que una revise a la otra** y le pase lo que encuentre para que lo corrija.
-- **Pasarle el trabajo a la otra** cuando a una se le acaba el uso.
+- **Que una revise a otra** y le pase lo que encuentre para que lo corrija.
+- **Pasarle el trabajo a otra** cuando a una se le acaba el uso.
+
+![Cuatro de seis IA trabajando en el mismo encargo](docs/varias.png)
 
 Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia: ves sus cambios archivo por archivo, los pasas a tu proyecto con un botón y los puedes deshacer. Unified no hace commits ni cambia de rama.
 
@@ -23,27 +27,59 @@ Descarga el instalador de la [última versión](https://github.com/arnauuuuuu/un
 - **Windows 10 y 11:** el `.exe`. No pide permisos de administrador. Como no está firmado, Windows avisa de que lo ha protegido: pulsa «Más información» y «Ejecutar de todas formas».
 - **Mac** (macOS 13 o posterior, con chip de Apple o Intel): el `.dmg`. Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: cierra el aviso sin tirarla a la papelera, ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
 
-Unified trabaja con tres programas: [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`), [Claude Code](https://code.claude.com/docs/en/setup) y [Codex](https://learn.chatgpt.com/docs/codex/cli), con la sesión iniciada en los dos últimos. Si falta algo, la propia ventana te dice qué instalar y cómo entrar.
+Unified necesita [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`) y el programa oficial de cada IA que quieras usar, con la sesión iniciada. Si falta algo, la propia ventana te dice qué instalar y cómo entrar.
+
+| IA | Programa | Con qué cuenta |
+|---|---|---|
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | La de Claude, [de pago](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) |
+| GPT | [Codex](https://learn.chatgpt.com/docs/codex/cli) | La de [ChatGPT](https://learn.chatgpt.com/docs/auth.md) |
+| Gemini | [Antigravity CLI](https://antigravity.google/docs/cli) | La de [Google](https://antigravity.google/docs/plans) |
+| Grok | [Grok Build](https://docs.x.ai/build/overview) | La de [Grok](https://docs.x.ai/x-subscription/usage-limits) |
+| Kimi | [Kimi Code](https://www.kimi.com/code/docs/en/) | La de Kimi, [desde el plan Plus](https://www.kimi.com/code/docs/en/kimi-code/membership.html) |
+| Mistral | [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli) | La de Mistral, [también la gratuita](https://mistral.ai/pricing), con menos uso |
 
 En Windows, además:
 
 - Los programas tienen que estar en Windows. Los que tengas dentro de WSL no los ve.
-- Abre `codex` una vez en la terminal y acepta la [protección que te propone](https://learn.chatgpt.com/docs/windows/windows-sandbox). Mientras no elijas ninguna, Unified usa la que no necesita permisos de administrador, que corta peor el acceso a internet.
+- Si usas GPT, abre `codex` una vez en la terminal y acepta la [protección que te propone](https://learn.chatgpt.com/docs/windows/windows-sandbox). Mientras no elijas ninguna, Unified usa la que no necesita permisos de administrador, que corta peor el acceso a internet.
 - Si Windows bloquea Unified sin dejarte seguir, es el [Control Inteligente de Aplicaciones](https://support.microsoft.com/es-es/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions), que no admite excepciones: solo deja pasar programas firmados o muy conocidos.
 
 ## Cómo funciona
 
-**Los programas oficiales.** Unified maneja `claude` y `codex` tal como los instalas, con tu sesión y tu configuración (`CLAUDE.md`, `AGENTS.md`, servidores MCP…). No ve ni guarda credenciales.
+**Los programas oficiales.** Unified maneja el programa de cada IA tal como lo instalas, con tu sesión y tu configuración (`CLAUDE.md`, `AGENTS.md`, servidores MCP…). No ve ni guarda credenciales. Con Gemini, Grok, Kimi y Mistral habla por [ACP](https://agentclientprotocol.com), que es como los usan los editores.
 
 **Las copias.** Cuando empieza un encargo, cada IA recibe una copia de tu proyecto tal como está, con lo que aún no tenga commit. Las copias salen de un repositorio git aparte, así que tu `.git` solo se lee, y también funciona en carpetas sin git. Cuando pasas los cambios a tu proyecto se fusionan con lo que hayas tocado tú mientras tanto. Si algo choca no se toca nada, y puedes pedirle a la IA que lo resuelva.
 
-**Los permisos.** Para trabajar usan su modo automático: editan su copia y ejecutan comandos sin preguntarte, y su propio programa frena lo que ve arriesgado ([Claude](https://code.claude.com/docs/en/permission-modes), [Codex](https://learn.chatgpt.com/docs/agent-approvals-security)). Eso reduce el riesgo, no lo elimina: los comandos se ejecutan en tu ordenador. Para repartir y para revisar solo pueden leer.
+**Los permisos.** Para repartir y para revisar solo pueden leer. Para trabajar editan su copia y ejecutan comandos sin preguntarte, y no todas se protegen igual:
 
-**El uso.** Gastan del límite de tus planes, igual que en la terminal ([Claude](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan), [Codex](https://learn.chatgpt.com/docs/auth.md)). Si una va con clave de API, que se paga aparte, la ventana lo avisa.
+| IA | Escribir archivos fuera de su copia | Ejecutar comandos |
+|---|---|---|
+| Claude | Lo juzga [su revisión automática](https://code.claude.com/docs/en/permission-modes) | Los juzga su revisión |
+| GPT | No puede, salvo que lo apruebe [su revisión automática](https://learn.chatgpt.com/docs/agent-approvals-security) | En una zona protegida |
+| Gemini | Con su [modo automático](https://antigravity.google/docs/permissions), puede si lo considera seguro. Sin él, lo para Unified | Con ese modo, en una [zona protegida](https://antigravity.google/docs/sandbox). Sin él, solo los que miran sin cambiar nada |
+| Grok | Lo para Unified | Los juzga su revisión |
+| Kimi | Lo para Unified | Nadie los revisa: solo se paran los que su programa da por peligrosos |
+| Mistral | Lo juzga [su revisión automática](https://docs.mistral.ai/vibe/code/safety-approvals-permissions) | Los juzga su revisión |
+
+Leer sí pueden, también fuera de su copia, según lo que deje el programa de cada una. Todo esto reduce el riesgo, no lo elimina: los comandos se ejecutan en tu ordenador. En Windows, el modo automático de Gemini necesita Windows 11 al día.
+
+**El uso.** Cada una gasta del límite de tu plan, igual que en la terminal. Cuantas más trabajen, más gastas, porque cada una lee el proyecto por su cuenta. Si una va con clave de API, que se paga aparte, la ventana lo avisa.
+
+**Cuántas hacen falta.** Lo dice quien propone el reparto, después de mirar el proyecto. Si prefieres no gastar uso ni en eso, puede decirlo antes una IA pequeña en tu ordenador.
 
 ## Ajustes
 
-Desde la ventana puedes cambiar qué se le da mejor a cada una (es lo que se lee para repartir), el modelo, quién propone el reparto y si quieres verlo antes de empezar.
+Desde la ventana puedes cambiar qué IA usas, qué se le da mejor a cada una (es lo que se lee para repartir), el modelo, quién propone el reparto y si quieres verlo antes de empezar.
+
+**La IA de tu ordenador** es opcional. Con [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) abierto y algún modelo descargado, en «Si merece la pena repartir, lo dice» eliges cuál. Solo lee tu encargo y los nombres de los archivos, y contesta si conviene repartirlo o basta con una. Si no contesta en dos minutos, lo decide quien reparte.
+
+Van bien los de 12 a 14 mil millones de parámetros (14B). He probado [qwen3:14b](https://ollama.com/library/qwen3:14b) y [gemma4:12b](https://ollama.com/library/gemma4:12b) con doce encargos, y los dos aciertan en todos. Sin tarjeta gráfica tardan uno o dos minutos, y a veces no llegan a tiempo. Para descargar el primero en Ollama, que ocupa 9,3 GB:
+
+```bash
+ollama pull qwen3:14b
+```
+
+Si está en otro ordenador de casa, pulsa «Está en otro ordenador» y pon su dirección. Ollama solo acepta conexiones de fuera [si se lo dices](https://docs.ollama.com/faq).
 
 Lo que git ignora no se copia, salvo lo que digas ahí. De serie se copian `.env`, `.env.local` y `.claude/settings.local.json`, y se comparten `node_modules` y `.venv` en vez de duplicarse.
 
@@ -51,10 +87,16 @@ Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la v
 
 ## Estado
 
-Es la primera versión. Está probada en Windows (Server 2025, con la misma base que Windows 11), en un Mac con chip de Apple (macOS 26) y en Linux, con Claude Code 2.1.355 y Codex 0.179.0 y respuestas simuladas. Sin probar todavía: cuentas de verdad, Windows 10 y Mac con Intel.
+La versión 0.2.0 añade Gemini, Grok, Kimi y Mistral, y elegir cuántas trabajan.
+
+- **Claude y GPT:** la 0.1.0 está probada en Windows (Server 2025, con la misma base que Windows 11), en un Mac con chip de Apple (macOS 26) y en Linux. La 0.2.0, de momento solo en Linux. Con Claude Code 2.1.355 y Codex 0.179.0.
+- **Las otras cuatro:** solo en Linux. Con Antigravity CLI 1.6.2, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.7.
+
+Siempre con los programas de verdad y respuestas simuladas. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10 y Mac con Intel.
 
 Lo que conviene saber:
 
+- Para un encargo normal, dos o tres IA son de sobra. Con más hay más cambios que juntar, y es más fácil que choquen.
 - Lo que una IA cambie en archivos que git ignora, como `.env`, se queda en su copia. Se le pide que te diga qué tienes que poner tú.
 - `node_modules` y `.venv` son los mismos en tu proyecto y en las copias: si una IA instala o quita paquetes, también cambian en el tuyo.
 - Si tu proyecto tiene submódulos de git, en las copias están vacíos.
@@ -68,7 +110,7 @@ Lo que conviene saber:
 | `app/` | La app de escritorio, con [Tauri](https://tauri.app). Une el motor con la interfaz. |
 | `ui/` | La interfaz: HTML, CSS y JavaScript que el navegador lee tal cual, sin paso de compilación. |
 
-Para compilarla necesitas [Rust](https://rustup.rs) 1.89 o posterior y lo que pide tu sistema para las apps de escritorio ([lista completa](https://v2.tauri.app/start/prerequisites/)):
+Para compilarla necesitas [Rust](https://rustup.rs) 1.91 o posterior y lo que pide tu sistema para las apps de escritorio ([lista completa](https://v2.tauri.app/start/prerequisites/)):
 
 - **Windows:** Microsoft C++ Build Tools, con la opción «Desktop development with C++».
 - **Mac:** `xcode-select --install`
@@ -78,11 +120,13 @@ Para compilarla necesitas [Rust](https://rustup.rs) 1.89 o posterior y lo que pi
 cargo run --release
 ```
 
-Las pruebas del motor usan git de verdad y dos IA de mentira (`core/tests/ia-de-prueba.sh`), así que no gastan uso:
+Las pruebas del motor usan git de verdad e IA de mentira (`core/tests/ia-de-prueba.sh`), así que no gastan uso:
 
 ```bash
 cargo test --workspace
 ```
+
+Para añadir otra IA cuyo programa hable ACP, empieza por `Agent` en `core/src/agent.rs`: el compilador te lleva por casi todo lo demás. En la ventana, su nombre, cómo se instala y su color están en `ui/text.js` y `ui/app.css`.
 
 Para publicar una versión, cambia `version` en `Cargo.toml`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows y Mac y los deja en [Releases](https://github.com/arnauuuuuu/unified/releases). Mientras el repositorio sea privado, cada vez gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 10 de Windows y 3 de Mac, entre 0,30 y 0,40 dólares de los que incluye tu plan.
 

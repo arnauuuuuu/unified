@@ -1,7 +1,13 @@
 // Textos que dependen de los datos.
-export const AGENTS = ["claude", "gpt"];
-export const NAME = { claude: "Claude", gpt: "GPT" };
-export const other = (agent) => (agent === "claude" ? "gpt" : "claude");
+export const NAME = { claude: "Claude", gpt: "GPT", gemini: "Gemini", grok: "Grok", kimi: "Kimi", mistral: "Mistral" };
+export const AGENTS = Object.keys(NAME);
+
+const NUMBER = ["ninguna", "una", "dos", "tres", "cuatro", "cinco", "seis"];
+export const number = (n) => NUMBER[n] ?? String(n);
+
+const list = new Intl.ListFormat("es");
+/** "GPT", "GPT y Grok", "GPT, Grok y Kimi" */
+export const names = (agents) => list.format(agents.map((agent) => NAME[agent]));
 
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -25,19 +31,20 @@ export function clock(ms) {
 
 /** Qué está haciendo una IA en un encargo, en dos o tres palabras. */
 export function statusText(info, agent) {
-  const [lane, peer] = [info[agent], info[other(agent)]];
+  const lane = info[agent];
   if (lane.status === "working") {
     const doing = {
       plan: "Preparando el reparto",
-      review: `Revisando a ${NAME[other(agent)]}`,
+      review: `Revisando a ${NAME[lane.order?.author]}`,
       fix: "Corrigiendo",
       resolve: "Resolviendo el choque",
     };
     return doing[lane.order?.type] ?? "Trabajando";
   }
-  if (info.plan) return "Espera tu visto bueno";
-  if (peer.status === "working" && peer.order?.type === "plan") return "Esperando el reparto";
-  if (beingReviewed(info, agent)) return `${NAME[other(agent)]} revisa su trabajo`;
+  const reviewing = reviewers(info, agent);
+  if (info.plan?.team.includes(agent)) return "Espera tu visto bueno";
+  if (planner(info)?.team.includes(agent)) return "Esperando el reparto";
+  if (reviewing.length) return `${names(reviewing)} ${reviewing.length > 1 ? "revisan" : "revisa"} su trabajo`;
   if (lane.status === "done") return "Ha terminado";
   if (lane.status === "failed") return lane.failure?.kind === "stopped" ? "Parado" : "No ha podido acabar";
   return "Sin tareas";
@@ -53,9 +60,38 @@ export function jobState(job) {
   return ago(Number(job.id));
 }
 
-export function beingReviewed(info, agent) {
-  const peer = info[other(agent)];
-  return peer.status === "working" && peer.order?.type === "review";
+const doingNow = (info, type) =>
+  AGENTS.filter((agent) => info[agent].status === "working" && info[agent].order?.type === type);
+
+/** Lo que se le ha pedido a quien está preparando el reparto, si hay alguien. */
+const planner = (info) => info[doingNow(info, "plan")[0]]?.order;
+
+/** Quiénes están revisando lo que ha hecho `agent`. Mientras, no se puede tocar. */
+export const reviewers = (info, agent) =>
+  doingNow(info, "review").filter((reviewer) => info[reviewer].order.author === agent);
+
+export const isWorking = (info, agent) => info[agent].status === "working";
+export const isLocked = (info, agent) => isWorking(info, agent) || reviewers(info, agent).length > 0;
+
+/** Con una o dos en Ajustes, el usuario no elige carriles: se ven siempre. */
+export const isMany = (team) => team.length > 2;
+
+/** Las que han tenido algo que hacer en un encargo, o están a la espera del reparto. */
+export function involved(info) {
+  const waiting = info.plan?.team ?? planner(info)?.team ?? [];
+  return AGENTS.filter((agent) => {
+    const { status, order, report, changes } = info[agent];
+    // Quien solo ha hecho el reparto no cuenta.
+    const planned = order?.type === "plan" && status === "done";
+    return waiting.includes(agent) || report || changes.length || (order && !planned);
+  });
+}
+
+/** Los carriles que hay que enseñar de un encargo. */
+export function lanesOf(info, team) {
+  const own = involved(info);
+  if (!isMany(team)) return AGENTS.filter((agent) => own.includes(agent) || team.includes(agent));
+  return own.length ? own : AGENTS.filter((agent) => info[agent].status !== "idle");
 }
 
 const DOING = {
@@ -115,6 +151,46 @@ export const SETUP = {
     login: "login",
     account: "tu cuenta de ChatGPT",
     docs: "https://learn.chatgpt.com/docs/codex/cli",
+  },
+  gemini: {
+    program: "Antigravity CLI",
+    install: windows
+      ? "irm https://antigravity.google/cli/install.ps1 | iex"
+      : "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+    login: "login",
+    account: "tu cuenta de Google",
+    docs: "https://antigravity.google/docs/cli",
+    guard:
+      "Solo ejecuta comandos si su programa te ofrece el modo automático (en Windows, con el 11 al día). En ese modo puede tocar por su cuenta cosas de fuera de su copia que considere seguras.",
+  },
+  grok: {
+    program: "Grok Build",
+    install: windows ? "irm https://x.ai/cli/unified/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+    login: "login",
+    account: "tu cuenta de Grok",
+    docs: "https://docs.x.ai/build/overview",
+    guard: "Unified no le deja escribir archivos fuera de su copia. Los comandos los revisa su propio programa.",
+  },
+  kimi: {
+    program: "Kimi Code",
+    install: windows
+      ? "irm https://code.kimi.ai/kimi-code/install.ps1 | iex"
+      : "curl -fsSL https://code.kimi.ai/kimi-code/install.sh | bash",
+    login: "login",
+    account: "tu cuenta de Kimi, con el plan Plus o uno superior",
+    docs: "https://www.kimi.com/code/docs/en/",
+    guard:
+      "Unified no le deja escribir archivos fuera de su copia, pero nadie revisa los comandos que ejecuta: solo se paran los que su programa da por peligrosos.",
+  },
+  mistral: {
+    program: "Mistral Vibe",
+    install: windows
+      ? 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; & "$HOME\\.local\\bin\\uv.exe" tool install --python 3.14 mistral-vibe'
+      : "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
+    login: "--setup",
+    account: "tu cuenta de Mistral",
+    docs: "https://docs.mistral.ai/vibe/code/cli",
+    guard: "Todo lo que hace lo revisa su propio programa, también si quiere escribir fuera de su copia.",
   },
 };
 

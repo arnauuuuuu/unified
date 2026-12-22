@@ -114,11 +114,42 @@ fn la_copia_es_el_proyecto_tal_como_esta_y_el_git_del_usuario_no_se_toca() {
     assert_eq!(in_copy(&["status", "--porcelain"]), "", "la copia empieza limpia");
     assert!(in_copy(&["log", "--format=%s"]).ends_with("inicial"), "conserva la historia");
     assert_eq!(in_copy(&["remote"]), "", "no hay a dónde hacer push");
+    let shared = in_copy(&["rev-parse", "--git-common-dir"]);
+    assert!(shared.ends_with("/.git"), "si no, Claude no puede ver los cambios al revisar: {shared}");
 
     let after =
         (scene.git(&["status", "--porcelain"]), scene.git(&["for-each-ref"]), scene.git(&["stash", "list"]));
     assert_eq!(before, after);
     assert_eq!(scene.git(&["worktree", "list"]).lines().count(), 1);
+}
+
+#[test]
+fn las_copias_de_la_primera_version_siguen_sirviendo() {
+    let scene = Scene::with_git();
+    scene.write("a.txt", "uno\n");
+    scene.commit_all();
+    let (mut claude, gpt) = (scene.copy(&scene.mirror(), "claude"), scene.copy(&scene.mirror(), "gpt"));
+    // Entonces, lo que ahora está en `.git` estaba un nivel más arriba.
+    let mirror = fs::read_dir(scene.data.join("espejos")).unwrap().next().unwrap().unwrap().path();
+    let aside = scene.data.join("aparte");
+    fs::rename(mirror.join(".git"), &aside).unwrap();
+    fs::remove_dir(&mirror).unwrap();
+    fs::rename(&aside, &mirror).unwrap();
+    for copy in [&claude, &gpt] {
+        let link = fs::read_to_string(copy.dir.join(".git")).unwrap();
+        fs::write(copy.dir.join(".git"), link.replace("/.git/", "/")).unwrap();
+    }
+    write(&claude.dir, "a.txt", "dos\n");
+    // Ni que falte una copia ni haberse quedado a medias estropean las demás.
+    fs::remove_dir_all(&gpt.dir).unwrap();
+    fs::create_dir(mirror.join(".git")).unwrap();
+    fs::rename(mirror.join("refs"), mirror.join(".git/refs")).unwrap();
+
+    done(scene.mirror().apply(&mut claude).unwrap());
+    assert_eq!(scene.read("a.txt"), "dos\n");
+    assert!(mirror.join(".git/HEAD").exists() && fs::read_dir(&mirror).unwrap().count() == 1);
+    scene.mirror().delete().unwrap();
+    assert!(!mirror.exists());
 }
 
 #[test]

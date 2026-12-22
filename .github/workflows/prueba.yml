@@ -1,4 +1,3 @@
-# Vuelta corta: «Abrir su copia» con el instalador ya hecho y el usuario dueño del escritorio.
 name: Prueba
 
 on:
@@ -8,35 +7,97 @@ on:
 permissions:
   contents: write
 
+# En el mensaje: [windows] o [mac]; [mismo instalador] para no volver a crearlo; [fases: seis fuera] para no hacerlas todas.
 jobs:
-  copia-windows:
+  windows:
+    if: contains(github.event.head_commit.message, '[windows]')
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MENSAJE: ${{ github.event.head_commit.message }}
+      MISMO: ${{ contains(github.event.head_commit.message, '[mismo instalador]') }}
     steps:
       - uses: actions/checkout@v7
-      - shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: mkdir -p /c/p/r && gh release download v0.1.0 --pattern '*.exe' --dir /c/p/r
-      - name: Instalar
+      - name: Programas de las IA, en segundo plano
         shell: powershell
         run: |
-          Start-Process (Get-Item C:\p\r\*.exe).FullName /S -Wait; Remove-Item C:\p\r\*.exe
-          irm https://claude.ai/install.ps1 | iex
-          foreach ($n in 'unified.exe','*') { reg add 'HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v $n /d '--remote-debugging-port=9301' /f }
-          & .prueba\escritorio.ps1
-      - name: Recorrido
-        shell: cmd
+          New-Item -ItemType Directory -Force C:\p\r | Out-Null
+          Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item ui\text.js C:\p\prueba\
+          Get-ChildItem .prueba\*.cmd | ForEach-Object { Get-Content $_.FullName | Set-Content -Encoding ascii "C:\p\$($_.Name)" }   # con los finales de linea de Windows, que cmd los necesita
+          if ($env:MENSAJE -match '\[fases: ([a-z ]+)\]') { "set FASES=$($Matches[1])" | Set-Content -Encoding ascii C:\p\opciones.cmd }
+          & .prueba\persona.ps1 C:\p\programas.cmd -SinEsperar
+      - name: Pruebas
+        if: env.MISMO != 'true'
+        run: time cargo test -p unified-core --no-fail-fast 2>&1 | tee /c/p/r/pruebas.txt
+      - name: Instalador
+        if: always() && env.MISMO != 'true'
+        working-directory: app
+        run: time npx --yes @tauri-apps/cli@2 build 2>&1 | tee /c/p/r/instalador.txt; git -C .. status --short | tee -a /c/p/r/instalador.txt; cp ../target/release/bundle/nsis/*.exe /c/p/instalador.exe
+      - name: Instalador de la vez anterior
+        if: env.MISMO == 'true'
+        run: git fetch -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows && git show FETCH_HEAD:instalador.exe > /c/p/instalador.exe && ls -la /c/p
+      - name: Recorrido como usuario corriente
+        if: always()
+        shell: powershell
         run: |
-          chcp 65001 > nul
-          set RESULTADOS=C:\p\r
-          set FASES=copia
-          set UNIFIED_EXE=%LOCALAPPDATA%\Unified\unified.exe
-          node .prueba\windows.js > C:\p\r\recorrido.txt 2>&1
-          type C:\p\r\recorrido.txt
+          & .prueba\persona.ps1 C:\p\recorrido.cmd 16; $codigo = $LASTEXITCODE
+          Copy-Item C:\p\salida-*.txt, C:\p\instalador.exe C:\p\r\ -ErrorAction SilentlyContinue; Compress-Archive C:\p\mock-log C:\p\r\mock-log.zip -ErrorAction SilentlyContinue
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save('C:\p\r\escritorio-final.png')
+          exit $codigo
       - name: Resultados
         if: always()
-        shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /c/p/r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
+
+  mac:
+    if: contains(github.event.head_commit.message, '[mac]')
+    runs-on: macos-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RESULTADOS: /tmp/p/r
+      MISMO: ${{ contains(github.event.head_commit.message, '[mismo instalador]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Programas de las IA, en segundo plano
+        run: |
+          mkdir -p /tmp/p/r && cp ui/text.js .prueba/
+          (nohup node .prueba/programas.js /tmp/p/r > /tmp/p/salida-programas.txt 2>&1; echo listo > /tmp/p/fin-programas.txt) > /dev/null 2>&1 &
+      - name: Pruebas
+        if: env.MISMO != 'true'
+        run: time cargo test -p unified-core --no-fail-fast 2>&1 | tee /tmp/p/r/pruebas.txt
+      - name: Instalador
+        if: always() && env.MISMO != 'true'
+        working-directory: app
+        run: |
+          rustup target add x86_64-apple-darwin
+          time npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin 2>&1 | tee /tmp/p/r/instalador.txt; git -C .. status --short | tee -a /tmp/p/r/instalador.txt; cp ../target/universal-apple-darwin/release/bundle/dmg/*.dmg /tmp/p/r/instalador.dmg
+      - name: Instalador de la vez anterior
+        if: env.MISMO == 'true'
+        run: git fetch -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac && git show FETCH_HEAD:instalador.dmg > /tmp/p/r/instalador.dmg
+      - name: Instalar Unified
+        if: always()
+        run: |
+          {
+            hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/p/r/instalador.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
+            lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app
+            plutil -p /Applications/Unified.app/Contents/Info.plist | grep -i version
+          } 2>&1 | tee /tmp/p/r/instalado.txt
+          for i in $(seq 240); do [ -f /tmp/p/fin-programas.txt ] && break; sleep 1; done; cp /tmp/p/salida-programas.txt /tmp/p/r/; cat /tmp/p/salida-programas.txt
+      - name: Recorrido
+        if: always()
+        run: node .prueba/mac.js 2>&1 | tee /tmp/p/r/recorrido.txt
+      - name: Resultados
+        if: always()
+        run: |
+          cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/p/r/ 2>/dev/null || true; tar czf /tmp/p/r/mock-log.tgz -C /tmp/p mock-log 2>/dev/null || true
+          cd /tmp/p/r && git init -q -b prueba-resultados-mac && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac

@@ -1,10 +1,11 @@
-//! Las dos IA y lo que tienen en común: cómo se lanzan y qué cuentan mientras trabajan.
+//! Las IA y lo que tienen en común: cómo se lanzan y qué cuentan mientras trabajan.
 //!
-//! Cada una se maneja con su programa oficial (Claude Code y Codex) sin modificar
-//! y con la sesión que el usuario ya tiene iniciada. Unified nunca ve credenciales.
+//! Cada una se maneja con su programa oficial, sin modificar y con la sesión que el
+//! usuario ya tiene iniciada. Unified nunca ve credenciales.
 
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
+    ops::{Index, IndexMut},
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -14,11 +15,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::Command,
+    process::{ChildStderr, Command},
+    task::JoinHandle,
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{claude, codex, process::Process};
+use crate::{acp, claude, codex, process::Process};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -26,23 +28,32 @@ pub enum Agent {
     Claude,
     /// GPT se maneja a través de Codex, el programa oficial de OpenAI.
     Gpt,
+    /// Gemini, a través de Antigravity, el de Google.
+    Gemini,
+    Grok,
+    Kimi,
+    /// Mistral, a través de Vibe.
+    Mistral,
 }
 
 impl Agent {
-    pub const ALL: [Agent; 2] = [Agent::Claude, Agent::Gpt];
-
-    pub fn other(self) -> Agent {
-        match self {
-            Agent::Claude => Agent::Gpt,
-            Agent::Gpt => Agent::Claude,
-        }
-    }
+    pub const ALL: [Agent; 6] =
+        [Agent::Claude, Agent::Gpt, Agent::Gemini, Agent::Grok, Agent::Kimi, Agent::Mistral];
 
     pub fn name(self) -> &'static str {
         match self {
             Agent::Claude => "Claude",
             Agent::Gpt => "GPT",
+            Agent::Gemini => "Gemini",
+            Agent::Grok => "Grok",
+            Agent::Kimi => "Kimi",
+            Agent::Mistral => "Mistral",
         }
+    }
+
+    /// Como sale en los archivos guardados y en las respuestas en JSON.
+    pub fn id(self) -> String {
+        self.name().to_lowercase()
     }
 
     /// Nombre del programa que hay que tener instalado.
@@ -50,6 +61,67 @@ impl Agent {
         match self {
             Agent::Claude => "claude",
             Agent::Gpt => "codex",
+            Agent::Gemini => "agy",
+            Agent::Grok => "grok",
+            Agent::Kimi => "kimi",
+            Agent::Mistral => "vibe-acp",
+        }
+    }
+}
+
+/// Una cosa por cada IA. En los archivos van sueltas, cada una con su nombre.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, bound(deserialize = "Each<T>: Default, T: Deserialize<'de>"))]
+pub struct Each<T> {
+    pub claude: T,
+    pub gpt: T,
+    pub gemini: T,
+    pub grok: T,
+    pub kimi: T,
+    pub mistral: T,
+}
+
+impl<T> Each<T> {
+    pub fn new(mut one: impl FnMut(Agent) -> T) -> Self {
+        Self {
+            claude: one(Agent::Claude),
+            gpt: one(Agent::Gpt),
+            gemini: one(Agent::Gemini),
+            grok: one(Agent::Grok),
+            kimi: one(Agent::Kimi),
+            mistral: one(Agent::Mistral),
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (Agent, &T)> {
+        Agent::ALL.into_iter().map(|agent| (agent, &self[agent]))
+    }
+}
+
+impl<T> Index<Agent> for Each<T> {
+    type Output = T;
+
+    fn index(&self, agent: Agent) -> &T {
+        match agent {
+            Agent::Claude => &self.claude,
+            Agent::Gpt => &self.gpt,
+            Agent::Gemini => &self.gemini,
+            Agent::Grok => &self.grok,
+            Agent::Kimi => &self.kimi,
+            Agent::Mistral => &self.mistral,
+        }
+    }
+}
+
+impl<T> IndexMut<Agent> for Each<T> {
+    fn index_mut(&mut self, agent: Agent) -> &mut T {
+        match agent {
+            Agent::Claude => &mut self.claude,
+            Agent::Gpt => &mut self.gpt,
+            Agent::Gemini => &mut self.gemini,
+            Agent::Grok => &mut self.grok,
+            Agent::Kimi => &mut self.kimi,
+            Agent::Mistral => &mut self.mistral,
         }
     }
 }
@@ -148,6 +220,8 @@ pub enum FailureKind {
     Stopped,
     /// La cuenta no tiene el modo automático de Claude. Se resuelve solo, ver [`run`].
     NoAutoMode,
+    /// El programa ya no tiene la conversación que se quería retomar. Se empieza otra.
+    Forgotten,
     Other,
 }
 
@@ -156,7 +230,7 @@ impl Failure {
         Self { kind, message: message.into() }
     }
 
-    fn stopped() -> Self {
+    pub(crate) fn stopped() -> Self {
         Self::new(FailureKind::Stopped, "Lo has parado tú.")
     }
 }
@@ -174,6 +248,9 @@ pub async fn run(
     stop: &CancellationToken,
     on: &mut (dyn FnMut(Update) + Send),
 ) -> Result<Finished, Failure> {
+    if !matches!(run.agent, Agent::Claude | Agent::Gpt) {
+        return acp::run(run, stop, on).await;
+    }
     match attempt(run, true, stop, on).await {
         Err(failure) if failure.kind == FailureKind::NoAutoMode => {
             on(Update::Notice(failure.message));
@@ -201,19 +278,13 @@ async fn attempt(
         _ => None,
     };
     let (args, mut parser): (Vec<OsString>, Box<dyn Parser>) = match run.agent {
-        Agent::Claude => (claude::args(run, auto), Box::new(claude::Events::new(run, auto))),
         Agent::Gpt => {
             (codex::args(run, schema_file.as_ref().map(|f| f.path())), Box::new(codex::Events::new(run)))
         }
+        _ => (claude::args(run, auto), Box::new(claude::Events::new(run, auto))),
     };
 
-    let mut process = spawn(run, &args).map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => Failure::new(
-            FailureKind::NotInstalled,
-            format!("No encuentro el programa `{}`.", run.agent.program()),
-        ),
-        _ => other(&e),
-    })?;
+    let mut process = spawn(run, &args, &[])?;
     let child = &mut process.child;
 
     // El mensaje va por la entrada estándar: sin límite de tamaño ni líos de comillas.
@@ -222,12 +293,7 @@ async fn attempt(
     tokio::spawn(async move {
         let _ = stdin.write_all(prompt.as_bytes()).await;
     });
-    let mut stderr = child.stderr.take().expect("stderr");
-    let errors = tokio::spawn(async move {
-        let mut all = Vec::new();
-        let _ = stderr.read_to_end(&mut all).await;
-        String::from_utf8_lossy(&all).into_owned()
-    });
+    let errors = collect(child.stderr.take().expect("stderr"));
 
     let mut lines = BufReader::new(child.stdout.take().expect("stdout")).split(b'\n');
     let mut exited = false;
@@ -270,22 +336,39 @@ async fn attempt(
     drop(process); // Con él se van los servidores que haya olvidado parar.
     match parser.end() {
         Some(result) => result,
-        None => {
-            let errors = tokio::time::timeout(Duration::from_secs(1), errors).await;
-            Err(explain(run.agent, errors.ok().and_then(|e| e.ok()).unwrap_or_default().trim()))
-        }
+        None => Err(explain(run.agent, errors).await),
     }
 }
 
-fn spawn(run: &Run, args: &[OsString]) -> std::io::Result<Process> {
+pub(crate) fn spawn(run: &Run, args: &[impl AsRef<OsStr>], env: &[(&str, &str)]) -> Result<Process, Failure> {
     let mut command = Command::new(&run.program);
-    command.args(args).current_dir(&run.cwd).env("PATH", &run.path);
+    command.args(args).current_dir(&run.cwd).env("PATH", &run.path).envs(env.iter().copied());
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    Process::spawn(&mut command)
+    Process::spawn(&mut command).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => Failure::new(
+            FailureKind::NotInstalled,
+            format!("No encuentro el programa `{}`.", run.agent.program()),
+        ),
+        _ => Failure::new(FailureKind::Other, e.to_string()),
+    })
+}
+
+/// Va leyendo la salida de errores, que si se llena para al programa.
+pub(crate) fn collect(mut stderr: ChildStderr) -> JoinHandle<String> {
+    tokio::spawn(async move {
+        let mut all = Vec::new();
+        let _ = stderr.read_to_end(&mut all).await;
+        String::from_utf8_lossy(&all).into_owned()
+    })
 }
 
 /// Explica un cierre inesperado a partir de lo que dejó en la salida de errores.
-fn explain(agent: Agent, errors: &str) -> Failure {
+pub(crate) async fn explain(agent: Agent, errors: JoinHandle<String>) -> Failure {
+    let errors = tokio::time::timeout(Duration::from_secs(1), errors).await;
+    closed(agent, errors.ok().and_then(|e| e.ok()).unwrap_or_default().trim())
+}
+
+fn closed(agent: Agent, errors: &str) -> Failure {
     if errors.contains("unknown option") || errors.contains("unexpected argument") {
         return Failure::new(
             FailureKind::Outdated,
@@ -303,13 +386,18 @@ fn explain(agent: Agent, errors: &str) -> Failure {
 pub(crate) fn classify(message: &str) -> Option<FailureKind> {
     let text = message.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
-    if has(&["usage limit", "rate limit", "hit your", "limit reached", "quota"]) {
+    if has(&["usage limit", "rate limit", "hit your", "limit reached", "quota", "resource_exhausted"]) {
         Some(FailureKind::UsageLimit)
     } else if has(&["not logged in", "/login", "codex login", "authenticat", "401 unauthorized"]) {
         Some(FailureKind::LoggedOut)
     } else {
         None
     }
+}
+
+/// El JSON de una respuesta, aunque venga metido entre texto.
+pub(crate) fn find_json(text: &str) -> Option<Value> {
+    serde_json::from_str(text.get(text.find('{')?..=text.rfind('}')?)?).ok()
 }
 
 /// Ruta tal como la vería el usuario: relativa a la copia, y escrita como las escribe git.
@@ -339,7 +427,7 @@ mod tests {
         let logged_out = "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.";
         assert_eq!(classify(logged_out), Some(FailureKind::LoggedOut));
         assert_eq!(classify("error: no such file"), None);
-        let old = explain(Agent::Gpt, "error: unexpected argument '--approve-for-me' found");
+        let old = closed(Agent::Gpt, "error: unexpected argument '--approve-for-me' found");
         assert_eq!(old.kind, FailureKind::Outdated);
     }
 

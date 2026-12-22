@@ -1,7 +1,9 @@
-//! El motor entero, con dos IA de mentira que obedecen al pie de la letra.
+//! El motor entero, con IA de mentira que obedecen al pie de la letra.
 
 use std::{
     fs,
+    io::{BufRead, BufReader, Read, Write},
+    net::TcpListener,
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, Mutex},
@@ -10,11 +12,18 @@ use std::{
 
 use unified_core::{
     agent::{Agent, FailureKind},
-    engine::{Engine, Event, Target},
-    job::{Content, Job, Status},
+    engine::{Engine, Event},
+    job::{Content, Entry, Job, Plan, Status},
+    local::{self, Local},
     mirror::Apply,
     settings::Settings,
+    tools::ToolState,
 };
+
+const CLAUDE: &[Agent] = &[Agent::Claude];
+const GPT: &[Agent] = &[Agent::Gpt];
+const PAIR: &[Agent] = &[Agent::Claude, Agent::Gpt];
+const THREE: &[Agent] = &[Agent::Claude, Agent::Gpt, Agent::Kimi];
 
 struct Scene {
     _temp: Option<tempfile::TempDir>,
@@ -37,8 +46,9 @@ impl Scene {
         fs::create_dir(&project).unwrap();
         fs::write(project.join("LEEME.md"), "# Tienda\n").unwrap();
         let mut settings = Settings::default();
-        settings.claude.program = Some(install(&dir, "claude"));
-        settings.gpt.program = Some(install(&dir, "codex"));
+        for agent in Agent::ALL {
+            settings.agents[agent].program = Some(install(&dir, agent.program()));
+        }
         settings.save(&dir.join("datos/ajustes.json")).unwrap();
 
         let events = Arc::new(Mutex::new(vec![]));
@@ -53,8 +63,21 @@ impl Scene {
         engine
     }
 
-    fn send(&self, job: Option<&str>, target: Target, text: &str) -> String {
-        self.engine.send(&self.project, job, target, text).unwrap()
+    /// Manda lo mismo a `agents`.
+    fn send(&self, job: Option<&str>, agents: &[Agent], text: &str) -> String {
+        self.engine.send(&self.project, job, agents, false, text).unwrap()
+    }
+
+    /// Pide un reparto entre `agents` y espera a tenerlo.
+    async fn split(&self, agents: &[Agent], text: &str) -> (String, Plan) {
+        let id = self.engine.send(&self.project, None, agents, true, text).unwrap();
+        let plan = self.wait(&id, |job| job.info.plan.is_some()).await.info.plan.unwrap();
+        (id, plan)
+    }
+
+    fn set_local(&self, local: Local) {
+        let settings = Settings { local: Some(local), ..self.engine.settings() };
+        self.engine.save_settings(settings).unwrap();
     }
 
     async fn wait(&self, id: &str, ready: impl Fn(&Job) -> bool) -> Job {
@@ -69,13 +92,46 @@ impl Scene {
     }
 
     async fn idle(&self, id: &str) -> Job {
-        self.wait(id, |job| Agent::ALL.iter().all(|a| job.info.lane(*a).status != Status::Working)).await
+        self.wait(id, |job| Agent::ALL.iter().all(|a| job.info.lanes[*a].status != Status::Working)).await
     }
 
     /// Lo que ha recibido una IA: argumentos y mensajes.
     fn log(&self, who: &str) -> String {
         fs::read_to_string(self.dir.join(format!("{who}.log"))).unwrap()
     }
+}
+
+/// Una IA local que contesta siempre lo mismo. Con ella, un sitio donde queda lo que le preguntan.
+fn local_ai(answer: &str) -> (Local, Arc<Mutex<String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(String::new()));
+    let (log, message) = (asked.clone(), serde_json::json!(answer));
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = BufReader::new(stream.unwrap());
+            let (mut head, mut length) = (String::new(), 0);
+            while stream.read_line(&mut head).unwrap() > 2 {
+                let last = head.lines().last().unwrap_or_default().to_lowercase();
+                length = last.strip_prefix("content-length: ").map_or(length, |n| n.parse().unwrap());
+            }
+            let mut body = vec![0; length];
+            stream.read_exact(&mut body).unwrap();
+            let known = !String::from_utf8_lossy(&body).contains("reasoning_effort");
+            let (status, answer) = match head.starts_with("GET /v1/models ") {
+                true => (200, r#"{"data":[{"id":"pequeña:14b"},{"id":"nomic-embed-text"}]}"#.to_owned()),
+                // Hay programas que no conocen todas las opciones.
+                false if !known => (400, r#"{"error":"unknown option"}"#.to_owned()),
+                false => (200, format!(r#"{{"choices":[{{"message":{{"content":{message}}}}}]}}"#)),
+            };
+            log.lock().unwrap().push_str(&String::from_utf8_lossy(&body));
+            let length = answer.len();
+            let head =
+                format!("HTTP/1.1 {status} X\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n");
+            stream.get_mut().write_all((head + &answer).as_bytes()).unwrap();
+        }
+    });
+    (Local { url, model: "pequeña:14b".into() }, asked)
 }
 
 const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ia-de-prueba.sh");
@@ -121,14 +177,13 @@ fn is_alive(dir: &Path) -> bool {
 }
 
 fn files(job: &Job, agent: Agent) -> Vec<&str> {
-    job.info.lane(agent).changes.iter().map(|file| file.path.as_str()).collect()
+    job.info.lanes[agent].changes.iter().map(|file| file.path.as_str()).collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn reparte_trabajan_a_la_vez_y_se_junta_todo() {
     let scene = Scene::new().await;
-    let id = scene.send(None, Target::Split, "Una tienda con IVA");
-    let plan = scene.wait(&id, |job| job.info.plan.is_some()).await.info.plan.unwrap();
+    let (id, plan) = scene.split(PAIR, "Una tienda con IVA").await;
     assert_eq!(plan.tasks.len(), 2);
 
     // Cada una espera a la otra: si fueran por turnos, esto no acabaría nunca.
@@ -139,7 +194,7 @@ async fn reparte_trabajan_a_la_vez_y_se_junta_todo() {
     assert!(!scene.project.join("portada.html").exists(), "nada llega al proyecto sin permiso");
     assert!(scene.log("gpt").contains("De esto se encarga Claude; no lo hagas tú:\n- Portada"));
 
-    for agent in Agent::ALL {
+    for agent in [Agent::Claude, Agent::Gpt] {
         assert!(matches!(scene.engine.apply(&id, agent).await.unwrap(), Apply::Done { .. }));
     }
     assert_eq!(fs::read_to_string(scene.project.join("portada.html")).unwrap(), "portada\n");
@@ -147,7 +202,7 @@ async fn reparte_trabajan_a_la_vez_y_se_junta_todo() {
 
     // Deshacer solo una de las dos entregas.
     let job = scene.engine.job(&id).unwrap();
-    let applied = |e: &&unified_core::job::Entry| matches!(e.content, Content::Applied { .. });
+    let applied = |e: &&Entry| matches!(e.content, Content::Applied { .. });
     let first = job.entries.iter().find(applied).unwrap();
     assert_eq!(first.lane, Some(Agent::Claude));
     scene.engine.undo(&id, first.id).await.unwrap();
@@ -159,17 +214,202 @@ async fn reparte_trabajan_a_la_vez_y_se_junta_todo() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn con_tres_elegidas_dice_si_basta_con_una_y_se_le_puede_llevar_la_contraria() {
+    let scene = Scene::new().await;
+    let (id, plan) = scene.split(THREE, "Una cosa pequeña").await;
+    assert_eq!((plan.tasks.len(), plan.team.as_slice(), plan.summary.as_str()), (1, THREE, "Con una basta."));
+    assert!(scene.log("claude").contains("entre tres asistentes"));
+
+    scene.engine.use_all(&id).unwrap();
+    let plan = scene.wait(&id, |job| job.info.plan.is_some()).await.info.plan.unwrap();
+    assert_eq!(plan.tasks.iter().map(|task| task.agent).collect::<Vec<_>>(), THREE);
+
+    // Cada una espera a las otras dos: tienen que estar las tres a la vez.
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    let made = [(Agent::Claude, "portada.html"), (Agent::Gpt, "iva.js"), (Agent::Kimi, "fotos.html")];
+    for (agent, file) in made {
+        assert_eq!(files(&job, agent), [file]);
+        assert!(matches!(scene.engine.apply(&id, agent).await.unwrap(), Apply::Done { .. }));
+        assert!(scene.project.join(file).exists());
+    }
+    assert!(scene.log("kimi").contains("no lo hagas tú:\n- Portada (Claude)\n- IVA (GPT)"));
+    assert!(!scene.dir.join("grok.log").exists(), "a quien no se ha elegido no se le dice nada");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn si_basta_con_una_las_demas_ni_se_enteran() {
+    let scene = Scene::new().await;
+    let (id, plan) = scene.split(THREE, "Una cosa pequeña").await;
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Gpt), ["color.css"]);
+    assert_eq!(job.info.lanes[Agent::Kimi].status, Status::Idle);
+    assert!(!scene.log("gpt").contains("equipo"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn las_seis_a_la_vez() {
+    let scene = Scene::new().await;
+    let order = |agent: Agent| format!("{0}: juntas 6; echo {0} > {0}.txt", agent.id());
+    let text = Agent::ALL.map(order).join("\n");
+    let id = scene.send(None, &Agent::ALL, &text);
+    let job = scene.idle(&id).await;
+    for agent in Agent::ALL {
+        let file = format!("{}.txt", agent.id());
+        assert_eq!(files(&job, agent), [file.as_str()]);
+        assert!(matches!(scene.engine.apply(&id, agent).await.unwrap(), Apply::Done { .. }));
+        assert!(scene.project.join(file).exists());
+    }
+    assert!(
+        scene.log("grok").contains("Claude, GPT, Gemini, Kimi y Mistral han recibido este mismo mensaje")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn varias_revisan_a_la_vez_y_cada_revision_vuelve_a_su_autora() {
+    let scene = Scene::new().await;
+    let text = "claude: echo menu > menu.js\ngrok: juntas 2; acaba 'Falta el enlace.'\n\
+                kimi: juntas 2; acaba 'Sobra un punto.'";
+    let id = scene.send(None, CLAUDE, text);
+    scene.idle(&id).await;
+    scene.engine.review(&id, Agent::Claude, Agent::Grok).unwrap();
+    scene.engine.review(&id, Agent::Claude, Agent::Kimi).unwrap();
+    assert!(scene.engine.fix(&id, 1).is_err(), "eso no es una revisión");
+    let job = scene.idle(&id).await;
+    let review = Content::Review { text: "Sobra un punto.".into(), author: Agent::Claude };
+    let review = job.entries.iter().find(|entry| entry.content == review).unwrap();
+    assert_eq!(review.lane, Some(Agent::Kimi));
+    scene.engine.fix(&id, review.id).unwrap();
+    scene.idle(&id).await;
+    assert!(scene.log("claude").contains("Kimi ha revisado tu trabajo y dice esto:"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn si_el_programa_ha_olvidado_la_conversacion_empieza_otra() {
+    let scene = Scene::new().await;
+    let kimi = &[Agent::Kimi];
+    let id = scene.send(None, kimi, "kimi: echo a > a.txt");
+    let before = scene.idle(&id).await.info.lanes.kimi.session;
+    fs::write(scene.dir.join("olvida"), "").unwrap();
+    scene.send(Some(&id), kimi, "Sigue\nkimi: echo b > b.txt");
+    let job = scene.idle(&id).await;
+    assert_eq!(
+        (job.info.lanes.kimi.status, files(&job, Agent::Kimi)),
+        (Status::Done, vec!["a.txt", "b.txt"])
+    );
+    assert_ne!(job.info.lanes.kimi.session, before);
+    let told = |e: &Entry| matches!(&e.content, Content::Notice { text } if text.contains("ya no recuerda"));
+    assert_eq!(job.entries.iter().filter(|entry| told(entry)).count(), 1);
+    let log = scene.log("kimi");
+    assert!(log.rsplit_once("== ").unwrap().1.contains("Trabajas en una copia"), "se le vuelve a explicar");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn si_quien_reparte_no_puede_reparte_otra() {
+    let scene = Scene::new().await;
+    fs::write(scene.dir.join("sin-reparto"), "").unwrap();
+    let id = scene.engine.send(&scene.project, None, THREE, true, "Una tienda").unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(job.info.lanes.claude.failure.as_ref().unwrap().kind, FailureKind::UsageLimit);
+    scene.engine.retry(&id, Agent::Claude, Some(Agent::Kimi)).unwrap();
+    scene.idle(&id).await;
+    let asked = scene.log("kimi");
+    assert!(asked.contains("entre dos asistentes") && !asked.contains("(`claude`)"), "sin contar con Claude");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn un_reparto_que_empieza_solo_no_pisa_a_quien_esta_con_otra_cosa() {
+    let scene = Scene::new().await;
+    let settings = Settings { confirm_plan: false, ..scene.engine.settings() };
+    scene.engine.save_settings(settings).unwrap();
+    let (slow, busy) = (scene.dir.join("reparto-lento"), scene.dir.join("ocupada"));
+    fs::write(&slow, "").unwrap();
+    fs::write(&busy, "").unwrap();
+    let id = scene.engine.send(&scene.project, None, PAIR, true, "Una tienda con IVA").unwrap();
+    // Mientras Claude lo prepara, el usuario le pide otra cosa a GPT.
+    let own = "gpt: while [ -e \"$here/ocupada\" ]; do sleep 0.02; done; echo x > suyo.txt";
+    scene.send(Some(&id), &[Agent::Gpt], own);
+    fs::remove_file(slow).unwrap();
+    let job = scene.wait(&id, |job| job.info.lanes.claude.status == Status::Done).await;
+    let plan = job.info.plan.expect("se queda a la espera");
+    fs::remove_file(busy).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Gpt), ["suyo.txt"]);
+
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Gpt), ["iva.js", "suyo.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn la_ia_local_ahorra_uso_cuando_basta_con_una() {
+    let scene = Scene::new().await;
+    let answer = r#"{"parts":["color"],"split":false,"who":"gpt","why":"Es un cambio pequeño."}"#;
+    let (local, asked) = local_ai(answer);
+    assert_eq!(local::models(Some(&local.url)).await, std::slice::from_ref(&local));
+    scene.set_local(local);
+    let (id, plan) = scene.split(THREE, "Cambia el color\ngpt: echo x > color.css").await;
+    assert_eq!((plan.summary.as_str(), plan.by, plan.tasks.len()), ("Es un cambio pequeño.", None, 1));
+    let asked = asked.lock().unwrap().clone();
+    assert!(asked.contains("Cambia el color") && asked.contains("LEEME.md") && asked.contains("(`kimi`)"));
+    let job = scene.engine.job(&id).unwrap();
+    assert_eq!(job.info.lanes.claude.status, Status::Idle);
+    assert!(!scene.dir.join("claude.log").exists(), "no se ha gastado uso de nadie");
+
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Gpt), ["color.css"]);
+    assert!(scene.log("gpt").contains("\n\nCambia el color\n"), "le llega el encargo tal cual");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn si_la_ia_local_no_ayuda_reparte_la_de_siempre() {
+    let scene = Scene::new().await;
+    let split = r#"{"parts":["a","b"],"split":true,"who":"gpt","why":"Hay dos partes grandes."}"#;
+    let gone = Local { url: "127.0.0.1:1".into(), model: "x".into() };
+    for (local, told) in [
+        (local_ai(split).0, "Tu IA local ve trabajo para varias: Hay dos partes grandes."),
+        (local_ai("No sé").0, "Tu IA local no ha contestado lo que se le pedía: lo decide Claude."),
+        (gone, "Tu IA local no contesta en http://127.0.0.1:1: lo decide Claude."),
+    ] {
+        scene.set_local(local);
+        let (id, plan) = scene.split(THREE, "Una tienda").await;
+        assert_eq!((plan.by, plan.tasks.len()), (Some(Agent::Claude), 2));
+        let notice = Content::Notice { text: told.into() };
+        let job = scene.engine.job(&id).unwrap();
+        assert!(job.entries.iter().any(|entry| entry.content == notice), "{:#?}", job.entries);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_las_que_no_se_usan_no_se_les_pregunta_nada() {
+    let scene = Scene::new().await;
+    let asked = |who: &str| fs::read_to_string(scene.dir.join(format!("{who}.llamadas"))).unwrap_or_default();
+    assert!(asked("claude").contains("auth status") && asked("gpt").contains("login status"));
+    assert_eq!(["gemini", "grok", "kimi", "mistral"].map(asked), [""; 4]);
+    assert!(scene.engine.tools().agents.grok.program.is_some(), "pero se sabe que están");
+
+    let mut settings = scene.engine.settings();
+    settings.team = vec![Agent::Grok, Agent::Claude, Agent::Grok];
+    scene.engine.save_settings(settings).unwrap();
+    assert_eq!(scene.engine.settings().team, [Agent::Claude, Agent::Grok]);
+    scene.engine.detect_tools().await;
+    assert_eq!(scene.engine.tools().agents.grok.state, ToolState::LoggedOut);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn parar_mata_tambien_lo_que_haya_lanzado_y_guarda_lo_hecho() {
     let scene = Scene::new().await;
     let id = scene.send(
         None,
-        Target::Claude,
+        CLAUDE,
         "claude: echo a medias > a.txt; sleep 300 & apunta $!; touch \"$here/ya\"; wait",
     );
     scene.wait(&id, |_| scene.dir.join("ya").exists()).await;
     scene.engine.stop(&id, Some(Agent::Claude));
     let job = scene.idle(&id).await;
-    assert_eq!(job.info.claude.failure.as_ref().unwrap().kind, FailureKind::Stopped);
+    assert_eq!(job.info.lanes.claude.failure.as_ref().unwrap().kind, FailureKind::Stopped);
     assert_eq!(files(&job, Agent::Claude), ["a.txt"]);
     assert!(!is_alive(&scene.dir));
 }
@@ -178,7 +418,7 @@ async fn parar_mata_tambien_lo_que_haya_lanzado_y_guarda_lo_hecho() {
 async fn no_deja_servidores_olvidados() {
     let scene = Scene::new().await;
     let forget = "claude: sleep 300 > /dev/null 2>&1 & apunta $!";
-    scene.idle(&scene.send(None, Target::Claude, forget)).await;
+    scene.idle(&scene.send(None, CLAUDE, forget)).await;
     assert!(!is_alive(&scene.dir));
 }
 
@@ -188,7 +428,7 @@ async fn no_deja_servidores_olvidados() {
 async fn unified_que_muere_de_golpe() {
     let Some(dir) = std::env::var_os("UNIFIED_QUE_MUERE") else { return };
     let scene = Scene::at(Path::new(&dir)).await;
-    scene.send(None, Target::Claude, "claude: sleep 300 & apunta $!; touch \"$here/ya\"; wait");
+    scene.send(None, CLAUDE, "claude: sleep 300 & apunta $!; touch \"$here/ya\"; wait");
     tokio::time::sleep(Duration::from_secs(60)).await;
 }
 
@@ -214,13 +454,13 @@ fn si_unified_muere_de_golpe_la_ia_no_sigue_sola() {
 #[tokio::test(flavor = "multi_thread")]
 async fn si_una_se_queda_sin_uso_sigue_la_otra() {
     let scene = Scene::new().await;
-    let id = scene.send(None, Target::Claude, "Haz el menú\nclaude: sin_uso\ngpt: echo menú > menu.js");
+    let id = scene.send(None, CLAUDE, "Haz el menú\nclaude: sin_uso\ngpt: echo menú > menu.js");
     let job = scene.idle(&id).await;
-    assert_eq!(job.info.claude.failure.as_ref().unwrap().kind, FailureKind::UsageLimit);
+    assert_eq!(job.info.lanes.claude.failure.as_ref().unwrap().kind, FailureKind::UsageLimit);
 
-    scene.engine.retry(&id, Agent::Claude, true).unwrap();
+    scene.engine.retry(&id, Agent::Claude, Some(Agent::Gpt)).unwrap();
     let job = scene.idle(&id).await;
-    assert_eq!((job.info.claude.status, job.info.gpt.status), (Status::Idle, Status::Done));
+    assert_eq!((job.info.lanes.claude.status, job.info.lanes.gpt.status), (Status::Idle, Status::Done));
     assert_eq!(files(&job, Agent::Gpt), ["menu.js"]);
 }
 
@@ -229,25 +469,25 @@ async fn una_revisa_a_la_otra_y_le_pasa_lo_que_encuentra() {
     let scene = Scene::new().await;
     let id = scene.send(
         None,
-        Target::Claude,
+        CLAUDE,
         "Haz el menú\nclaude: echo menu > menu.js\n\
          gpt: carpeta > \"$here/donde\"; while [ ! -e \"$here/sigue\" ]; do sleep 0.02; done; acaba 'Falta el enlace.'",
     );
     scene.idle(&id).await;
-    scene.engine.review(&id, Agent::Claude).unwrap();
+    scene.engine.review(&id, Agent::Claude, Agent::Gpt).unwrap();
     scene.wait(&id, |_| scene.dir.join("donde").exists()).await;
-    let busy = scene.engine.send(&scene.project, Some(&id), Target::Claude, "Otra cosa");
+    let busy = scene.engine.send(&scene.project, Some(&id), CLAUDE, false, "Otra cosa");
     assert!(busy.unwrap_err().to_string().contains("GPT está revisando"), "no se le cambia el suelo");
     fs::write(scene.dir.join("sigue"), "").unwrap();
     let job = scene.idle(&id).await;
 
-    let copy = &job.info.claude.workspace.as_ref().unwrap().dir;
+    let copy = &job.info.lanes.claude.workspace.as_ref().unwrap().dir;
     assert_eq!(Path::new(fs::read_to_string(scene.dir.join("donde")).unwrap().trim()), copy);
     assert!(scene.log("gpt").contains("--sandbox read-only"), "revisa sin poder tocar nada");
-    let review = Content::Review { text: "Falta el enlace.".into() };
-    assert!(job.entries.iter().any(|e| e.lane == Some(Agent::Gpt) && e.content == review));
+    let review = Content::Review { text: "Falta el enlace.".into(), author: Agent::Claude };
+    let review = job.entries.iter().find(|e| e.lane == Some(Agent::Gpt) && e.content == review).unwrap();
 
-    scene.engine.fix(&id, Agent::Gpt).unwrap();
+    scene.engine.fix(&id, review.id).unwrap();
     scene.idle(&id).await;
     let log = scene.log("claude");
     let (_, second) = log.rsplit_once("== ").unwrap();
@@ -258,15 +498,15 @@ async fn una_revisa_a_la_otra_y_le_pasa_lo_que_encuentra() {
 #[tokio::test(flavor = "multi_thread")]
 async fn cada_una_se_entera_de_lo_que_ha_hecho_la_otra() {
     let scene = Scene::new().await;
-    let id = scene.send(None, Target::Claude, "claude: echo a > a.txt");
+    let id = scene.send(None, CLAUDE, "claude: echo a > a.txt");
     scene.idle(&id).await;
     scene.engine.apply(&id, Agent::Claude).await.unwrap();
-    scene.send(Some(&id), Target::Gpt, "gpt: cat a.txt > visto.txt");
+    scene.send(Some(&id), GPT, "gpt: cat a.txt > visto.txt");
     let job = scene.idle(&id).await;
     assert!(scene.log("gpt").contains("Hecho por claude.\n</informe>\nSus cambios ya están en tu copia."));
     assert_eq!(files(&job, Agent::Gpt), ["visto.txt"], "lo de Claude no cuenta como suyo");
 
-    scene.send(Some(&id), Target::Gpt, "¿Seguro?");
+    scene.send(Some(&id), GPT, "¿Seguro?");
     scene.idle(&id).await;
     let log = scene.log("gpt");
     assert!(log.ends_with("resume sesion-gpt -\n¿Seguro?\n"), "no se le repite: {log}");
@@ -275,11 +515,7 @@ async fn cada_una_se_entera_de_lo_que_ha_hecho_la_otra() {
 #[tokio::test(flavor = "multi_thread")]
 async fn de_dos_versiones_se_elige_una_y_se_descarta_la_otra() {
     let scene = Scene::new().await;
-    let id = scene.send(
-        None,
-        Target::Both,
-        "claude: echo uno > menu.js\ngpt: echo dos > menu.js; echo x > resto.js",
-    );
+    let id = scene.send(None, PAIR, "claude: echo uno > menu.js\ngpt: echo dos > menu.js; echo x > resto.js");
     scene.idle(&id).await;
     scene.engine.apply(&id, Agent::Claude).await.unwrap();
     let clash = scene.engine.apply(&id, Agent::Gpt).await.unwrap();
@@ -288,12 +524,12 @@ async fn de_dos_versiones_se_elige_una_y_se_descarta_la_otra() {
     scene.engine.discard(&id, Agent::Gpt).await.unwrap();
     let job = scene.engine.job(&id).unwrap();
     assert!(files(&job, Agent::Gpt).is_empty());
-    let copy = &job.info.gpt.workspace.as_ref().unwrap().dir;
+    let copy = &job.info.lanes.gpt.workspace.as_ref().unwrap().dir;
     assert_eq!(fs::read_to_string(copy.join("menu.js")).unwrap(), "uno\n");
     assert!(!copy.join("resto.js").exists());
 
     for (message, told) in [("¿Qué tal?", true), ("¿Y ahora?", false)] {
-        scene.send(Some(&id), Target::Gpt, message);
+        scene.send(Some(&id), GPT, message);
         scene.idle(&id).await;
         let log = scene.log("gpt");
         let last = log.rsplit_once("== ").unwrap().1;
@@ -305,7 +541,7 @@ async fn de_dos_versiones_se_elige_una_y_se_descarta_la_otra() {
 async fn sin_modo_automatico_claude_sigue_pero_avisa() {
     let scene = Scene::new().await;
     fs::write(scene.dir.join("sin-auto"), "").unwrap();
-    let id = scene.send(None, Target::Claude, "claude: echo a > a.txt");
+    let id = scene.send(None, CLAUDE, "claude: echo a > a.txt");
     let job = scene.idle(&id).await;
     assert_eq!(files(&job, Agent::Claude), ["a.txt"]);
     assert!(
@@ -318,9 +554,9 @@ async fn sin_modo_automatico_claude_sigue_pero_avisa() {
 #[tokio::test(flavor = "multi_thread")]
 async fn lo_que_toque_el_usuario_en_la_copia_tambien_cuenta() {
     let scene = Scene::new().await;
-    let id = scene.send(None, Target::Claude, "claude: echo a > a.txt");
+    let id = scene.send(None, CLAUDE, "claude: echo a > a.txt");
     let job = scene.idle(&id).await;
-    let copy = job.info.claude.workspace.unwrap().dir;
+    let copy = job.info.lanes.claude.workspace.unwrap().dir;
     fs::write(copy.join("a.txt"), "a mano\n").unwrap();
     fs::write(copy.join("mio.txt"), "mío\n").unwrap();
 
@@ -338,8 +574,8 @@ async fn lo_que_toque_el_usuario_en_la_copia_tambien_cuenta() {
 async fn al_reabrir_tras_un_corte_esta_todo_y_se_sabe_que_quedo_a_medias() {
     let scene = Scene::new().await;
     let text = "claude: echo a > a.txt; touch \"$here/ya\"; sleep 300\ngpt: echo b > b.txt";
-    let id = scene.send(None, Target::Both, text);
-    scene.wait(&id, |job| job.info.gpt.status == Status::Done && scene.dir.join("ya").exists()).await;
+    let id = scene.send(None, PAIR, text);
+    scene.wait(&id, |job| job.info.lanes.gpt.status == Status::Done && scene.dir.join("ya").exists()).await;
 
     // El encargo tal como estaba en el disco: es lo que quedaría si se fuera la luz ahora.
     let file = scene.dir.join("datos/encargos").join(&id).join("encargo.json");
@@ -354,10 +590,10 @@ async fn al_reabrir_tras_un_corte_esta_todo_y_se_sabe_que_quedo_a_medias() {
     let again = Scene::open(&dir, Arc::default()).await;
     let job = again.job(&id).unwrap();
     assert_eq!(again.jobs(&project).len(), 1);
-    let failure = job.info.claude.failure.clone().unwrap();
+    let failure = job.info.lanes.claude.failure.clone().unwrap();
     assert_eq!(failure.kind, FailureKind::Stopped);
     assert_eq!(job.entries.last().unwrap().content, Content::Failure(failure), "y se explica");
-    assert_eq!(job.info.claude.session.as_deref(), Some("sesion-claude"), "podrá seguir donde estaba");
+    assert_eq!(job.info.lanes.claude.session.as_deref(), Some("sesion-claude"), "podrá seguir donde estaba");
     assert_eq!(files(&job, Agent::Claude), ["a.txt"], "lo que llevaba hecho no se pierde");
     assert_eq!(files(&job, Agent::Gpt), ["b.txt"]);
 }
@@ -372,7 +608,7 @@ async fn solo_se_abre_una_vez() {
 #[tokio::test(flavor = "multi_thread")]
 async fn lo_que_se_ve_en_pantalla_coincide_con_lo_guardado() {
     let scene = Scene::new().await;
-    let id = scene.send(None, Target::Both, "claude: echo a > a.txt\ngpt: echo b > b.txt");
+    let id = scene.send(None, PAIR, "claude: echo a > a.txt\ngpt: echo b > b.txt");
     let job = scene.idle(&id).await;
     let mut shown = std::collections::BTreeMap::new();
     let mut info = None;

@@ -12,14 +12,26 @@ export const Icon = {
   close: icon("M4 4l8 8M12 4l-8 8"),
   right: icon("M3 8h10M9.5 4.5L13 8l-3.5 3.5"),
   left: icon("M13 8H3M6.5 4.5L3 8l3.5 3.5"),
+  expand: icon("M9.5 3H13v3.5M13 3L9 7M6.5 13H3V9.5M3 13l4-4"),
+  shrink: icon("M12.5 6.5H9.5V3.5M9.5 6.5l4-4M3.5 9.5h3v3M6.5 9.5l-4 4"),
 };
 
 /** La U de Unified: un carril por IA y el proyecto donde se juntan. */
-export const Mark = ({ claude = "done", gpt = "done", joined = true, title }) => html`
-  <svg class="mark" viewBox="0 0 24 24" role=${title ? "img" : null} aria-hidden=${title ? null : "true"}>
-    ${title && html`<title>${title}</title>`}
-    <path class="claude ${claude}" d="M5 4v7a7 7 0 0 0 7 7" />
-    <path class="gpt ${gpt}" d="M19 4v7a7 7 0 0 1-7 7" />
-    <circle class=${joined ? "joined" : ""} cx="12" cy="18" r="3.4" />
-  </svg>
-`;
+export function Mark({ lanes, joined = true, title }) {
+  // Con más de dos, los carriles se reparten el ancho y van más finos.
+  const [n, wide] = [lanes.length, 14 / Math.max(1, lanes.length - 1)];
+  const path = (index) => {
+    if (n === 1) return "M12 4v14";
+    const x = 5 + index * wide;
+    if (Math.abs(x - 12) < 0.1) return "M12 4v14";
+    return x < 12 ? `M${x} 4v7a${12 - x} 7 0 0 0 ${12 - x} 7` : `M${x} 4v7a${x - 12} 7 0 0 1 ${12 - x} 7`;
+  };
+  return html`
+    <svg class="mark" viewBox="0 0 24 24" role=${title ? "img" : null} aria-hidden=${title ? null : "true"}>
+      ${title && html`<title>${title}</title>`}
+      ${lanes.map(([agent, state = "done"], index) =>
+        html`<path class="${agent} ${state}" d=${path(index)} stroke-width=${n > 4 ? 1.8 : n > 2 ? 2.4 : 3.2} />`)}
+      <circle class=${joined ? "joined" : ""} cx="12" cy="18" r="3.4" />
+    </svg>
+  `;
+}

@@ -1,13 +1,14 @@
 // Recorre Unified ya instalada en Windows, con los programas de verdad y las IA simuladas.
 const { spawn, spawnSync, execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), assert = require('assert');
-const { connect, sleep } = require('./cdp.js');
+const { connect, sleep } = require('./cdp.js'); const six = require('./seis.js');
 const R = process.env.RESULTADOS, HOME = process.env.USERPROFILE, APP = process.env.UNIFIED_EXE;
 const t0 = Date.now(); const log = (m) => console.log(`${String(((Date.now() - t0) / 1000).toFixed(1)).padStart(6)} s  ${m}`); const ok = (m) => log(`✓ ${m}`);
 const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim();
 const desktop = (name) => { try { ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save('${R}\\${name}.png')`); } catch (e) { log(`sin captura del escritorio: ${e.message.slice(0, 200)}`); } };
-const procs = (re) => { const all = JSON.parse(ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress`)); return all.filter((p) => re.test(`${p.Name} ${p.CommandLine ?? ''}`) && !/Get-CimInstance|windows\.js/.test(p.CommandLine ?? '')); };
+let before = new Set();   // los que ya hubiera antes de empezar, que no son de Unified
+const procs = (re) => { const all = JSON.parse(ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress`)); return all.filter((p) => !before.has(p.ProcessId) && re.test(`${p.Name} ${p.CommandLine ?? ''}`) && !/Get-CimInstance|windows\.js|mock\.py/.test(p.CommandLine ?? '')); };
 const show = (list) => list.map((p) => `${p.ProcessId}<${p.ParentProcessId} ${p.Name} ${(p.CommandLine ?? '').slice(0, 110)}`).join('\n            ');
-const IAS = /^(claude|codex)[^ ]*\.exe |(claude|codex)\.cmd|codex\.js|claude-code|sleep(\.exe"?)? 7\d/i;
+const IAS = /^(claude|codex|agy|antigravity|grok|agent|agent-host|gork|kimi|vibe|mistral|python|uv)[^ ]*\.exe |(claude|codex)\.cmd|codex\.js|claude-code|sleep(\.exe"?)? 7\d/i;
 const gone = async (what, re = IAS, ms = 9000) => { const t = Date.now(); let left; while ((left = procs(re)).length && Date.now() - t < ms) await sleep(200); if (left.length) throw new Error(`${what}: queda\n            ${show(left)}`); ok(`${what} (${Date.now() - t} ms)`); };
 
 const mock = spawn('python', ['mock.py', '8787'], { cwd: path.join(__dirname, 'mock'), env: { ...process.env, PYTHONUTF8: '1', MOCK_LOG: path.join(R, '..', 'mock-log') }, stdio: 'ignore' });
@@ -43,9 +44,11 @@ foreach ($n in 1..4) {
   Start-Sleep -Milliseconds 1300; if ([D]::FindWindow('#32770',$t) -eq [IntPtr]::Zero) { "cerrado a la $n"; break }; "sigue abierto tras la $($n): $([D]::Text($e))"
 }`;
 const pick = (dir) => { const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PICK.replace('{dir}', dir), 'utf16le').toString('base64')], { encoding: 'utf8' }); log(`diálogo:\n            ${r.stdout.trim().replace(/\r?\n/g, '\n            ')}`); if (r.status) throw new Error(`diálogo: ${r.stderr.replace(/<[^>]+>|_x000D__x000A_/g, ' ').slice(0, 900)}`); };
-const SESSIONS = { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787', ANTHROPIC_API_KEY: 'sk-ant-mock', MOCK_KEY: 'x' };
+const SESSIONS = six.SESSIONS;
+// Sin las carpetas del usuario en el PATH, como cuando los programas se acaban de instalar: los tiene que encontrar ella.
+const PATH = Object.keys(process.env).find((k) => /^path$/i.test(k)), BARE = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, k === PATH ? v.split(';').filter((d) => !d.toLowerCase().startsWith(HOME.toLowerCase())).join(';') : v]));
 async function launch(data, extra = SESSIONS) {
-  const env = { ...process.env, ...extra, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }; if (data) env.UNIFIED_HOME = data;
+  const env = { ...BARE, ...extra, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }; if (data) env.UNIFIED_HOME = data;
   const child = spawn(APP, [], { env, stdio: 'ignore' });
   child.exited = new Promise((r) => child.on('exit', (code) => r(code)));
   const app = await connect(port, R); app.child = child;
@@ -55,7 +58,7 @@ async function launch(data, extra = SESSIONS) {
   app.say = async (who, text) => { await app.click('.targets label', who); await app.type('.composer textarea', text); await app.click('.composer .primary'); };
   return app;
 }
-function project(name) {
+function shop(name) {
   const dir = path.join(HOME, 'Documents', name), data = path.join(HOME, `datos ${name}`);
   for (const d of [dir, data]) fs.rmSync(d, { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'node_modules', 'paquete'), { recursive: true }); fs.mkdirSync(data);
@@ -80,10 +83,15 @@ const phases = {
       await app.click('main .primary', 'Abrir un proyecto'); await sleep(2000); pick(dir); await sleep(1500); desktop('escritorio-dialogo-2');
       await app.find('.project-node', 'Elegida á'); await app.shot('0-elegida'); ok('elige la carpeta con el diálogo de Windows');
       await app.until(`return document.querySelector('.composer') && true`, 'proyecto abierto'); assert(fs.existsSync(path.join(HOME, '.unified', 'ajustes.json'))); assert.equal(JSON.parse(fs.readFileSync(path.join(HOME, '.unified', 'ajustes.json'), 'utf8')).last_project, dir); ok(`guarda sus datos en ${path.join(HOME, '.unified')}: ${fs.readdirSync(path.join(HOME, '.unified')).join(', ')}`);
-    } catch (e) { await app.shot('error-bienvenida').catch(() => {}); throw e; } finally { app.leave(); app.child.kill(); await sleep(2500); signIn(); }
+      await app.click('.settings'); await app.find('dialog .chips'); for (const a of six.NEW) await app.click('dialog .chips span', six.NAME[a]); await sleep(300); await app.shot('0-ajustes'); await app.click('dialog .primary', 'Guardar');
+      const { until } = six.hands(app); const out = await until((n) => Object.keys(n).length === 6 && !six.NEW.some((a) => /^(Comprobando)?$/.test(n[a])), 'los seis carriles', 60000); log(`las seis, sin sesión: ${JSON.stringify(out)}`); await sleep(500); await app.shot('0-seis-sin-sesion');
+      for (const a of ['gemini', 'grok', 'kimi']) assert.equal(out[a], 'Sin sesión iniciada', a); assert.equal(out.mistral, 'Listo'); ok('encuentra también los cuatro nuevos, y sin sesión');
+      const more = await app.run(`return [...document.querySelectorAll('.command code')].map((e) => e.textContent)`); log(`órdenes para entrar:\n            ${more.join('\n            ')}`); assert.equal(more.length, 5); for (const c of more) assert(fs.existsSync(c.match(/^& "(.+)" /)[1]), `no existe: ${c}`);
+      const tools = await app.run(`return window.__TAURI__.core.invoke('detect_tools')`); log(`programas:\n            ${six.ALL.map((a) => `${a}: ${tools[a].version} ${tools[a].program}`).join('\n            ')}`); ok('y las órdenes de entrar llevan a cada programa');
+    } catch (e) { await app.shot('error-bienvenida').catch(() => {}); throw e; } finally { app.leave(); app.child.kill(); await sleep(2500); six.signIn(HOME); }
   },
   async reparto() {
-    const p = project('Mi tienda ñ'); const app = await launch(p.data);
+    const p = shop('Mi tienda ñ'); const app = await launch(p.data);
     try {
       await app.both('Listo, con clave de API', 60000); ok('abre y encuentra los dos programas'); await sleep(300); desktop('escritorio-1'); await app.shot('1-inicio');
       const plan = { summary: 'Claude hace la portada y GPT el IVA.', tasks: [
@@ -106,7 +114,7 @@ const phases = {
     } catch (e) { await app.shot('error-reparto').catch(() => {}); throw e; } finally { keep(p, 'reparto'); app.leave(); app.child.kill(); await sleep(2500); }
   },
   async choque() {
-    const p = project('Otra tienda'); const app = await launch(p.data);
+    const p = shop('Otra tienda'); const app = await launch(p.data);
     try {
       await app.both('Listo, con clave de API', 60000);
       await app.say('Las dos', 'Pon el IVA. [[read: precio.txt]] [[edit: precio.txt | iva = 0 | iva = {yo}]]');
@@ -119,7 +127,7 @@ const phases = {
     } catch (e) { await app.shot('error-choque').catch(() => {}); throw e; } finally { keep(p, 'choque'); app.leave(); app.child.kill(); await sleep(2500); }
   },
   async cierres() {
-    const p = project('Tercera'); let app = await launch(p.data);
+    const p = shop('Tercera'); let app = await launch(p.data);
     try {
       await app.both('Listo, con clave de API', 60000); await app.say('Las dos', '[[shell: sleep 72]]'); await app.both('Trabajando'); await app.find('.lane.gpt .what', 'sleep 72'); await app.find('.lane.claude .what', 'sleep 72'); await sleep(1000);
       const t = Date.now(); const second = spawn(APP, [], { env: { ...process.env, UNIFIED_HOME: p.data }, stdio: 'ignore' }); const code = await Promise.race([new Promise((r) => second.on('exit', r)), sleep(8000).then(() => 'no sale')]);
@@ -131,17 +139,12 @@ const phases = {
     } catch (e) { await app.shot('error-cierres').catch(() => {}); throw e; } finally { keep(p, 'cierres'); app.leave(); app.child.kill(); await sleep(1500); }
   },
 };
-function signIn() {
-  const codex = path.join(HOME, '.codex'); fs.mkdirSync(codex, { recursive: true });
-  fs.writeFileSync(path.join(codex, 'config.toml'), 'model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "http://127.0.0.1:8787/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n');
-  fs.writeFileSync(path.join(codex, 'auth.json'), '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}');
-}
 phases.npm = async () => {
   // Como los tiene mucha gente: instalados con npm, que en Windows los deja como `.cmd`.
   const bin = path.join(process.env.APPDATA, 'npm'), t = Date.now();
   const out = spawnSync('npm install -g --no-fund --no-audit @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.355', { shell: true, encoding: 'utf8', env: { ...process.env, npm_config_prefix: bin }, timeout: 150000 });
   log(`npm: código ${out.status}, ${((Date.now() - t) / 1000).toFixed(0)} s · ${fs.existsSync(bin) ? fs.readdirSync(bin).join(', ') : ''} ${out.status ? out.stderr.slice(-600) : ''}`);
-  const p = project('Con npm'); const app = await launch(p.data, { ...SESSIONS, PATH: `${bin};${process.env.PATH}` });
+  const p = shop('Con npm'); const app = await launch(p.data, { ...SESSIONS, [PATH]: `${bin};${BARE[PATH]}` });
   try {
     await app.both('Listo, con clave de API', 60000); const tools = await app.run(`return window.__TAURI__.core.invoke('detect_tools')`);
     log(`programas: ${tools.claude.program} (${tools.claude.version}) · ${tools.gpt.program} (${tools.gpt.version})`); assert([tools.claude, tools.gpt].every((x) => x.program.toLowerCase().startsWith(bin.toLowerCase())), 'no usa los de npm');
@@ -154,20 +157,36 @@ phases.npm = async () => {
     await app.click('.lane.claude header button', 'Parar'); await app.click('.lane.gpt header button', 'Parar'); await app.both('Parado', 9000); await gone('con los de npm: se paran, y también lo que habían lanzado', IAS, 3000);
   } catch (e) { await app.shot('error-npm').catch(() => {}); throw e; } finally { keep(p, 'npm'); app.leave(); app.child.kill(); await sleep(2500); }
 };
-phases.copia = async () => {
-  const p = project('Mi tienda ñ'); const app = await launch(p.data);
-  try {
-    await app.is('claude', 'Listo, con clave de API', 60000); await app.say('Claude', 'Un archivo. [[write: hola.txt | hola]] [[say: hecho]]'); await app.is('claude', 'Ha terminado', 60000);
-    const [id] = fs.readdirSync(path.join(p.data, 'encargos')), copy = path.join(p.data, 'encargos', id, 'claude', 'Mi tienda ñ'); assert(fs.existsSync(path.join(copy, 'hola.txt')), copy);
-    await app.click('.lane.claude footer .link'); await app.find('.file .plus', 'hola'); await app.click('dialog header button', 'Abrir su copia');
-    const t = Date.now(); let open = ''; while (Date.now() - t < 12000 && !open.includes(copy)) { await sleep(500); try { open = folders(); } catch (e) { open = e.message.slice(-300); } }
-    await sleep(1200); desktop('escritorio-copia'); log(`a la vista: ${windows()}`); log(`carpetas abiertas: ${open}`); assert(open.includes(copy), 'el Explorador no enseña la copia'); ok(`«Abrir su copia» la enseña en el Explorador (${Date.now() - t} ms)`);
-  } catch (e) { await app.shot('error-copia').catch(() => {}); throw e; } finally { app.leave(); app.child.kill(); await sleep(1500); }
+
+// Con las seis: las mismas fases en todos los sistemas, y aquí lo que cambia en Windows.
+const project = (name, files, settings = {}) => {
+  const dir = path.join(HOME, 'Documents', name), data = path.join(HOME, `datos ${name}`);
+  for (const d of [dir, data]) { fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); }
+  for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), text);
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  git('init', '-q', '-b', 'main', '.'); git('add', '-A'); git('commit', '-qm', 'inicial'); fs.writeFileSync(path.join(data, 'ajustes.json'), JSON.stringify({ last_project: dir, ...settings }));
+  return { dir, data, git, read: (f) => fs.readFileSync(path.join(dir, f), 'utf8'), has: (f) => fs.existsSync(path.join(dir, f)) };
 };
-const folders = () => ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; @((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Document.Folder.Self.Path }) -join ' · '`);
+const kill = async (app, p, name) => { if (p) keep(p, name); app.leave(); spawnSync('taskkill', ['/F', '/PID', String(app.child.pid)]); await sleep(p ? 2500 : 0); };
+Object.assign(phases, six.phases({ launch, project, ok, log, kill, desktop, home: HOME, busy: () => show(procs(IAS)), gone: async (what) => { await gone(what); await sleep(2000); } }));
+
+phases.actualiza = async () => {
+  // Quien tuviera la 0.1.0 con un encargo a medias, y le instale encima la 0.2.0.
+  const installed = () => ps(`(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Unified -ErrorAction SilentlyContinue).DisplayVersion`);
+  const install = async (exe, version) => { const r = spawnSync(exe, ['/S'], { timeout: 60000 }); for (let i = 0; i < 60 && installed() !== version; i++) await sleep(500); assert.equal(installed(), version, `${exe}: código ${r.status}`); log(`instalada la ${version}`); };
+  const now = installed(); spawnSync(path.join(path.dirname(APP), 'uninstall.exe'), ['/S']); for (let i = 0; i < 40 && fs.existsSync(APP); i++) await sleep(500); assert(!fs.existsSync(APP), 'no se desinstala'); await sleep(1500);
+  await install(path.join(__dirname, 'instalador-0.1.0.exe'), '0.1.0'); const p = shop('Tercera'); let app = await launch(p.data);
+  try {
+    await app.both('Listo, con clave de API', 60000); await app.say('Las dos', 'Dos cosas. [[write: {yo}.txt | hola]] [[say: Hecho.]]'); await app.is('claude', 'Trabajando'); await app.both('Ha terminado', 60000); await app.shot('a1-antes'); ok('con la 0.1.0, un encargo a medias');
+    app.leave(); app.child.kill(); await sleep(2500); await install('C:\\p\\instalador.exe', now);
+    app = await launch(p.data); await app.click('.job button'); await app.both('Ha terminado', 60000); await sleep(400); await app.shot('a2-despues'); ok(`la ${now} se instala encima y el encargo sigue ahí, con sus dos carriles`);
+    await app.click('.lane.gpt footer button', 'Que lo revise Claude'); await app.find('.lane.claude .card h3', 'Lo que ve en el trabajo de GPT'); await app.both('Ha terminado', 60000); const list = six.did(six.saved(p), 'claude'); log(`   claude: ${list.join(' · ')}`); assert(/^command done git diff/.test(list.at(-1)), 'Claude no puede ver los cambios'); ok('Claude puede revisar lo que hizo GPT con la versión anterior');
+    for (const a of ['claude', 'gpt']) { await app.click(`.lane.${a} footer .primary`, 'Pasar a mi proyecto'); await app.find(`.lane.${a} .applied`, 'En tu proyecto'); } assert(p.has('claude.txt') && p.has('gpt.txt')); ok('y sus cambios llegan al proyecto');
+  } catch (e) { await app.shot('error-actualiza').catch(() => {}); throw e; } finally { keep(p, 'actualiza'); app.leave(); app.child.kill(); await sleep(2500); }
+};
 function keep(p, name) { try { for (const id of fs.readdirSync(path.join(p.data, 'encargos'))) fs.copyFileSync(path.join(p.data, 'encargos', id, 'encargo.json'), path.join(R, `${name}-${id}.json`)); } catch {} }
 (async () => {
-  let failed = 0;
+  let failed = 0; const already = procs(IAS); before = new Set(already.map((p) => p.ProcessId)); log(`antes de empezar: ${show(already) || 'nada'}`);
   const only = process.env.FASES?.trim().split(' ');
   for (const [name, phase] of Object.entries(phases).filter(([name]) => !only || only.includes(name))) { log(`--- ${name}`); try { await phase(); } catch (e) { failed++; log(`✗ ${name}: ${e.stack}`); desktop(`error-${name}-escritorio`); } }
   mock.kill(); log(failed ? `${failed} fases con fallos` : 'todo bien'); process.exit(failed ? 1 : 0);

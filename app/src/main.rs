@@ -19,8 +19,9 @@ use tauri_plugin_opener::OpenerExt;
 use unified_core::{
     agent::Agent,
     diff::FileDiff,
-    engine::{Engine, Event, Target},
+    engine::{Engine, Event},
     job::{JobInfo, Status, Task},
+    local::{self, Local},
     mirror::Apply,
     settings::Settings,
     tools::Tools,
@@ -58,11 +59,13 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             start,
             detect_tools,
+            local_models,
             save_settings,
             open_project,
             job,
             send,
             start_plan,
+            use_all,
             drop_plan,
             stop,
             review,
@@ -116,7 +119,7 @@ fn open_engine(app: AppHandle) -> Result<Engine> {
 
 /// Si el usuario está en otra ventana, avisa de que una IA ha acabado.
 fn call_attention(app: &AppHandle, job: &JobInfo) {
-    let waiting = Agent::ALL.iter().any(|a| matches!(job.lane(*a).status, Status::Done | Status::Failed));
+    let waiting = job.lanes.iter().any(|(_, lane)| matches!(lane.status, Status::Done | Status::Failed));
     if let Some(window) = app.get_webview_window("main")
         && waiting
         && !window.is_focused().unwrap_or(true)
@@ -230,6 +233,12 @@ async fn detect_tools(engine: State<'_, Engine>) -> Answer<Tools> {
     Ok(engine.detect_tools().await)
 }
 
+/// Los modelos de IA local que hay en `url`; sin ella, en este ordenador.
+#[tauri::command]
+async fn local_models(url: Option<String>) -> Vec<Local> {
+    local::models(url.as_deref()).await
+}
+
 #[tauri::command]
 async fn save_settings(engine: State<'_, Engine>, settings: Settings) -> Answer<()> {
     engine.save_settings(settings).map_err(explain)
@@ -270,15 +279,21 @@ async fn send(
     engine: State<'_, Engine>,
     project: PathBuf,
     job: Option<String>,
-    target: Target,
+    agents: Vec<Agent>,
+    split: bool,
     text: String,
 ) -> Answer<String> {
-    engine.send(&project, job.as_deref(), target, &text).map_err(explain)
+    engine.send(&project, job.as_deref(), &agents, split, &text).map_err(explain)
 }
 
 #[tauri::command]
 async fn start_plan(engine: State<'_, Engine>, id: String, tasks: Vec<Task>) -> Answer<()> {
     engine.start_plan(&id, tasks).map_err(explain)
+}
+
+#[tauri::command]
+async fn use_all(engine: State<'_, Engine>, id: String) -> Answer<()> {
+    engine.use_all(&id).map_err(explain)
 }
 
 #[tauri::command]
@@ -293,13 +308,13 @@ async fn stop(engine: State<'_, Engine>, id: String, agent: Option<Agent>) -> An
 }
 
 #[tauri::command]
-async fn review(engine: State<'_, Engine>, id: String, author: Agent) -> Answer<()> {
-    engine.review(&id, author).map_err(explain)
+async fn review(engine: State<'_, Engine>, id: String, author: Agent, reviewer: Agent) -> Answer<()> {
+    engine.review(&id, author, reviewer).map_err(explain)
 }
 
 #[tauri::command]
-async fn fix(engine: State<'_, Engine>, id: String, reviewer: Agent) -> Answer<()> {
-    engine.fix(&id, reviewer).map_err(explain)
+async fn fix(engine: State<'_, Engine>, id: String, entry: u64) -> Answer<()> {
+    engine.fix(&id, entry).map_err(explain)
 }
 
 #[tauri::command]
@@ -308,8 +323,8 @@ async fn resolve(engine: State<'_, Engine>, id: String, agent: Agent) -> Answer<
 }
 
 #[tauri::command]
-async fn retry(engine: State<'_, Engine>, id: String, agent: Agent, hand_over: bool) -> Answer<()> {
-    engine.retry(&id, agent, hand_over).map_err(explain)
+async fn retry(engine: State<'_, Engine>, id: String, agent: Agent, to: Option<Agent>) -> Answer<()> {
+    engine.retry(&id, agent, to).map_err(explain)
 }
 
 #[tauri::command]
@@ -354,7 +369,7 @@ async fn open_link(app: AppHandle, url: String) -> Answer<()> {
 #[tauri::command]
 async fn open_folder(app: AppHandle, engine: State<'_, Engine>, id: String, agent: Agent) -> Answer<()> {
     let job = engine.job(&id).map_err(explain)?;
-    let workspace = job.info.lane(agent).workspace.as_ref().ok_or("Todavía no tiene copia.")?;
+    let workspace = job.info.lanes[agent].workspace.as_ref().ok_or("Todavía no tiene copia.")?;
     let dir: &Path = &workspace.dir;
     app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
