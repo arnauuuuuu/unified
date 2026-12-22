@@ -157,7 +157,7 @@ phases.npm = async () => {
 phases.copia = async () => {
   const p = project('Mi tienda ñ'); const app = await launch(p.data);
   try {
-    await app.both('Listo, con clave de API', 60000); await app.say('Claude', 'Un archivo. [[write: hola.txt | hola]] [[say: hecho]]'); await app.is('claude', 'Ha terminado', 60000);
+    await app.is('claude', 'Listo, con clave de API', 60000); await app.say('Claude', 'Un archivo. [[write: hola.txt | hola]] [[say: hecho]]'); await app.is('claude', 'Ha terminado', 60000);
     const [id] = fs.readdirSync(path.join(p.data, 'encargos')), copy = path.join(p.data, 'encargos', id, 'claude', 'Mi tienda ñ'); assert(fs.existsSync(path.join(copy, 'hola.txt')), copy);
     await app.click('.lane.claude footer .link'); await app.find('.file .plus', 'hola'); await app.click('dialog header button', 'Abrir su copia');
     const t = Date.now(); let open = ''; while (Date.now() - t < 12000 && !open.includes(copy)) { await sleep(500); try { open = folders(); } catch (e) { open = e.message.slice(-300); } }

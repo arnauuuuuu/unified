@@ -1,4 +1,4 @@
-# Vuelta corta: el instalador ya hecho, en un Windows cuyo escritorio es de quien usa Unified.
+# Vuelta corta: «Abrir su copia» con el instalador ya hecho y el usuario dueño del escritorio.
 name: Prueba
 
 on:
@@ -8,44 +8,35 @@ on:
 permissions:
   contents: write
 
-env:
-  GH_TOKEN: ${{ github.token }}
-
-defaults:
-  run:
-    shell: bash
-
 jobs:
-  recorrido-windows:
+  copia-windows:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
-      - run: mkdir -p /c/p/r && gh release download v0.1.0 --pattern '*.exe' --dir /c/p/r && sha256sum /c/p/r/*.exe
-      - name: El paso del borrador, dos veces
-        run: |
-          cp Cargo.toml /tmp/Cargo.toml && sed -i 's/^version = .*/version = "0.0.1"/' Cargo.toml
-          export GITHUB_OUTPUT=/tmp/salida; : > $GITHUB_OUTPUT
-          { for i in 1 2; do echo "== vez $i"; bash --noprofile --norc -eo pipefail .prueba/borrador.sh; gh release list; done
-            cat /tmp/salida; gh release delete v0.0.1 --yes; echo "== al final"; gh release list; } 2>&1 | tee /c/p/r/borrador.txt
-          cp /tmp/Cargo.toml Cargo.toml
-      - name: Cambio de escritorio
+      - shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: mkdir -p /c/p/r && gh release download v0.1.0 --pattern '*.exe' --dir /c/p/r
+      - name: Instalar
         shell: powershell
         run: |
-          & .prueba\abrir.ps1 | Tee-Object C:\p\r\abrir.txt
-          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0 -Type DWord
-          Stop-Process -Name explorer -Force; Start-Sleep 2; "exploradores: $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count)"
-      - name: Recorrido como usuario corriente
-        shell: powershell
+          Start-Process (Get-Item C:\p\r\*.exe).FullName /S -Wait; Remove-Item C:\p\r\*.exe
+          irm https://claude.ai/install.ps1 | iex
+          foreach ($n in 'unified.exe','*') { reg add 'HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v $n /d '--remote-debugging-port=9301' /f }
+          & .prueba\escritorio.ps1
+      - name: Recorrido
+        shell: cmd
         run: |
-          Copy-Item C:\p\r\*.exe C:\p\instalador.exe
-          Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item .prueba\recorrido.cmd C:\p\
-          Set-Content C:\p\opciones.cmd 'set ESCRITORIO=1','set FASES=bienvenida copia' -Encoding Ascii
-          & .prueba\persona.ps1 C:\p\recorrido.cmd 8; $codigo = $LASTEXITCODE
-          Copy-Item C:\p\salida.txt C:\p\r\salida.txt
-          exit $codigo
+          chcp 65001 > nul
+          set RESULTADOS=C:\p\r
+          set FASES=copia
+          set UNIFIED_EXE=%LOCALAPPDATA%\Unified\unified.exe
+          node .prueba\windows.js > C:\p\r\recorrido.txt 2>&1
+          type C:\p\r\recorrido.txt
       - name: Resultados
         if: always()
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /c/p/r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
