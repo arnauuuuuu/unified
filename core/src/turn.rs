@@ -106,7 +106,7 @@ impl Turn {
     pub fn asked(&self, request: &Value) -> Value {
         let known = request["toolCallId"].as_str().and_then(|id| self.calls.get(id));
         let mut call = known.map(|call| call.data.clone()).unwrap_or_default();
-        for key in ["kind", "rawInput", "locations"] {
+        for key in ["kind", "rawInput", "locations", "_meta"] {
             if !request[key].is_null() {
                 call.insert(key.into(), request[key].clone());
             }
@@ -209,14 +209,18 @@ impl Turn {
                 paths.truncate(5);
                 (ActionKind::Edit, if paths.is_empty() { title.to_owned() } else { paths.join(", ") })
             }
-            Some("think" | "switch_mode" | "plan") => return None,
+            Some("think" | "switch_mode" | "plan" | "enter_plan" | "ask_user") => return None,
             _ => {
-                if let Some(pattern) = text("pattern") {
+                if let Some(code) = text("code") {
+                    (ActionKind::Command, code)
+                } else if let Some(pattern) = text("pattern") {
                     (ActionKind::Search, pattern)
                 } else if let Some(query) = text("query").or_else(|| text("url")) {
                     (ActionKind::Web, query)
                 } else if let Some(path) = path {
                     (ActionKind::Read, path)
+                } else if title.is_empty() {
+                    return None; // Ha acabado sin llegar a decir qué era.
                 } else {
                     (ActionKind::Other, title.to_owned())
                 }
@@ -348,6 +352,30 @@ mod tests {
                 (Read, ".", Running, None),
                 (Edit, "src/a.js", Running, None),
                 (Edit, "src/a.js", Blocked, Some("Hook denied: no")),
+            ]
+        );
+    }
+
+    /// Grok 2.0.25.
+    #[test]
+    fn entiende_a_grok_2() {
+        let updates = feed(
+            &mut turn(),
+            r#"{"sessionUpdate":"tool_call","toolCallId":"1","title":"Execute","rawInput":{"code":"await host.read('a.js')","background":false}}
+{"sessionUpdate":"tool_call_update","toolCallId":"1","kind":"other","title":"Execute code","locations":[],"rawInput":{"code":"await host.read('a.js')","background":false}}
+{"sessionUpdate":"tool_call_update","toolCallId":"1","kind":"other","status":"completed","title":"Execute code","content":[{"type":"content","content":{"type":"text","text":"Script completed"}}],"rawInput":{"code":"await host.read('a.js')","background":false}}
+{"sessionUpdate":"tool_call","toolCallId":"2","title":"Delete","rawInput":{"path":"src/uno.js"},"_meta":{"x.ai/tool":{"version":1,"name":"Delete","kind":"delete","read_only":false}}}
+{"sessionUpdate":"tool_call_update","toolCallId":"2","kind":"delete","title":"src/uno.js","locations":[{"path":"src/uno.js"}],"rawInput":{"path":"src/uno.js"}}
+{"sessionUpdate":"tool_call","toolCallId":"3","title":"ask_user_question","rawInput":{"questions":[]},"_meta":{"x.ai/tool":{"version":1,"name":"ask_user_question","kind":"ask_user","read_only":true}}}
+{"sessionUpdate":"tool_call_update","toolCallId":"4","kind":"other","status":"failed","content":[{"type":"content","content":{"type":"text","text":"No."}}]}"#,
+        );
+        let code = "await host.read('a.js')";
+        assert_eq!(
+            actions(&updates),
+            [
+                (Command, code, Running, None),
+                (Command, code, Done, Some("Script completed")),
+                (Edit, "src/uno.js", Running, None),
             ]
         );
     }

@@ -19,7 +19,7 @@ pub struct Gate {
 
 /// Los motivos, tal como los leerán ellas.
 pub const OUTSIDE: &str = "Solo puedes escribir dentro de la carpeta en la que trabajas, y no en `.git`.";
-pub const LOOKING: &str = "Ahora solo puedes mirar: no cambies nada.";
+pub const LOOKING: &str = "Ahora solo puedes mirar, leyendo y buscando: no cambies nada.";
 const COMMAND: &str = "Ahora solo puedes ejecutar comandos que miren sin cambiar nada, y solo dentro de \
                        la carpeta en la que trabajas.";
 
@@ -41,7 +41,8 @@ impl Gate {
                     && (searches || !files.is_empty())
                     && files.iter().all(|file| self.can_read(file))
             }
-            _ => false,
+            // Los ayudantes de Grok pasan por el mismo veto que él.
+            _ => call["_meta"]["x.ai/tool"]["name"] == "spawn_subagent",
         }
     }
 
@@ -75,19 +76,20 @@ impl Gate {
             };
         }
         let cut = input.as_str().map(file_in_cut);
-        let files: Vec<&str> = match &cut {
+        let mut files: Vec<&str> = match &cut {
             Some(file) => file.as_deref().into_iter().collect(),
             None => named_files(input).collect(),
         };
-        let edits = edits || matches!(tool, "write" | "search_replace");
-        let outside = files.iter().any(|file| self.inside(&cwd, file).is_none());
-        match edits {
-            true if files.is_empty() && cut.is_some() => {
-                Some("Es demasiado grande para hacerlo de una vez: hazlo por partes.")
-            }
-            true if files.is_empty() || outside => Some(OUTSIDE),
-            _ => None,
+        let edits = edits || matches!(tool, "write" | "search_replace" | "Delete");
+        if edits && files.is_empty() {
+            let long = "Es demasiado grande para hacerlo de una vez: hazlo por partes.";
+            return Some(if cut.is_some() { long } else { OUTSIDE });
         }
+        // Dónde caerá de verdad, según él. En Windows no lo dice.
+        files.extend(request["resolvedPath"].as_str());
+        let reads = !edits && matches!(tool, "read_file" | "list_dir" | "grep");
+        let outside = files.iter().any(|file| self.inside(&cwd, file).is_none());
+        (outside && !reads).then_some(OUTSIDE)
     }
 
     /// Lee un archivo para Kimi, que lo hace todo a través de Unified. `Err`: el error para él.
@@ -150,17 +152,35 @@ impl Gate {
 
     /// Dónde cae de verdad una ruta, siguiendo los enlaces, si es dentro de la copia y no en `.git`.
     fn inside(&self, from: &Path, path: &str) -> Option<PathBuf> {
-        // Hay programas que quitan los espacios y las comillas de alrededor, y que entienden `~`.
+        // Hay programas que quitan los espacios y las comillas de alrededor, y que entienden `~` y
+        // `file://`. Y una ruta larguísima puede haber llegado cortada.
         let loose = |c: char| c.is_whitespace() || "\"'`".contains(c);
-        if path.is_empty() || path.starts_with('~') || path.starts_with(loose) || path.ends_with(loose) {
+        let url = path.get(..5).is_some_and(|start| start.eq_ignore_ascii_case("file:"));
+        if path.is_empty() || path.len() > 4096 || url || path.starts_with('~') {
             return None;
         }
+        if path.starts_with(loose) || path.ends_with(loose) {
+            return None;
+        }
+        let path = from.join(path);
+        // Detrás de un enlace, `..` sube desde donde lleva el enlace o desde donde está: depende del
+        // programa. Tiene que caer dentro de las dos maneras.
+        let mut folded = PathBuf::new();
+        for part in path.components() {
+            match part {
+                Component::ParentDir => drop(folded.pop()),
+                part => folded.push(part),
+            }
+        }
+        self.follow(&folded).and_then(|_| self.follow(&path))
+    }
+
+    fn follow(&self, path: &Path) -> Option<PathBuf> {
         let root = dunce::canonicalize(&self.cwd).ok()?;
         let mut real = PathBuf::new();
-        for part in from.join(path).components() {
+        for part in path.components() {
             match part {
                 Component::CurDir => {}
-                // Detrás de un enlace, `..` sube desde donde lleva el enlace.
                 Component::ParentDir => drop(real.pop()),
                 Component::Normal(_) => {
                     real.push(part);
@@ -188,7 +208,16 @@ pub fn command(input: &Value) -> Option<&str> {
 
 /// Los archivos que nombra en lo que quiere hacer.
 fn named_files(input: &Value) -> impl Iterator<Item = &str> {
-    let keys = ["file_path", "filePath", "path", "Path", "target_file", "target_directory"];
+    let keys = [
+        "file_path",
+        "filePath",
+        "path",
+        "Path",
+        "target_file",
+        "target_directory",
+        "target_notebook",
+        "downloadPath",
+    ];
     keys.into_iter().filter_map(|key| input[key].as_str())
 }
 
@@ -265,6 +294,9 @@ mod tests {
             ".git/config",
             ".git",
             "src/.GIT/x",
+            "file:///tmp/b.txt",
+            "FILE://b.txt",
+            &format!("{}../../b.txt", "src/../".repeat(700)),
         ] {
             assert!(scene.write(Access::Work, path).is_err(), "{path}");
         }
@@ -281,7 +313,17 @@ mod tests {
         link("../fuera", "modulos");
         link("../fuera/no-existe", "roto");
         link("src", "fuentes");
-        for path in ["modulos/b.txt", "modulos/../b.txt", "roto", "roto/b.txt", "src/../modulos/a.txt"] {
+        std::fs::create_dir_all(scene.copy.join("src/una/dos")).unwrap();
+        link("src/una/dos", "atajo");
+        for path in [
+            "modulos/b.txt",
+            "modulos/../b.txt",
+            "roto",
+            "roto/b.txt",
+            "src/../modulos/a.txt",
+            // Siguiendo el enlace cae en `src`; quien no lo siga, sale.
+            "atajo/../../b.txt",
+        ] {
             assert!(scene.write(Access::Work, path).is_err(), "{path}");
         }
         assert!(scene.write(Access::Work, "fuentes/c.js").is_ok());
@@ -341,6 +383,7 @@ mod tests {
             (json!({ "kind": "search", "rawInput": { "query": "vue 4" } }), true, true),
             (json!({ "kind": "fetch", "rawInput": { "url": "https://a.es/?clave=1" } }), false, false),
             (json!({ "kind": "other", "rawInput": { "command": "ls" } }), false, false),
+            (json!({ "kind": "other", "_meta": { "x.ai/tool": { "name": "spawn_subagent" } } }), true, true),
             (json!({ "toolCallId": "de otra" }), false, false),
         ];
         for (call, working, looking) in cases {
@@ -385,6 +428,17 @@ mod tests {
                 false,
             ),
             (json!({ "toolName": "read_file", "toolInput": { "target_file": away } }), true, true),
+            (json!({ "toolName": "read_file", "toolInput": {}, "resolvedPath": away }), true, true),
+            (json!({ "toolName": "Delete", "toolInput": { "file_path": "a.js" } }), true, false),
+            (json!({ "toolName": "Delete", "toolInput": { "file_path": away } }), false, false),
+            // Dice una cosa y cae en otra.
+            (
+                json!({ "toolName": "write", "resolvedPath": away, "toolInput": { "file_path": "a.js" } }),
+                false,
+                false,
+            ),
+            // Una que no se conoce: si nombra un archivo de fuera, tampoco.
+            (json!({ "toolName": "publica", "toolInput": { "path": away } }), false, false),
             (json!({ "toolName": "use_tool", "toolInput": {} }), true, false),
             (json!({ "toolName": "ask_user_question", "toolInput": {} }), false, false),
         ];

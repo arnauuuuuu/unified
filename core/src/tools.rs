@@ -98,7 +98,7 @@ async fn find(agent: Agent, settings: &Settings, path: &OsStr) -> Tool {
     Tool { state, version, api_key: uses_api_key(agent, &status), ..found }
 }
 
-/// "2.1.355 (Claude Code)", "codex-cli 0.179.0", "grok 1.0.118 (679acdc20aa7)"…
+/// "2.1.355 (Claude Code)", "codex-cli 0.179.0", "grok 2.0.25 (d45bc0d81417) [unified]"…
 fn version_in(text: &str) -> Option<String> {
     text.split_whitespace().find(|word| word.starts_with(|c: char| c.is_ascii_digit())).map(Into::into)
 }
@@ -209,6 +209,7 @@ mod tests {
             ("2.1.355 (Claude Code)", "2.1.355"),
             ("codex-cli 0.179.0\n", "0.179.0"),
             ("grok 1.0.118 (679acdc20aa7)", "1.0.118"),
+            ("grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]", "2.0.25"),
             ("vibe-acp 3.2.7", "3.2.7"),
         ] {
             assert_eq!(version_in(text).as_deref(), Some(version));
@@ -228,7 +229,7 @@ mod tests {
             (Agent::Gpt, "Logged in using ChatGPT", false),
             (Agent::Gpt, "Logged in using an API key - sk-…", true),
             (Agent::Grok, "You are logged in with grok.com.\nDefault model: grok-4.6", false),
-            (Agent::Grok, "You are using XAI_API_KEY.", true),
+            (Agent::Grok, "You are authenticated via XAI_API_KEY (environment variable).", true),
             (Agent::Kimi, "managed:kimi-code  type=kimi  models=3\nmio  type=openai  models=2", false),
             (Agent::Kimi, "mio  type=openai  models=2  source=inline", true),
             (Agent::Kimi, "", false),

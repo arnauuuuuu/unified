@@ -234,11 +234,12 @@ impl<'a> Link<'a> {
             let offered = hello["authMethods"].as_array().map(Vec::as_slice).unwrap_or_default();
             let has = |id: &&&str| offered.iter().any(|method| method["id"] == **id);
             // La sesión del usuario va antes que una clave, que se paga aparte.
-            let Some(method) = ["cached_token", "xai.api_key"].iter().find(has) else {
+            if let Some(method) = ["cached_token", "xai.api_key"].iter().find(has) {
+                let method = json!({ "methodId": method, "_meta": { "headless": true } });
+                self.call("authenticate", method).await?;
+            } else if hello["_meta"]["defaultAuthMethodId"].is_null() {
                 return Err(Failure::new(FailureKind::LoggedOut, "Grok no tiene la sesión iniciada.").into());
-            };
-            let method = json!({ "methodId": method, "_meta": { "headless": true } });
-            self.call("authenticate", method).await?;
+            }
             // Pregunta antes de cada cosa: ver [`Gate::veto`].
             let hooks = json!({ "PreToolUse": [{ "hookCallbackIds": ["unified"], "timeout": 20 }] });
             params["_meta"] = json!({ "x.ai/hooks": hooks });
