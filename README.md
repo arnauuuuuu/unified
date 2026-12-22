@@ -87,12 +87,9 @@ Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la v
 
 ## Estado
 
-La versión 0.2.0 añade Gemini, Grok, Kimi y Mistral, y elegir cuántas trabajan.
+La versión 0.2.0 añade Gemini, Grok, Kimi y Mistral, y elegir cuántas trabajan. Está probada, con las seis a la vez, en Windows (Server 2025, con la misma base que Windows 11), en un Mac con chip de Apple (macOS 26) y en Linux.
 
-- **Claude y GPT:** la 0.1.0 está probada en Windows (Server 2025, con la misma base que Windows 11), en un Mac con chip de Apple (macOS 26) y en Linux. La 0.2.0, de momento solo en Linux. Con Claude Code 2.1.355 y Codex 0.179.0.
-- **Las otras cuatro:** solo en Linux. Con Antigravity CLI 1.6.2, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.7.
-
-Siempre con los programas de verdad y respuestas simuladas. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10 y Mac con Intel.
+Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.356, Codex 0.179.0, Antigravity CLI 1.6.2, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.8. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10 y Mac con Intel.
 
 Lo que conviene saber:
 
