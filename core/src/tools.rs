@@ -47,6 +47,8 @@ pub struct Tool {
 pub enum ToolState {
     #[default]
     Missing,
+    /// Está, pero no se le ha preguntado si tiene la sesión iniciada.
+    Unchecked,
     LoggedOut,
     Ready,
 }
@@ -75,7 +77,7 @@ async fn find(agent: Agent, settings: &Settings, path: &OsStr) -> Tool {
         None => which::which_in(agent.program(), Some(path), ".").ok(),
     };
     let Some(program) = program else { return Tool::default() };
-    let found = Tool { state: ToolState::Ready, program: Some(program.clone()), ..Tool::default() };
+    let found = Tool { state: ToolState::Unchecked, program: Some(program.clone()), ..Tool::default() };
     // De las que el usuario no usa basta con saber que están: no se les pregunta nada.
     if !settings.team.contains(&agent) {
         return found;
