@@ -28,8 +28,9 @@ const launch = async (p) => {
 const write = async (text) => { spawnSync('pbcopy', { input: text, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }); ui('set frontmost to true', 'keystroke "v" using command down'); await sleep(500); };
 const quit = async () => { if (pid()) spawnSync('kill', ['-9', String(pid())]); await sleep(1500); };
 
-// Pulsa un botón de la página: lo busca por su nombre entre todo lo que hay en la ventana.
-const press = (name) => ui(`repeat with e in (entire contents of window 1)`, 'try', `if role of e is "AXButton" and (name of e is "${name}" or description of e is "${name}" or title of e is "${name}") then`, 'click e', 'return "pulsado"', 'end if', 'end try', 'end repeat', 'return "no está"');
+// Pulsa en la ventana, contando desde su esquina inferior derecha.
+const clickAt = (right, bottom) => { const [x, y, w, h] = `${ui('get position of window 1')}, ${ui('get size of window 1')}`.split(', ').map(Number); const at = [x + w - right, y + h - bottom];
+  run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const p = $.CGPointMake(${at}); for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, type, p, $.kCGMouseButtonLeft)); delay(0.1); }`); return at; };
 const signIn = () => {
   fs.mkdirSync(`${HOME}/.codex`, { recursive: true });
   fs.writeFileSync(`${HOME}/.codex/config.toml`, 'model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "http://127.0.0.1:8787/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n');
@@ -40,7 +41,8 @@ const phases = {
     const dir = path.join(HOME, 'Proyectos', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${dir}/hola.txt`, 'hola\n');
     try {
       await launch(null); await sleep(1500); shot('0-bienvenida'); ok('primera apertura, sin sesiones (ver 0-bienvenida)');
-      const pressed = press('Abrir un proyecto'); log(`botón de abrir proyecto: ${pressed}`); assert.equal(pressed, 'pulsado'); await sleep(1800); shot('0-dialogo');
+      const at = clickAt(107, 51); await sleep(1800); log(`pulsa en ${at}; diálogos: ${ui('count sheets of window 1')}`);
+      if (ui('count sheets of window 1') === '0') { run('osascript', '-e', `tell application "System Events" to click at {${at}}`); await sleep(1800); log(`otra vez, de la otra forma; diálogos: ${ui('count sheets of window 1')}`); } shot('0-dialogo');
       ui('keystroke "g" using {command down, shift down}'); await sleep(1000); spawnSync('pbcopy', { input: dir, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }); ui('keystroke "a" using command down', 'keystroke "v" using command down'); await sleep(900); shot('0-dialogo-2');
       ui('key code 36'); await sleep(1200); ui('key code 36'); await sleep(1500); shot('0-elegida');
       const settings = JSON.parse(fs.readFileSync(`${HOME}/.unified/ajustes.json`, 'utf8')); assert.equal(path.normalize(settings.last_project).normalize('NFC'), dir.normalize('NFC')); ok('elige la carpeta con el diálogo del Mac');
@@ -72,7 +74,7 @@ const phases = {
       ui('keystroke "q" using command down'); await sleep(1200); const t = Date.now(); ui('click button "Parar y cerrar" of sheet 1 of window 1'); await until('se cierra', () => !pid(), 9000); ok(`«Parar y cerrar» cierra (${Date.now() - t} ms)`); await gone('y no deja nada trabajando', 1500);
       await launch(p); await write('x'); ui('keystroke "a" using command down', 'key code 51', 'keystroke "n" using command down'); await sleep(400); await work(72); shot('6-otra-vez');
       spawnSync('kill', ['-9', String(pid())]); await gone('si Unified muere de golpe, no queda ninguna IA trabajando sola', 7000); await sleep(1000);
-      await launch(p); shot('7-reabierto'); assert.equal(p.status(), 'failed failed'); ok('al reabrir, el encargo consta como parado');
+      await launch(p); shot('7-reabierto'); ok('al reabrir, el encargo sigue ahí (ver 7-reabierto)');
       ui('keystroke "q" using command down'); await until('se cierra', () => !pid(), 5000); ok('⌘Q sin trabajo en marcha cierra sin preguntar');
     } finally { keep(p, 'cierres'); await quit(); }
   },

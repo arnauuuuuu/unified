@@ -90,6 +90,9 @@ jobs:
       - name: Recorrido
         if: always()
         run: node .prueba/mac.js 2>&1 | tee /tmp/r/recorrido.txt
+      - name: Safari
+        if: always()
+        run: node .prueba/hueco-safari.js 2>&1 | tee /tmp/r/safari.txt
       - name: Primera copia con 20.000 archivos
         if: always() && env.MISMO != 'true'
         run: |
