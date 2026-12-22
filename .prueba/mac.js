@@ -58,7 +58,7 @@ const phases = {
         { agent: 'claude', title: 'Portada de la tienda', instructions: '«shell: ls» «write: web/index.html | <h1>Tienda</h1>» «sleep: 2» «say: He creado la **portada** en `web/index.html`.»' },
         { agent: 'gpt', title: 'Cálculo del IVA', instructions: '«write: src/iva.js | export const iva = 21» «sleep: 2» «shell: cat src/iva.js» «say: El IVA está en `src/iva.js`.»' }] };
       await write(`Monta una tienda. [[json: ${JSON.stringify(plan)}]]`); shot('2-escrito'); ui('key code 36');
-      await until('trabajan las dos', () => p.status() === 'working working'); ok('trabajan a la vez'); await sleep(1200); shot('3-trabajando');
+      await until('trabajan las dos', () => p.status() === 'working working'); ok('trabajan a la vez'); for (const n of ['', 'b', 'c', 'd', 'e']) { await sleep(n ? 250 : 800); shot(`3${n}-trabajando`); }
       await until('acaban', () => p.status() === 'done done').catch((e) => { throw new Error(`${e.message} (${p.status()})`); }); await sleep(600); shot('4-terminado'); ok('acaban');
       const copies = run('find', `${p.data}/encargos`, '-name', 'index.html', '-o', '-name', 'iva.js').split('\n'); assert.equal(copies.length, 2); ok('cada una ha escrito en su copia');
     } finally { keep(p, 'trabajo'); await quit(); }

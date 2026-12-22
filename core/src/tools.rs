@@ -129,7 +129,9 @@ fn known_path(shell: Option<OsString>) -> OsString {
         dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
     }
     let mut add = |base: Option<PathBuf>, places: &[&str]| {
-        dirs.extend(base.iter().flat_map(|base| places.iter().map(|place| base.join(place))));
+        let Some(base) = base else { return };
+        // `components` pone las barras de cada sistema: en Windows, `.local\bin`.
+        dirs.extend(places.iter().map(|place| base.join(place).components().collect::<PathBuf>()));
     };
     add(dirs::home_dir(), &[".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin"]);
     if cfg!(windows) {

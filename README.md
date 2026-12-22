@@ -21,9 +21,9 @@ Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia
 Descarga el instalador de la [última versión](https://github.com/arnauuuuuu/unified/releases/latest):
 
 - **Windows 10 y 11:** el `.exe`. No pide permisos de administrador. Como no está firmado, Windows avisa de que lo ha protegido: pulsa «Más información» y «Ejecutar de todas formas».
-- **Mac** (macOS 13 o posterior, con chip de Apple o Intel): el `.dmg`. Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
+- **Mac** (macOS 13 o posterior, con chip de Apple o Intel): el `.dmg`. Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: cierra el aviso sin tirarla a la papelera, ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
 
-Unified trabaja con tres programas: [git](https://git-scm.com) 2.38 o posterior, [Claude Code](https://code.claude.com/docs/en/setup) y [Codex](https://learn.chatgpt.com/docs/codex/cli), con la sesión iniciada en los dos últimos. Si falta algo, la propia ventana te dice qué instalar y cómo entrar.
+Unified trabaja con tres programas: [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`), [Claude Code](https://code.claude.com/docs/en/setup) y [Codex](https://learn.chatgpt.com/docs/codex/cli), con la sesión iniciada en los dos últimos. Si falta algo, la propia ventana te dice qué instalar y cómo entrar.
 
 En Windows, además:
 
@@ -51,14 +51,13 @@ Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la v
 
 ## Estado
 
-Es la primera versión. Está probada en Linux, con Claude Code 2.1.355 y Codex 0.179.0 y respuestas simuladas: falta rodaje con cuentas de verdad. En Windows y Mac el código pasa la comprobación del compilador, pero todavía no se ha ejecutado.
+Es la primera versión. Está probada en Windows (Server 2025, con la misma base que Windows 11), en un Mac con chip de Apple (macOS 26) y en Linux, con Claude Code 2.1.355 y Codex 0.179.0 y respuestas simuladas. Sin probar todavía: cuentas de verdad, Windows 10 y Mac con Intel.
 
 Lo que conviene saber:
 
 - Lo que una IA cambie en archivos que git ignora, como `.env`, se queda en su copia. Se le pide que te diga qué tienes que poner tú.
-- En Windows, compartir `node_modules` con las copias necesita el modo de desarrollador del sistema. Sin él, las copias van sin esa carpeta.
+- `node_modules` y `.venv` son los mismos en tu proyecto y en las copias: si una IA instala o quita paquetes, también cambian en el tuyo.
 - Si tu proyecto tiene submódulos de git, en las copias están vacíos.
-- Si Unified se cierra de golpe en Windows o Mac, la IA que estuviera trabajando puede seguir un rato en su copia. En Linux se para sola.
 - Está pensado para que lo uses tú, con tus cuentas. Si algún día lo distribuyes, Anthropic no permite ofrecer el inicio de sesión de claude.ai en productos de terceros: habría que ir con claves de API ([condiciones](https://code.claude.com/docs/en/legal-and-compliance)).
 
 ## Para seguir desarrollándolo
@@ -69,13 +68,25 @@ Lo que conviene saber:
 | `app/` | La app de escritorio, con [Tauri](https://tauri.app). Une el motor con la interfaz. |
 | `ui/` | La interfaz: HTML, CSS y JavaScript que el navegador lee tal cual, sin paso de compilación. |
 
+Para compilarla necesitas [Rust](https://rustup.rs) 1.89 o posterior y lo que pide tu sistema para las apps de escritorio ([lista completa](https://v2.tauri.app/start/prerequisites/)):
+
+- **Windows:** Microsoft C++ Build Tools, con la opción «Desktop development with C++».
+- **Mac:** `xcode-select --install`
+- **Debian y Ubuntu:** `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`
+
+```bash
+cargo run --release
+```
+
+Las pruebas del motor usan git de verdad y dos IA de mentira (`core/tests/ia-de-prueba.sh`), así que no gastan uso:
+
 ```bash
 cargo test --workspace
 ```
 
-Las pruebas del motor usan git de verdad y dos IA de mentira (`core/tests/ia-de-prueba.sh`), así que no gastan uso.
+Para publicar una versión, cambia `version` en `Cargo.toml`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows y Mac y los deja en [Releases](https://github.com/arnauuuuuu/unified/releases). Mientras el repositorio sea privado, cada vez gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 12 de Windows y 4 de Mac, que son 0,40 dólares de los que incluye tu plan.
 
-Para generar un instalador, con [Node.js](https://nodejs.org) a mano (probado con el `.deb` de Linux):
+Para hacer el instalador en tu ordenador, con [Node.js](https://nodejs.org) a mano:
 
 ```bash
 cd app

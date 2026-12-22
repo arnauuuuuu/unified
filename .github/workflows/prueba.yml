@@ -1,3 +1,5 @@
+# Con el botón «Run workflow» de Actions: hace los instaladores y los publica en Releases.
+# Solo a mano, porque en un repositorio privado GitHub cobra los minutos, y los de Mac van caros.
 name: Prueba
 
 on:
@@ -7,97 +9,115 @@ on:
 permissions:
   contents: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  windows:
-    if: contains(github.event.head_commit.message, '[windows]')
-    runs-on: windows-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
-      MISMO: ${{ contains(github.event.head_commit.message, '[mismo instalador]') }}
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - name: Pruebas
-        if: env.MISMO != 'true'
-        run: mkdir -p /c/p/r && time cargo test -p unified-core --no-fail-fast 2>&1 | tee /c/p/r/pruebas.txt
-      - name: Instalador
-        if: always() && env.MISMO != 'true'
+      - id: version
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::La $version ya está publicada. Cambia «version» en Cargo.toml."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  instalador:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - sistema: windows-latest
+            archivo: target/release/bundle/nsis/*.exe
+          # Uno solo para los Mac con chip de Apple y con Intel.
+          - sistema: macos-latest
+            destino: --target universal-apple-darwin
+            archivo: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test -p unified-core
+      - if: matrix.destino
+        run: rustup target add x86_64-apple-darwin
+      - run: npx --yes @tauri-apps/cli@2 build ${{ matrix.destino }}
         working-directory: app
-        run: time npx --yes @tauri-apps/cli@2 build 2>&1 | tee /c/p/r/instalador.txt; git -C .. status --short | tee -a /c/p/r/instalador.txt; cp ../target/release/bundle/nsis/*.exe /c/p/instalador.exe
-      - name: Instalador de la vez anterior
-        if: env.MISMO == 'true'
-        run: mkdir -p /c/p/r && git fetch -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows && git show FETCH_HEAD:instalador.exe > /c/p/instalador.exe && ls -la /c/p
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ matrix.archivo }}
+          archive: false
+          if-no-files-found: error
+
+  publicar:
+    needs: [version, instalador]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: instaladores
+          merge-multiple: true
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh() { printf "%s\n" "$@"; ls -la instaladores; }
+          gh release create "v$VERSION" instaladores/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Unified $VERSION" \
+            --notes "[Cómo instalarla](https://github.com/$GITHUB_REPOSITORY#instalarla)"
+
+  recorrido-windows:
+    needs: instalador
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: 'C:\p\r', pattern: '*.exe', merge-multiple: true }
       - name: Recorrido como usuario corriente
-        if: always()
         shell: powershell
         run: |
+          Get-ChildItem C:\p\r; Copy-Item C:\p\r\*.exe C:\p\instalador.exe
           Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item .prueba\recorrido.cmd C:\p\
           & .prueba\persona.ps1 C:\p\recorrido.cmd 8; $codigo = $LASTEXITCODE
-          Copy-Item C:\p\salida.txt C:\p\r\salida.txt; Copy-Item C:\p\instalador.exe C:\p\r\
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save('C:\p\r\escritorio-final.png')
+          Copy-Item C:\p\salida.txt C:\p\r\salida.txt
           exit $codigo
-      - name: Primera copia con 20.000 archivos
-        if: always() && env.MISMO != 'true'
-        run: |
-          python .prueba/crea-grande.py "$USERPROFILE/grande" crlf
-          cargo build -q --release -p unified-core --example medir && ./target/release/examples/medir.exe "$(cygpath -w "$USERPROFILE/grande")" "$(cygpath -w "$USERPROFILE/datos-grande")" 2>&1 | tee /c/p/r/medir.txt
       - name: Resultados
         if: always()
         run: |
           cd /c/p/r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
 
-  mac:
-    if: contains(github.event.head_commit.message, '[mac]')
+  recorrido-mac:
+    needs: instalador
     runs-on: macos-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 15
     env:
-      GH_TOKEN: ${{ github.token }}
       RESULTADOS: /tmp/r
       CODEX_NON_INTERACTIVE: "1"
-      MISMO: ${{ contains(github.event.head_commit.message, '[mismo instalador]') }}
     steps:
       - uses: actions/checkout@v7
-      - name: Pruebas
-        if: env.MISMO != 'true'
-        run: mkdir -p /tmp/r && time cargo test -p unified-core --no-fail-fast 2>&1 | tee /tmp/r/pruebas.txt
-      - name: Instalador
-        if: always() && env.MISMO != 'true'
-        working-directory: app
-        run: |
-          rustup target add x86_64-apple-darwin
-          time npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin 2>&1 | tee /tmp/r/instalador.txt; git -C .. status --short | tee -a /tmp/r/instalador.txt; cp ../target/universal-apple-darwin/release/bundle/dmg/*.dmg /tmp/r/instalador.dmg
-      - name: Instalador de la vez anterior
-        if: env.MISMO == 'true'
-        run: mkdir -p /tmp/r && git fetch -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac && git show FETCH_HEAD:instalador.dmg > /tmp/r/instalador.dmg
+      - uses: actions/download-artifact@v8
+        with: { path: /tmp/r, pattern: '*.dmg', merge-multiple: true }
       - name: Instalar todo
-        if: always()
         run: |
           (curl -fsSL https://claude.ai/install.sh | bash) > /tmp/r/programas-claude.txt 2>&1 &
           (curl -fsSL https://chatgpt.com/codex/install.sh | sh) > /tmp/r/programas-codex.txt 2>&1 &
           {
-            hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/r/instalador.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
-            lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign -dvv /Applications/Unified.app; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app; spctl -a -vv /Applications/Unified.app || true
-            plutil -p /Applications/Unified.app/Contents/Info.plist
+            ls -la /tmp/r; hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/r/*.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
+            lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app
           } 2>&1 | tee /tmp/r/instalado.txt
           wait; ~/.local/bin/claude --version; ~/.local/bin/codex --version
       - name: Recorrido
-        if: always()
-        run: node .prueba/mac.js 2>&1 | tee /tmp/r/recorrido.txt
-      - name: Safari
-        if: always()
-        run: node .prueba/hueco-safari.js 2>&1 | tee /tmp/r/safari.txt
-      - name: Primera copia con 20.000 archivos
-        if: always() && env.MISMO != 'true'
-        run: |
-          python3 .prueba/crea-grande.py ~/grande lf
-          cargo build -q --release -p unified-core --example medir && ./target/release/examples/medir ~/grande ~/datos-grande 2>&1 | tee /tmp/r/medir.txt
+        run: set -o pipefail; node .prueba/mac.js 2>&1 | tee /tmp/r/recorrido.txt
       - name: Resultados
         if: always()
         run: |

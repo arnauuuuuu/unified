@@ -1,0 +1,51 @@
+
+  recorrido-windows:
+    needs: instalador
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: 'C:\p\r', pattern: '*.exe', merge-multiple: true }
+      - name: Recorrido como usuario corriente
+        shell: powershell
+        run: |
+          Get-ChildItem C:\p\r; Copy-Item C:\p\r\*.exe C:\p\instalador.exe
+          Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item .prueba\recorrido.cmd C:\p\
+          & .prueba\persona.ps1 C:\p\recorrido.cmd 8; $codigo = $LASTEXITCODE
+          Copy-Item C:\p\salida.txt C:\p\r\salida.txt
+          exit $codigo
+      - name: Resultados
+        if: always()
+        run: |
+          cd /c/p/r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
+
+  recorrido-mac:
+    needs: instalador
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      RESULTADOS: /tmp/r
+      CODEX_NON_INTERACTIVE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: /tmp/r, pattern: '*.dmg', merge-multiple: true }
+      - name: Instalar todo
+        run: |
+          (curl -fsSL https://claude.ai/install.sh | bash) > /tmp/r/programas-claude.txt 2>&1 &
+          (curl -fsSL https://chatgpt.com/codex/install.sh | sh) > /tmp/r/programas-codex.txt 2>&1 &
+          {
+            ls -la /tmp/r; hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/r/*.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
+            lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app
+          } 2>&1 | tee /tmp/r/instalado.txt
+          wait; ~/.local/bin/claude --version; ~/.local/bin/codex --version
+      - name: Recorrido
+        run: set -o pipefail; node .prueba/mac.js 2>&1 | tee /tmp/r/recorrido.txt
+      - name: Resultados
+        if: always()
+        run: |
+          cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/r/ 2>/dev/null || true
+          cd /tmp/r && git init -q -b prueba-resultados-mac && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac

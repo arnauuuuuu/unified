@@ -7,13 +7,19 @@ const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonIntera
 const desktop = (name) => { try { ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save('${R}\\${name}.png')`); } catch (e) { log(`sin captura del escritorio: ${e.message.slice(0, 200)}`); } };
 const procs = (re) => { const all = JSON.parse(ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress`)); return all.filter((p) => re.test(`${p.Name} ${p.CommandLine ?? ''}`) && !/Get-CimInstance|windows\.js/.test(p.CommandLine ?? '')); };
 const show = (list) => list.map((p) => `${p.ProcessId}<${p.ParentProcessId} ${p.Name} ${(p.CommandLine ?? '').slice(0, 110)}`).join('\n            ');
-const IAS = /^(claude|codex)[^ ]*\.exe |codex\.js|claude-code|sleep(\.exe"?)? 7\d/i;
+const IAS = /^(claude|codex)[^ ]*\.exe |(claude|codex)\.cmd|codex\.js|claude-code|sleep(\.exe"?)? 7\d/i;
 const gone = async (what, re = IAS, ms = 9000) => { const t = Date.now(); let left; while ((left = procs(re)).length && Date.now() - t < ms) await sleep(200); if (left.length) throw new Error(`${what}: queda\n            ${show(left)}`); ok(`${what} (${Date.now() - t} ms)`); };
 
 const mock = spawn('python', ['mock.py', '8787'], { cwd: path.join(__dirname, 'mock'), env: { ...process.env, PYTHONUTF8: '1', MOCK_LOG: path.join(R, '..', 'mock-log') }, stdio: 'ignore' });
 let port = 9300;
 const windows = () => ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.ProcessName + ' «' + $_.MainWindowTitle + '»' }) -join ' · '`);
 const keys = (text, title = 'Elige la carpeta del proyecto') => ps(`Add-Type -AssemblyName System.Windows.Forms; $null = (New-Object -ComObject WScript.Shell).AppActivate('${title}'); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('${text}')`);
+// Escribe la carpeta en su casilla y pulsa «Seleccionar carpeta», como haría una herramienta de accesibilidad.
+const pick = (dir) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(`$ErrorActionPreference='Stop'; Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);'
+$A=[Windows.Automation.AutomationElement]; $h=[W.U]::FindWindow('#32770','Elige la carpeta del proyecto'); if ($h -eq 0) { throw 'no hay diálogo' }; $d=$A::FromHandle($h)
+function Busca($id) { $d.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))) }
+(Busca '1152').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('${dir}'); Start-Sleep -Milliseconds 400
+(Busca '1').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()`, 'utf16le').toString('base64')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const SESSIONS = { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787', ANTHROPIC_API_KEY: 'sk-ant-mock', MOCK_KEY: 'x' };
 async function launch(data, extra = SESSIONS) {
   const env = { ...process.env, ...extra, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }; if (data) env.UNIFIED_HOME = data;
@@ -47,8 +53,7 @@ const phases = {
       log(ps(`${commands[0].replace(/auth login$/, 'auth status')}; ${commands[1].replace(/login$/, '--version')}`).replace(/\s+/g, ' ')); ok('las órdenes de entrar valen tal cual en PowerShell');
       const dir = path.join(HOME, 'Documents', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'hola.txt'), 'hola\r\n');
       await app.click('main .primary', 'Abrir un proyecto'); await sleep(2500); desktop('escritorio-dialogo'); keys('{ESC}'); await sleep(700); assert(await app.run(`return !document.querySelector('.composer')`)); ok('el diálogo se puede cancelar');
-      await app.click('main .primary', 'Abrir un proyecto'); await sleep(2000); keys(`${dir}{ENTER}`); await sleep(1500); desktop('escritorio-dialogo-2');
-      if (await app.run(`return !document.querySelector('.composer')`)) { keys('{ENTER}'); await sleep(1500); }
+      await app.click('main .primary', 'Abrir un proyecto'); await sleep(2000); pick(dir); await sleep(1500); desktop('escritorio-dialogo-2');
       await app.find('.project-node', 'Elegida á'); await app.shot('0-elegida'); ok('elige la carpeta con el diálogo de Windows');
       await app.until(`return document.querySelector('.composer') && true`, 'proyecto abierto'); assert(fs.existsSync(path.join(HOME, '.unified', 'ajustes.json'))); ok(`guarda sus datos en ${path.join(HOME, '.unified')}: ${fs.readdirSync(path.join(HOME, '.unified')).join(', ')}`);
     } catch (e) { await app.shot('error-bienvenida').catch(() => {}); throw e; } finally { app.leave(); app.child.kill(); await sleep(2500); signIn(); }
@@ -64,7 +69,9 @@ const phases = {
       await app.until(`return document.querySelectorAll('.proposal .card').length === 2`, 'reparto propuesto', 60000); ok('Claude propone el reparto'); await app.shot('2-reparto');
       await app.click('.bar .primary', 'Empezar'); await app.is('claude', 'Trabajando'); ok('trabajan'); await sleep(1200); await app.shot('3-trabajando');
       await app.both('Ha terminado', 90000); await app.shot('4-terminado'); assert(!p.has('web') && !p.has('src')); ok('acaban, y el proyecto sigue intacto');
-      await app.click('.lane.gpt footer .link'); await app.find('.file .plus', 'iva = 21'); await app.shot('5-cambios'); await app.click('dialog header .quiet[aria-label="Cerrar"]'); ok('enseña los cambios de GPT');
+      await app.click('.lane.gpt footer .link'); await app.find('.file .plus', 'iva = 21'); await app.shot('5-cambios');
+      await app.click('dialog header button', 'Abrir su copia'); await sleep(2500); desktop('escritorio-copia'); log(`al abrir su copia, a la vista: ${windows()}`); try { ps(`(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }`); } catch {}
+      await app.click('dialog header .quiet[aria-label="Cerrar"]'); ok('enseña los cambios de GPT');
       await app.click('.lane.claude footer button', 'Que lo revise GPT'); await app.find('.lane.gpt .card h3', 'Lo que ve en el trabajo de Claude'); await app.both('Ha terminado', 60000); await app.shot('6-revision'); ok('GPT revisa a Claude (solo lectura)');
       await app.click('.lane.claude footer .primary', 'Pasar a mi proyecto'); await app.find('.lane.claude .applied', 'En tu proyecto'); await app.click('.lane.gpt footer .primary', 'Pasar a mi proyecto'); await app.find('.lane.gpt .applied', 'En tu proyecto');
       assert.equal(p.read('README.md'), '# Tienda\r\n\r\nLa mejor tienda.\r\nsin guardar en git\r\n'); assert.equal(p.read('precio.txt'), 'moneda = euro\r\niva = 21\r\ndescuento = 0\r\n'); assert(p.read('web/index.html').includes('Tienda') && p.has('src/iva.js') && p.has('suelto.txt')); ok('los dos trabajos se juntan, y cada archivo conserva sus finales de línea');
@@ -105,6 +112,24 @@ function signIn() {
   fs.writeFileSync(path.join(codex, 'config.toml'), 'model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "http://127.0.0.1:8787/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n');
   fs.writeFileSync(path.join(codex, 'auth.json'), '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}');
 }
+phases.npm = async () => {
+  // Como los tiene mucha gente: instalados con npm, que en Windows los deja como `.cmd`.
+  const bin = path.join(process.env.APPDATA, 'npm'), t = Date.now();
+  const out = spawnSync('npm install -g --no-fund --no-audit @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.355', { shell: true, encoding: 'utf8', env: { ...process.env, npm_config_prefix: bin }, timeout: 150000 });
+  log(`npm: código ${out.status}, ${((Date.now() - t) / 1000).toFixed(0)} s · ${fs.existsSync(bin) ? fs.readdirSync(bin).join(', ') : ''} ${out.status ? out.stderr.slice(-600) : ''}`);
+  const p = project('Con npm'); const app = await launch(p.data, { ...SESSIONS, PATH: `${bin};${process.env.PATH}` });
+  try {
+    await app.both('Listo, con clave de API', 60000); const tools = await app.run(`return window.__TAURI__.core.invoke('detect_tools')`);
+    log(`programas: ${tools.claude.program} (${tools.claude.version}) · ${tools.gpt.program} (${tools.gpt.version})`); assert([tools.claude, tools.gpt].every((x) => x.program.toLowerCase().startsWith(bin.toLowerCase())), 'no usa los de npm');
+    const plan = { summary: 'Claude hace la portada y GPT el IVA.', tasks: [{ agent: 'claude', title: 'Portada de la tienda', instructions: '«shell: ls» «write: web/index.html | <h1>Tienda</h1>» «say: He creado la **portada**.»' }, { agent: 'gpt', title: 'Cálculo del IVA', instructions: '«write: src/iva.js | export const iva = 21» «shell: git status --short» «say: El IVA está en `src/iva.js`.»' }] };
+    await app.type('.composer textarea', `Monta una tienda. [[json: ${JSON.stringify(plan)}]]`); await app.click('.composer .primary');
+    await app.until(`return document.querySelectorAll('.proposal .card').length === 2`, 'reparto propuesto', 60000); ok('con los de npm: Claude propone el reparto'); await app.click('.bar .primary', 'Empezar'); await app.is('claude', 'Trabajando'); await app.both('Ha terminado', 90000);
+    for (const a of ['claude', 'gpt']) { await app.click(`.lane.${a} footer .primary`, 'Pasar a mi proyecto'); await app.find(`.lane.${a} .applied`, 'En tu proyecto'); }
+    assert(p.has('web/index.html') && p.has('src/iva.js')); ok('con los de npm: trabajan las dos y sus cambios llegan al proyecto');
+    await app.say('Las dos', '[[shell: sleep 73]]'); await app.both('Trabajando'); await app.find('.lane.claude .what', 'sleep 73'); await app.find('.lane.gpt .what', 'sleep 73'); await sleep(1200); log(`mientras trabajan:\n            ${show(procs(IAS))}`);
+    await app.click('.lane.claude header button', 'Parar'); await app.click('.lane.gpt header button', 'Parar'); await app.both('Parado', 9000); await gone('con los de npm: se paran, y también lo que habían lanzado', IAS, 3000);
+  } catch (e) { await app.shot('error-npm').catch(() => {}); throw e; } finally { keep(p, 'npm'); app.leave(); app.child.kill(); await sleep(2500); }
+};
 function keep(p, name) { try { for (const id of fs.readdirSync(path.join(p.data, 'encargos'))) fs.copyFileSync(path.join(p.data, 'encargos', id, 'encargo.json'), path.join(R, `${name}-${id}.json`)); } catch {} }
 (async () => {
   let failed = 0;

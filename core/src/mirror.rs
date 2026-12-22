@@ -519,8 +519,12 @@ pub fn check_project(project: &Path, data: &Path) -> Result<PathBuf> {
 
 /// Comprueba que hay un git lo bastante nuevo.
 pub fn check_git() -> Result<()> {
-    let version = read(git(Path::new(".")).arg("--version"))
-        .context("Unified necesita git y no lo encuentra. Instálalo desde https://git-scm.com")?;
+    let missing = if cfg!(target_os = "macos") {
+        "Unified necesita git y no lo encuentra. Instálalo desde una terminal con: xcode-select --install"
+    } else {
+        "Unified necesita git y no lo encuentra. Instálalo desde https://git-scm.com"
+    };
+    let version = read(git(Path::new(".")).arg("--version")).context(missing)?;
     // "git version 2.39.5 (Apple Git-154)"
     let mut numbers = version.split(' ').nth(2).unwrap_or_default().split('.').map_while(|n| n.parse().ok());
     let found: (u32, u32) = (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0));
