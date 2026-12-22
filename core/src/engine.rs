@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    agent::{self, Access, Action, ActionKind, ActionState, Agent, Failure, FailureKind, Finished, Run, Update},
-    diff::FileDiff,
+    agent::{
+        self, Access, Action, ActionKind, ActionState, Agent, Failure, FailureKind, Finished, Run, Update,
+    },
+    diff::{FileChange, FileDiff},
     job::{Content, Entry, Job, JobInfo, Lane, Order, Plan, Report, Status, Task},
     mirror::{Apply, Mirror, Workspace, check_project},
     prompts::{self, Context, News},
@@ -25,10 +27,17 @@ use crate::{
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    Job { job: Box<JobInfo> },
+    Job {
+        job: Box<JobInfo>,
+    },
     /// Una línea nueva de la conversación, o una que ya estaba y ha cambiado.
-    Entry { job_id: String, entry: Entry },
-    Removed { job_id: String },
+    Entry {
+        job_id: String,
+        entry: Entry,
+    },
+    Removed {
+        job_id: String,
+    },
 }
 
 /// A quién va un mensaje.
@@ -50,6 +59,8 @@ pub struct Engine {
 
 struct Inner {
     data: PathBuf,
+    /// Se suelta sola al cerrar, también si Unified se cierra de mala manera.
+    _lock: std::fs::File,
     sink: Box<dyn Fn(Event) + Send + Sync>,
     state: Mutex<State>,
     /// Un cerrojo por proyecto: las copias se preparan y se juntan de una en una.
@@ -69,11 +80,14 @@ impl Engine {
     pub fn open(data: PathBuf, sink: impl Fn(Event) + Send + Sync + 'static) -> Result<Self> {
         std::fs::create_dir_all(&data).with_context(|| format!("No se puede crear {}", data.display()))?;
         let data = dunce::canonicalize(data)?;
+        let lock = std::fs::File::create(data.join("abierto"))?;
+        ensure!(lock.try_lock().is_ok(), "Unified ya está abierto.");
         let settings = Settings::load(&data.join("ajustes.json"))?;
-        let state = State { settings, jobs: load_jobs(&data), ..State::default() };
+        let state = State { jobs: load_jobs(&data, &settings), settings, ..State::default() };
         Ok(Self {
             inner: Arc::new(Inner {
                 data,
+                _lock: lock,
                 sink: Box::new(sink),
                 state: Mutex::new(state),
                 projects: Mutex::default(),
@@ -100,6 +114,20 @@ impl Engine {
         jobs
     }
 
+    /// Proyectos en los que hay encargos, del más reciente al más antiguo.
+    pub fn projects(&self) -> Vec<PathBuf> {
+        let state = self.state();
+        let mut latest: Vec<_> = state.jobs.values().map(|job| (&job.info.id, &job.info.project)).collect();
+        latest.sort_by(|a, b| b.cmp(a));
+        let mut projects: Vec<PathBuf> = vec![];
+        for (_, project) in latest {
+            if !projects.contains(project) && project.is_dir() {
+                projects.push(project.clone());
+            }
+        }
+        projects
+    }
+
     pub fn job(&self, id: &str) -> Result<Job> {
         self.state().job(id).cloned()
     }
@@ -110,15 +138,21 @@ impl Engine {
 
     /// Cambios de una IA que aún no están en el proyecto, o los de una entrega anterior.
     pub async fn diff(&self, id: &str, agent: Agent, entry: Option<u64>) -> Result<Vec<FileDiff>> {
-        let job = self.job(id)?;
-        let (from, to) = match entry {
-            Some(entry) => job.delivery(entry)?,
-            None => {
-                let workspace = job.info.lane(agent).workspace.clone().context("Todavía no hay cambios.")?;
-                (workspace.base, workspace.head)
+        if let Some(entry) = entry {
+            let job = self.job(id)?;
+            let (from, to) = job.delivery(entry)?;
+            return self.with_mirror(&job.info.project, move |mirror| mirror.diff(&from, &to)).await;
+        }
+        // El usuario puede haber tocado algo en la copia: que vea lo mismo que se va a pasar.
+        let at_rest = self.state().check_free(id, &[agent]).is_ok();
+        self.with_workspace(id, agent, move |mirror, workspace| {
+            let workspace = workspace.as_mut().context("Todavía no hay cambios.")?;
+            if at_rest {
+                mirror.record(workspace)?;
             }
-        };
-        self.with_mirror(&job.info.project, move |mirror| mirror.diff(&from, &to)).await
+            mirror.diff(&workspace.base, &workspace.head)
+        })
+        .await
     }
 
     // --- Preparativos ----------------------------------------------------------------
@@ -189,7 +223,8 @@ impl Engine {
         ensure!(!tasks.is_empty(), "El reparto no tiene ninguna tarea.");
         let mut state = self.state();
         state.check_free(id, &Agent::ALL)?;
-        let plan = state.job_mut(id)?.info.plan.take().context("Este encargo no tiene un reparto pendiente.")?;
+        let plan =
+            state.job_mut(id)?.info.plan.take().context("Este encargo no tiene un reparto pendiente.")?;
         self.start_tasks(&mut state, id, plan.request, tasks)
     }
 
@@ -218,10 +253,11 @@ impl Engine {
         let mut state = self.state();
         state.check_free(id, &[author])?;
         let job = state.job(id)?;
-        let review = job.entries.iter().rev().filter(|e| e.lane == Some(reviewer)).find_map(|e| match &e.content {
-            Content::Review { text } => Some(text.clone()),
-            _ => None,
-        });
+        let review =
+            job.entries.iter().rev().filter(|e| e.lane == Some(reviewer)).find_map(|e| match &e.content {
+                Content::Review { text } => Some(text.clone()),
+                _ => None,
+            });
         let review = review.with_context(|| format!("{} no ha revisado nada todavía.", reviewer.name()))?;
         let text = format!("Corrige lo que ha encontrado {} en su revisión.", reviewer.name());
         self.push(&mut state, id, Some(author), Content::Notice { text })?;
@@ -277,9 +313,14 @@ impl Engine {
         self.state().check_free(id, &[agent])?;
         let (applied, files) = self
             .with_workspace(id, agent, |mirror, workspace| {
-                let workspace = workspace.as_mut().context("Todavía no hay cambios.")?;
-                let files = mirror.diff(&workspace.base, &workspace.head)?.len();
-                Ok((mirror.apply(workspace)?, files))
+                let applied = mirror.apply(workspace.as_mut().context("Todavía no hay cambios.")?)?;
+                let files = match &applied {
+                    Apply::Done { before, after } => {
+                        mirror.diff(before, after).map_or(0, |files| files.len())
+                    }
+                    _ => 0,
+                };
+                Ok((applied, files))
             })
             .await?;
         let mut state = self.state();
@@ -295,8 +336,7 @@ impl Engine {
     pub async fn undo(&self, id: &str, entry: u64) -> Result<Apply> {
         let job = self.job(id)?;
         let (before, after) = job.delivery(entry)?;
-        let undone =
-            self.with_mirror(&job.info.project, move |mirror| mirror.undo(&before, &after)).await?;
+        let undone = self.with_mirror(&job.info.project, move |mirror| mirror.undo(&before, &after)).await?;
         if !matches!(undone, Apply::Conflicts { .. }) {
             let mut state = self.state();
             let job = state.job_mut(id)?;
@@ -309,6 +349,23 @@ impl Engine {
             self.save(state.job(id)?);
         }
         Ok(undone)
+    }
+
+    /// Descarta los cambios de una IA que no estén en el proyecto.
+    pub async fn discard(&self, id: &str, agent: Agent) -> Result<()> {
+        self.state().check_free(id, &[agent])?;
+        self.with_workspace(id, agent, |mirror, workspace| {
+            mirror.discard(workspace.as_mut().context("No hay cambios que descartar.")?)
+        })
+        .await?;
+        let mut state = self.state();
+        let lane = state.job_mut(id)?.info.lane_mut(agent);
+        (lane.discarded, lane.report) = (true, None);
+        let text = "Has descartado sus cambios.".into();
+        self.push(&mut state, id, Some(agent), Content::Notice { text })?;
+        self.changed(&state, id)?;
+        self.save(state.job(id)?);
+        Ok(())
     }
 
     /// Borra un encargo y sus copias. Lo que ya esté en el proyecto se queda.
@@ -398,8 +455,12 @@ impl Engine {
             let reviewing = matches!(order, Order::Review { .. });
             let news = job.news_for(agent).filter(|_| !reviewing);
             let heard = news.as_ref().map(|(at, _)| *at);
-            let context =
-                Context { first: lane.session.is_none(), news: news.map(|(_, news)| news), conflicts };
+            let context = Context {
+                first: lane.session.is_none(),
+                discarded: lane.discarded && !reviewing,
+                news: news.map(|(_, news)| news),
+                conflicts,
+            };
             let run = Run {
                 agent,
                 program: tool.program.clone().unwrap_or_else(|| agent.program().into()),
@@ -416,10 +477,10 @@ impl Engine {
         };
         let mut log = RunLog { reviewing: matches!(order, Order::Review { .. }), ..RunLog::default() };
         let result = agent::run(&run, stop, &mut |update| self.on_update(id, agent, &mut log, update)).await;
-        if let (Some(at), Ok(_)) = (heard, &result)
-            && let Ok(job) = self.state().job_mut(id)
-        {
-            job.info.lane_mut(agent).heard = at;
+        if let (Ok(_), Ok(job)) = (&result, self.state().job_mut(id)) {
+            let lane = job.info.lane_mut(agent);
+            lane.heard = heard.unwrap_or(lane.heard);
+            lane.discarded &= log.reviewing;
         }
         result
     }
@@ -430,7 +491,8 @@ impl Engine {
         if let Order::Review { .. } = order {
             return self
                 .with_workspace(id, agent.other(), |mirror, workspace| {
-                    let workspace = workspace.as_ref().context("No hay copia que revisar.")?;
+                    let workspace = workspace.as_mut().context("No hay copia que revisar.")?;
+                    mirror.record(workspace)?;
                     Ok((mirror.cwd(workspace), vec![]))
                 })
                 .await;
@@ -455,8 +517,11 @@ impl Engine {
         let known = |key: &str| log.entries.get(key).copied();
         let (key, content) = match update {
             Update::Session(session) => {
-                if !log.reviewing && let Ok(job) = state.job_mut(id) {
+                if !log.reviewing
+                    && let Ok(job) = state.job_mut(id)
+                {
                     job.info.lane_mut(agent).session = Some(session);
+                    self.save(job);
                 }
                 return;
             }
@@ -493,8 +558,11 @@ impl Engine {
             Some(entry) => self.replace(&mut state, id, entry, content),
             None => self.push(&mut state, id, Some(agent), content),
         };
-        if let (Some(key), Ok(entry)) = (key, entry) {
-            log.entries.insert(key, entry);
+        match (key, entry) {
+            (Some(key), Ok(entry)) => drop(log.entries.insert(key, entry)),
+            // Cada vez que dice algo se guarda, por si hay un corte.
+            (None, Ok(_)) => state.job(id).into_iter().for_each(|job| self.save(job)),
+            _ => {}
         }
     }
 
@@ -514,7 +582,10 @@ impl Engine {
             match recorded {
                 Ok(changed) => changed_files = changed,
                 Err(e) if result.is_ok() => {
-                    result = Err(Failure::new(FailureKind::Other, format!("No se han podido guardar sus cambios: {e:#}")));
+                    result = Err(Failure::new(
+                        FailureKind::Other,
+                        format!("No se han podido guardar sus cambios: {e:#}"),
+                    ));
                 }
                 Err(_) => {}
             }
@@ -606,16 +677,15 @@ impl Engine {
     }
 
     fn push(&self, state: &mut State, id: &str, lane: Option<Agent>, content: Content) -> Result<u64> {
-        let job = state.job_mut(id)?;
-        let entry = Entry { id: job.entries.last().map_or(1, |e| e.id + 1), lane, at: now(), content };
-        job.entries.push(entry.clone());
+        let entry = state.job_mut(id)?.add(lane, content).clone();
         let number = entry.id;
         self.emit(Event::Entry { job_id: id.into(), entry });
         Ok(number)
     }
 
     fn replace(&self, state: &mut State, id: &str, entry: u64, content: Content) -> Result<u64> {
-        let found = state.job_mut(id)?.entries.iter_mut().find(|e| e.id == entry).context("entrada perdida")?;
+        let found =
+            state.job_mut(id)?.entries.iter_mut().find(|e| e.id == entry).context("entrada perdida")?;
         found.content = content;
         self.emit(Event::Entry { job_id: id.into(), entry: found.clone() });
         Ok(entry)
@@ -661,12 +731,8 @@ impl Engine {
             // Se lee aquí, ya con el turno del proyecto, para no pisar a quien fuera delante.
             let mut workspace = engine.job(&job)?.info.lane(agent).workspace.clone();
             let result = work(mirror, &mut workspace);
-            let changes = match &workspace {
-                Some(w) if w.base != w.head => {
-                    mirror.diff(&w.base, &w.head)?.into_iter().map(|diff| diff.file).collect()
-                }
-                _ => vec![],
-            };
+            let changes = workspace.as_ref().map(|workspace| changes_in(mirror, workspace));
+            let changes = changes.transpose()?.unwrap_or_default();
             let mut state = engine.state();
             let lane = state.job_mut(&job)?.info.lane_mut(agent);
             (lane.workspace, lane.changes) = (workspace, changes);
@@ -736,6 +802,12 @@ impl State {
 }
 
 impl Job {
+    fn add(&mut self, lane: Option<Agent>, content: Content) -> &Entry {
+        let id = self.entries.last().map_or(1, |last| last.id + 1);
+        self.entries.push(Entry { id, lane, at: now(), content });
+        &self.entries[self.entries.len() - 1]
+    }
+
     /// Lo último que pidió el usuario y que le tocaba a `agent`.
     fn last_request(&self, agent: Agent) -> String {
         let mine = self.entries.iter().rev().filter(|e| e.lane.is_none_or(|lane| lane == agent));
@@ -822,8 +894,17 @@ fn ignore_missing(e: std::io::Error) -> std::io::Result<()> {
     if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }
 }
 
-/// Lee los encargos guardados. Si Unified se cerró a medias, lo deja dicho.
-fn load_jobs(data: &Path) -> HashMap<String, Job> {
+/// Cambios de una IA que aún no están en el proyecto.
+fn changes_in(mirror: &Mirror, workspace: &Workspace) -> Result<Vec<FileChange>> {
+    if workspace.base == workspace.head {
+        return Ok(vec![]);
+    }
+    Ok(mirror.diff(&workspace.base, &workspace.head)?.into_iter().map(|diff| diff.file).collect())
+}
+
+/// Lee los encargos guardados. Si Unified se cerró a medias, recoge lo que hubiera hecho cada
+/// IA y lo deja dicho.
+fn load_jobs(data: &Path, settings: &Settings) -> HashMap<String, Job> {
     let Ok(dirs) = std::fs::read_dir(data.join("encargos")) else { return HashMap::new() };
     dirs.flatten()
         .filter_map(|dir| {
@@ -839,11 +920,23 @@ fn load_jobs(data: &Path) -> HashMap<String, Job> {
                         action.state = ActionState::Failed;
                     }
                 }
+                let project = job.info.project.clone();
                 let lane = job.info.lane_mut(agent);
                 if lane.status == Status::Working {
+                    if let Some(workspace) = &mut lane.workspace {
+                        let changes = Mirror::open(&project, data, settings).and_then(|mirror| {
+                            mirror.record(workspace)?;
+                            changes_in(&mirror, workspace)
+                        });
+                        match changes {
+                            Ok(changes) => lane.changes = changes,
+                            Err(e) => eprintln!("unified: no se ha podido recoger lo hecho: {e:#}"),
+                        }
+                    }
                     let message = "Unified se cerró mientras trabajaba.";
                     let failure = Failure::new(FailureKind::Stopped, message);
-                    (lane.status, lane.failure) = (Status::Failed, Some(failure));
+                    (lane.status, lane.failure) = (Status::Failed, Some(failure.clone()));
+                    job.add(Some(agent), Content::Failure(failure));
                 }
             }
             Some((job.info.id.clone(), job))

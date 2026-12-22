@@ -93,7 +93,8 @@ fn la_copia_es_el_proyecto_tal_como_esta_y_el_git_del_usuario_no_se_toca() {
     scene.write(".env", "CLAVE=1\n");
     scene.write("node_modules/lib/index.js", "x\n");
     scene.write("basura.log", "x\n");
-    let before = (scene.git(&["status", "--porcelain"]), scene.git(&["for-each-ref"]), scene.git(&["stash", "list"]));
+    let before =
+        (scene.git(&["status", "--porcelain"]), scene.git(&["for-each-ref"]), scene.git(&["stash", "list"]));
 
     let mirror = scene.mirror();
     let copy = scene.copy(&mirror, "claude");
@@ -114,7 +115,8 @@ fn la_copia_es_el_proyecto_tal_como_esta_y_el_git_del_usuario_no_se_toca() {
     assert!(in_copy(&["log", "--format=%s"]).ends_with("inicial"), "conserva la historia");
     assert_eq!(in_copy(&["remote"]), "", "no hay a dónde hacer push");
 
-    let after = (scene.git(&["status", "--porcelain"]), scene.git(&["for-each-ref"]), scene.git(&["stash", "list"]));
+    let after =
+        (scene.git(&["status", "--porcelain"]), scene.git(&["for-each-ref"]), scene.git(&["stash", "list"]));
     assert_eq!(before, after);
     assert_eq!(scene.git(&["worktree", "list"]).lines().count(), 1);
 }
@@ -274,7 +276,11 @@ fn aunque_la_ia_haga_commits_o_ramas_no_se_pierde_nada() {
     let mut copy = scene.copy(&mirror, "claude");
     write(&copy.dir, "a.txt", "b\n");
     for args in [&["checkout", "-q", "-b", "mia"][..], &["commit", "-qam", "yo misma"]] {
-        let git = Command::new("git").current_dir(&copy.dir).args(["-c", "user.name=c", "-c", "user.email=c@c"]).args(args).status();
+        let git = Command::new("git")
+            .current_dir(&copy.dir)
+            .args(["-c", "user.name=c", "-c", "user.email=c@c"])
+            .args(args)
+            .status();
         assert!(git.unwrap().success());
     }
     write(&copy.dir, "c.txt", "c\n");
@@ -284,9 +290,31 @@ fn aunque_la_ia_haga_commits_o_ramas_no_se_pierde_nada() {
     assert_eq!(scene.git(&["branch", "--format=%(refname:short)"]), "main");
 }
 
+/// Lo que git ignora no está en ningún sitio más: si se pisa, no hay forma de recuperarlo.
 #[test]
-fn no_acepta_la_carpeta_personal_ni_la_de_unified() {
-    let scene = Scene::new();
+fn no_pisa_lo_que_git_ignora_en_el_proyecto() {
+    let scene = Scene::with_git();
+    scene.write(".gitignore", ".env\n");
+    scene.commit_all();
+    scene.write(".env", "CLAVE=la buena\n");
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    write(&copy.dir, ".gitignore", "\n");
+    write(&copy.dir, ".env", "CLAVE=otra\n");
+    write(&copy.dir, "nuevo.txt", "x\n");
+    mirror.record(&mut copy).unwrap();
+
+    let error = mirror.apply(&mut copy).unwrap_err().to_string();
+    assert!(error.contains(".env") && !error.contains("nuevo.txt"), "{error}");
+    assert_eq!(scene.read(".env"), "CLAVE=la buena\n");
+    assert!(!scene.project.join("nuevo.txt").exists());
+}
+
+#[test]
+fn no_acepta_carpetas_que_no_son_un_proyecto() {
+    let scene = Scene::with_git();
+    assert!(check_project(&scene.project.join(".git"), &scene.data).is_err());
+    assert!(check_project(&scene.project.join(".git/hooks"), &scene.data).is_err());
     assert!(check_project(&dirs::home_dir().unwrap(), &scene.data).is_err());
     assert!(check_project(&scene.data, &scene.data).is_err());
     assert!(check_project(&scene.project.join("no-existe"), &scene.data).is_err());

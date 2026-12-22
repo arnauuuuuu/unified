@@ -13,6 +13,8 @@ use crate::{
 pub struct Context {
     /// Es su primer mensaje en este encargo.
     pub first: bool,
+    /// El usuario ha descartado lo que hizo.
+    pub discarded: bool,
     /// Lo último que ha hecho la otra y todavía no sabe.
     pub news: Option<News>,
     /// Archivos en los que el proyecto ha chocado con sus cambios al ponerse al día.
@@ -24,6 +26,9 @@ pub struct News {
     /// `None` si no cambió archivos; si no, si sus cambios ya están en la copia de esta.
     pub included: Option<bool>,
 }
+
+const IGNORED: &str = "Lo que git ignora, como `.env`, no se recoge: si hay que cambiar algo ahí, no lo \
+                       toques y dile al usuario qué tiene que poner.";
 
 pub fn compose(agent: Agent, order: &Order, context: &Context, settings: &Settings) -> String {
     let body = match order {
@@ -47,9 +52,15 @@ fn background(agent: Agent, order: &Order, context: &Context) -> Option<String> 
     let other = agent.other().name();
     let mut notes = Vec::new();
     if context.first && matches!(order, Order::Message { .. }) {
-        notes.push(
+        notes.push(format!(
             "Trabajas en una copia del proyecto del usuario. El programa recoge lo que cambies en los \
-             archivos: no hagas commits ni cambies de rama."
+                 archivos: no hagas commits ni cambies de rama. {IGNORED}"
+        ));
+    }
+    if context.discarded {
+        notes.push(
+            "El usuario ha descartado los cambios que hiciste y no estaban en su proyecto. Tu copia vuelve \
+             a estar como su proyecto."
                 .to_owned(),
         );
     }
@@ -154,6 +165,7 @@ fn tasks(agent: Agent, request: &str, mine: &[Task], theirs: &[Task]) -> String 
          - Toca solo los archivos que necesites para tus tareas: si los dos cambiáis las mismas líneas, \
          los cambios chocan.\n\
          - No hagas commits ni cambies de rama: de guardar y juntar los cambios se ocupa el programa.\n\
+         - {IGNORED}\n\
          - {other} usa este mismo ordenador. Si arrancas un servidor, elige un puerto libre y páralo al \
          acabar.\n\n\
          Cuando termines, cuenta en pocas líneas qué has hecho, qué has comprobado y qué debería saber \

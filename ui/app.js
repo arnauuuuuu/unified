@@ -1,0 +1,372 @@
+import { html, render, useEffect, useRef, useState } from "./vendor/preact.js";
+import { api, onEngine } from "./api.js";
+import { Confirm, Diff, Settings } from "./dialogs.js";
+import { Icon, Mark } from "./icons.js";
+import { Lane } from "./lane.js";
+import { AGENTS, NAME, beingReviewed, jobState, statusText } from "./text.js";
+
+const EMPTY = { settings: null, tools: null, project: null, projects: [], jobs: [], current: null, entries: {} };
+
+/** Aplica a la pantalla un aviso del motor. */
+function reduce(state, event) {
+  switch (event.type) {
+    case "job": {
+      const { job } = event;
+      if (job.project !== state.project?.path) return state;
+      const rest = state.jobs.filter((other) => other.id !== job.id);
+      return { ...state, jobs: [job, ...rest].sort((a, b) => b.id - a.id) };
+    }
+    case "entry":
+      if (event.job_id !== state.current) return state;
+      return { ...state, entries: { ...state.entries, [event.entry.id]: event.entry } };
+    case "removed": {
+      const jobs = state.jobs.filter((job) => job.id !== event.job_id);
+      const gone = state.current === event.job_id;
+      return { ...state, jobs, current: gone ? null : state.current, entries: gone ? {} : state.entries };
+    }
+    default:
+      return state;
+  }
+}
+
+function App() {
+  const [state, setState] = useState(EMPTY);
+  const [error, setError] = useState(null);
+  const [dialog, setDialog] = useState(null);
+  const [conflicts, setConflicts] = useState({});
+  const [draftPlan, setDraftPlan] = useState(null);
+  const { settings, tools, project, jobs, current } = state;
+  const info = jobs.find((job) => job.id === current);
+  const patch = (changes) => setState((old) => ({ ...old, ...changes }));
+
+  const attempt = async (work) => {
+    try {
+      setError(null);
+      return await work();
+    } catch (problem) {
+      setError(String(problem));
+    }
+  };
+  const detectTools = () => attempt(async () => patch({ tools: await api.detectTools() }));
+
+  useEffect(() => {
+    onEngine((event) => setState((old) => reduce(old, event)));
+    attempt(async () => {
+      const { settings, project, projects } = await api.start();
+      patch({ settings, project, projects, jobs: project?.jobs ?? [] });
+    });
+    detectTools();
+  }, []);
+
+  // Al volver de la terminal, puede que ya esté instalado o con la sesión iniciada.
+  const allReady = tools && AGENTS.every((agent) => tools[agent].state === "ready");
+  useEffect(() => {
+    if (!tools || allReady) return;
+    addEventListener("focus", detectTools);
+    return () => removeEventListener("focus", detectTools);
+  }, [tools]);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        select(null);
+      }
+    };
+    const onClick = (event) => {
+      const link = event.target.closest?.("a[href]");
+      if (!link) return;
+      event.preventDefault();
+      attempt(() => api.openLink(link.href));
+    };
+    addEventListener("keydown", onKey);
+    addEventListener("click", onClick);
+    return () => (removeEventListener("keydown", onKey), removeEventListener("click", onClick));
+  }, []);
+
+  // El reparto propuesto se puede retocar antes de empezar.
+  const planKey = info?.plan && `${current}/${info.plan.summary}`;
+  useEffect(() => setDraftPlan(info?.plan?.tasks ?? null), [planKey]);
+
+  const select = (id) => {
+    patch({ current: id, entries: {} });
+    if (!id) return;
+    attempt(async () => {
+      const job = await api.job(id);
+      const loaded = Object.fromEntries(job.entries.map((entry) => [entry.id, entry]));
+      // Lo que haya llegado entretanto es más nuevo que lo cargado.
+      setState((old) => (old.current === id ? { ...old, entries: { ...loaded, ...old.entries } } : old));
+    });
+  };
+
+  const openProject = (path) =>
+    attempt(async () => {
+      const opened = await api.openProject(path);
+      if (!opened) return;
+      const projects = [opened.path, ...state.projects.filter((other) => other !== opened.path)];
+      patch({ project: opened, projects, jobs: opened.jobs, current: null, entries: {} });
+    });
+
+  const clash = (agent, files) => setConflicts((old) => ({ ...old, [`${current}/${agent}`]: files }));
+
+  const act = {
+    detectTools,
+    openSettings: () => setDialog("settings"),
+    stop: (agent) => attempt(() => api.stop(current, agent)),
+    review: (author) => attempt(() => api.review(current, author)),
+    fix: (reviewer) => attempt(() => api.fix(current, reviewer)),
+    retry: (agent, handOver) => attempt(() => api.retry(current, agent, handOver)),
+    resolve: (agent) => (clash(agent, null), attempt(() => api.resolve(current, agent))),
+    apply: (agent) =>
+      attempt(async () => {
+        const done = await api.apply(current, agent);
+        clash(agent, done.result === "conflicts" ? done.files : null);
+      }),
+    undo: (entry) =>
+      attempt(async () => {
+        const done = await api.undo(current, entry);
+        if (done.result === "conflicts") {
+          throw `No se puede deshacer solo: después has cambiado las mismas líneas en ${done.files.join(", ")}.`;
+        }
+      }),
+    discard: (agent) =>
+      setDialog({
+        confirm: `¿Descartar lo de ${NAME[agent]}?`,
+        text: "Se pierden sus cambios que no estén en tu proyecto. Tu proyecto no se toca.",
+        action: "Descartar",
+        onConfirm: () => (clash(agent, null), attempt(() => api.discard(current, agent))),
+      }),
+    showDiff: (agent, entry) => setDialog({ diff: agent, entry }),
+    editTask: (index, change) =>
+      setDraftPlan((tasks) =>
+        change ? tasks.map((task, i) => (i === index ? { ...task, ...change } : task)) : tasks.filter((_, i) => i !== index),
+      ),
+  };
+
+  const removeJob = (job) =>
+    setDialog({
+      confirm: "¿Borrar este encargo?",
+      text: "Se borran la conversación y las copias de las dos IA. Lo que ya esté en tu proyecto se queda.",
+      action: "Borrar",
+      onConfirm: () => attempt(() => api.remove(job.id)),
+    });
+
+  const saveSettings = (settings) =>
+    attempt(async () => {
+      await api.saveSettings({ ...settings, last_project: project?.path ?? null });
+      patch({ settings });
+      detectTools();
+      return true;
+    });
+
+  if (!settings) return error && html`<${Toast} text=${error} />`;
+  const lane = (agent) => html`<${Lane}
+    key=${`${agent}/${current}`}
+    agent=${agent}
+    info=${info}
+    entries=${info ? Object.values(state.entries) : []}
+    tool=${tools?.[agent]}
+    strengths=${settings[agent].strengths}
+    proposal=${info?.plan && draftPlan}
+    conflicts=${conflicts[`${current}/${agent}`]}
+    act=${act}
+  />`;
+
+  return html`
+    <${Sidebar} ...${{ state, select, openProject, removeJob, openSettings: act.openSettings }} />
+    <main>
+      <div class="lanes">
+        ${AGENTS.map(lane)}
+        <p class="project-node" title=${project?.path}>${project?.name ?? "Tu proyecto"}</p>
+      </div>
+      ${tools?.git_problem && html`<p class="notice" role="alert">${tools.git_problem}</p>`}
+      ${!project
+        ? html`<${OpenProject} onOpen=${() => openProject()} />`
+        : info?.plan
+          ? html`<${PlanBar}
+              plan=${info.plan}
+              planner=${settings.planner}
+              empty=${!draftPlan?.length}
+              onDrop=${() => attempt(() => api.dropPlan(current))}
+              onStart=${() => attempt(() => api.startPlan(current, draftPlan))}
+            />`
+          : html`<${Composer} key=${current ?? project.path} ...${{ project, info, tools, settings, attempt, select }} />`}
+    </main>
+    ${error && html`<${Toast} text=${error} onClose=${() => setError(null)} />`}
+    ${dialog === "settings" &&
+    html`<${Settings} ...${{ settings, tools }} onSave=${saveSettings} onClose=${() => setDialog(null)} />`}
+    ${dialog?.confirm &&
+    html`<${Confirm} title=${dialog.confirm} ...${dialog} onClose=${() => setDialog(null)} />`}
+    ${dialog?.diff &&
+    html`<${Diff}
+      title=${dialog.entry ? `Lo que se pasó de ${NAME[dialog.diff]}` : `Cambios de ${NAME[dialog.diff]}`}
+      load=${() => api.diff(current, dialog.diff, dialog.entry)}
+      actions=${!dialog.entry && html`<${DiffActions} agent=${dialog.diff} info=${info} act=${act}
+        onOpen=${() => attempt(() => api.openFolder(current, dialog.diff))} onDone=${() => setDialog(null)} />`}
+      onClose=${() => setDialog((now) => (now?.diff ? null : now))}
+    />`}
+  `;
+}
+
+function DiffActions({ agent, info, act, onOpen, onDone }) {
+  const locked = info[agent].status === "working" || beingReviewed(info, agent);
+  return html`
+    <button class="quiet" onClick=${onOpen}>Abrir su copia</button>
+    <button class="quiet" disabled=${locked} onClick=${() => act.discard(agent)}>Descartar…</button>
+    <button class="primary" disabled=${locked} onClick=${() => (onDone(), act.apply(agent))}>Pasar a mi proyecto</button>
+  `;
+}
+
+function Sidebar({ state, select, openProject, removeJob, openSettings }) {
+  const { project, projects, jobs, current } = state;
+  const menu = useRef();
+  const choose = (path) => ((menu.current.open = false), openProject(path));
+  return html`
+    <aside>
+      <details class="projects" ref=${menu}>
+        <summary>
+          <${Mark} />
+          <span class="name">${project?.name ?? "Abrir un proyecto"}</span>
+          ${Icon.chevrons}
+        </summary>
+        <div class="menu">
+          ${projects.map(
+            (path) => html`<button class="quiet" title=${path} aria-current=${path === project?.path ? "true" : null} onClick=${() => choose(path)}>
+              ${path.split(/[\\/]/).pop()}<span class="where">${path}</span>
+            </button>`,
+          )}
+          <button class="quiet" onClick=${() => choose()}>Abrir otra carpeta…</button>
+        </div>
+      </details>
+      ${project && html`<button class="new" aria-current=${current ? null : "true"} onClick=${() => select(null)}>${Icon.plus}Nuevo encargo</button>`}
+      <nav aria-label="Encargos">
+        ${jobs.map((job) => html`<${JobRow} key=${job.id} job=${job} active=${job.id === current} onSelect=${() => select(job.id)} onRemove=${() => removeJob(job)} />`)}
+      </nav>
+      <button class="quiet settings" onClick=${openSettings}>${Icon.sliders}Ajustes</button>
+    </aside>
+  `;
+}
+
+function JobRow({ job, active, onSelect, onRemove }) {
+  const status = AGENTS.map((agent) => `${NAME[agent]}: ${statusText(job, agent).toLowerCase()}`).join(". ");
+  // El punto de la U se llena cuando lo que han hecho ya está en el proyecto.
+  const joined =
+    AGENTS.some((agent) => job[agent].report?.changed_files) && AGENTS.every((agent) => !job[agent].changes.length);
+  return html`
+    <div class="job">
+      <button aria-current=${active ? "true" : null} title=${job.title} onClick=${onSelect}>
+        <${Mark} claude=${job.claude.status} gpt=${job.gpt.status} joined=${joined} title=${status} />
+        <span class="title">${job.title}</span>
+        <span class="when">${jobState(job)}</span>
+      </button>
+      <button class="quiet remove" aria-label="Borrar el encargo «${job.title}»" onClick=${onRemove}>${Icon.trash}</button>
+    </div>
+  `;
+}
+
+const OpenProject = ({ onOpen }) => html`
+  <div class="bar">
+    <p>
+      <strong>Elige la carpeta en la que vais a trabajar.</strong> Cada IA tendrá su propia copia: tu proyecto no cambia
+      hasta que tú lo digas.
+    </p>
+    <button class="primary" onClick=${onOpen}>Abrir un proyecto</button>
+  </div>
+`;
+
+const PlanBar = ({ plan, planner, empty, onDrop, onStart }) => html`
+  <div class="bar">
+    <p><strong>${NAME[planner]} propone este reparto.</strong> ${plan.summary}</p>
+    <button onClick=${onDrop}>Descartar</button>
+    <button class="primary" disabled=${empty} onClick=${onStart}>Empezar</button>
+  </div>
+`;
+
+const drafts = new Map();
+
+function Composer({ project, info, tools, settings, attempt, select }) {
+  const key = info?.id ?? project.path;
+  const [text, setText] = useState(drafts.get(key)?.text ?? "");
+  const [target, setTarget] = useState(drafts.get(key)?.target ?? "split");
+  const [sending, setSending] = useState(false);
+  const area = useRef();
+  useEffect(() => void drafts.set(key, { text, target }), [text, target]);
+  useEffect(() => {
+    const el = area.current;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+  useEffect(() => area.current.focus(), []);
+
+  const targets = {
+    split: ["Repartir", `${NAME[settings.planner]} propone quién hace qué y luego trabajan a la vez.`],
+    both: ["Las dos", "Hacen lo mismo cada una por su lado, para que elijas."],
+    claude: ["Claude", "Solo lo recibe Claude."],
+    gpt: ["GPT", "Solo lo recibe GPT."],
+  };
+  const needs = AGENTS.includes(target) ? [target] : AGENTS;
+  const missing = tools && needs.find((agent) => tools[agent].state === "missing");
+  const busy = info && needs.find((agent) => info[agent].status === "working" || beingReviewed(info, agent));
+  const why = missing
+    ? `Falta instalar el programa de ${NAME[missing]}.`
+    : busy
+      ? needs.length > 1
+        ? "Espera a que acaben, o escribe solo a la que esté libre."
+        : `Espera a que ${NAME[busy]} acabe, o páralo.`
+      : null;
+  const ready = tools && !why && !sending && text.trim();
+
+  const send = async () => {
+    if (!ready) return;
+    setSending(true);
+    const id = await attempt(() => api.send(project.path, info?.id ?? null, target, text));
+    setSending(false);
+    if (!id) return;
+    setText("");
+    if (!info) {
+      drafts.delete(key);
+      drafts.set(id, { text: "", target });
+      select(id);
+    }
+  };
+  const onKeyDown = (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    send();
+  };
+
+  return html`
+    <form class="composer" onSubmit=${(event) => (event.preventDefault(), send())}>
+      <textarea
+        ref=${area}
+        rows="2"
+        value=${text}
+        aria-label="Mensaje"
+        placeholder=${info ? "Sigue con este encargo" : `¿Qué hay que hacer en ${project.name}?`}
+        onInput=${(event) => setText(event.target.value)}
+        onKeyDown=${onKeyDown}
+      />
+      <div class="controls">
+        <div class="targets" role="radiogroup" aria-label="Para quién">
+          ${Object.entries(targets).map(
+            ([value, [label]]) => html`<label>
+              <input type="radio" name="target" value=${value} checked=${target === value} onChange=${() => setTarget(value)} />
+              <span>${label}</span>
+            </label>`,
+          )}
+        </div>
+        <p class="hint">${why ?? targets[target][1]}</p>
+        <button class="primary" disabled=${!ready}>Enviar</button>
+      </div>
+    </form>
+  `;
+}
+
+const Toast = ({ text, onClose }) => html`
+  <div class="toast" role="alert">
+    <p>${text}</p>
+    ${onClose && html`<button class="quiet" aria-label="Cerrar" onClick=${onClose}>${Icon.close}</button>`}
+  </div>
+`;
+
+render(html`<${App} />`, document.body);

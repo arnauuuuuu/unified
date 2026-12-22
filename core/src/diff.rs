@@ -151,8 +151,16 @@ mod tests {
 
     #[test]
     fn une_totales_y_contenido() {
-        let numstat = ["2\t1\tsrc/a b.rs", "1\t0\tnuevo.txt", "-\t-\tlogo.png", "0\t0\t", "viejo.md", "docs/nuevo.md", ""]
-            .join("\0");
+        let numstat = [
+            "2\t1\tsrc/a b.rs",
+            "1\t0\tnuevo.txt",
+            "-\t-\tlogo.png",
+            "0\t0\t",
+            "viejo.md",
+            "docs/nuevo.md",
+            "",
+        ]
+        .join("\0");
         let patch = "diff --git a/src/a b.rs b/src/a b.rs\nindex 1..2 100644\n--- a/src/a b.rs\n+++ b/src/a b.rs\n\
             @@ -3,3 +3,4 @@ fn main() {\n igual\n-- lista\n+++ suma\n+diff --git falso\n fin\n\
             diff --git a/nuevo.txt b/nuevo.txt\nnew file mode 100644\n--- /dev/null\n+++ b/nuevo.txt\n@@ -0,0 +1 @@\n+hola\n\\ No newline at end of file\n\
@@ -169,8 +177,7 @@ mod tests {
                 ("docs/nuevo.md", Status::Renamed),
             ]
         );
-        let lines: Vec<_> =
-            files[0].lines.iter().map(|l| (l.kind, l.old, l.new, l.text.as_str())).collect();
+        let lines: Vec<_> = files[0].lines.iter().map(|l| (l.kind, l.old, l.new, l.text.as_str())).collect();
         assert_eq!(
             lines,
             [

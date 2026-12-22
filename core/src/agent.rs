@@ -295,6 +295,16 @@ fn spawn(run: &Run, args: &[OsString]) -> std::io::Result<Child> {
     // Grupo propio, para poder parar también lo que lance la IA (servidores, tests…).
     #[cfg(unix)]
     command.process_group(0);
+    // Si Unified muere de golpe, que no se quede trabajando sola. Vale porque la lanza un
+    // hilo que dura tanto como el programa.
+    #[cfg(target_os = "linux")]
+    // SAFETY: prctl solo cambia un ajuste del proceso recién creado.
+    unsafe {
+        command.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
+    }
     #[cfg(windows)]
     command.creation_flags(crate::CREATE_NO_WINDOW);
     command.spawn()

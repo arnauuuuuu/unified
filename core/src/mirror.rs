@@ -26,7 +26,8 @@ use crate::{
 const MIN_GIT: (u32, u32) = (2, 38);
 
 /// En carpetas sin git nadie ha dicho qué ignorar: esto son dependencias y restos de compilar.
-const HEAVY: &str = "node_modules/\n.venv/\nvenv/\n__pycache__/\n.next/\n.nuxt/\n.turbo/\n.gradle/\ntarget/\n";
+const HEAVY: &str =
+    "node_modules/\n.venv/\nvenv/\n__pycache__/\n.next/\n.nuxt/\n.turbo/\n.gradle/\ntarget/\n";
 const MAX_FILES_WITHOUT_GIT: usize = 20_000;
 
 pub struct Mirror {
@@ -52,11 +53,16 @@ pub struct Workspace {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Apply {
-    Done { before: String, after: String },
+    Done {
+        before: String,
+        after: String,
+    },
     /// Ya estaban todos.
     Nothing,
     /// Chocan con lo que hay ahora en estos archivos. No se ha tocado nada.
-    Conflicts { files: Vec<String> },
+    Conflicts {
+        files: Vec<String>,
+    },
 }
 
 impl Mirror {
@@ -197,6 +203,7 @@ impl Mirror {
     /// Lleva el trabajo de la IA al proyecto del usuario, sin hacer commit. Se fusiona con lo
     /// que haya cambiado mientras tanto; si algo choca, no toca nada.
     pub fn apply(&self, workspace: &mut Workspace) -> Result<Apply> {
+        self.record(workspace)?; // También lo que haya tocado el usuario a mano en la copia.
         let unresolved = self.unresolved(workspace)?;
         if !unresolved.is_empty() {
             return Ok(Apply::Conflicts { files: unresolved });
@@ -208,6 +215,7 @@ impl Mirror {
             return Ok(Apply::Conflicts { files: conflicts });
         }
         if merged != tree {
+            self.protect_ignored(&tree, &merged)?;
             self.write_project(&tree, &merged)?;
         }
         let after = self.commit(&merged, &[&before, &workspace.head], "Proyecto con cambios")?;
@@ -231,6 +239,14 @@ impl Mirror {
         self.write_project(&tree, &merged)?;
         let after = self.commit(&merged, &[&now, &target], "Proyecto sin cambios")?;
         Ok(Apply::Done { before: now, after })
+    }
+
+    /// Tira el trabajo de la IA que no esté en el proyecto: su copia vuelve a ser como él.
+    pub fn discard(&self, workspace: &mut Workspace) -> Result<()> {
+        self.record(workspace)?;
+        let project = self.commit(&self.project_tree()?, &[&workspace.base], "Proyecto")?;
+        (workspace.base, workspace.head) = (project.clone(), project);
+        self.checkout(workspace)
     }
 
     pub fn remove(&self, workspace: &Workspace) -> Result<()> {
@@ -295,6 +311,29 @@ impl Mirror {
             .context("No se puede ejecutar git")?;
         ensure!(matches!(added.status.code(), Some(0 | 1)), "git: {}", error_of(&added));
         read(self.git_on_project().arg("write-tree"))
+    }
+
+    /// Git da por prescindible lo que ignora y lo pisaría sin avisar. Pero un `.env` del
+    /// usuario no está guardado en ningún otro sitio.
+    fn protect_ignored(&self, from: &str, to: &str) -> Result<()> {
+        let new = ["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", from, to];
+        let new = String::from_utf8_lossy(&output(self.git().args(new))?.stdout).into_owned();
+        let taken: Vec<_> = new
+            .split('\0')
+            .filter(|file| !file.is_empty() && self.root.join(file).symlink_metadata().is_ok())
+            .collect();
+        if taken.is_empty() {
+            return Ok(());
+        }
+        let ignored = self.git_on_project().args(["check-ignore", "--"]).args(taken).output()?;
+        ensure!(matches!(ignored.status.code(), Some(0 | 1)), "git: {}", error_of(&ignored));
+        let ignored = text(&ignored).replace('\n', ", ");
+        ensure!(
+            ignored.is_empty(),
+            "No se ha pasado nada: pisaría {ignored}, que ya está en tu proyecto y git lo ignora, así que \
+             no se podría recuperar. Cámbialo tú a mano y pide que lo deje fuera."
+        );
+        Ok(())
     }
 
     fn write_project(&self, from: &str, to: &str) -> Result<()> {
@@ -393,6 +432,8 @@ pub fn check_project(project: &Path, data: &Path) -> Result<PathBuf> {
     if dirs::home_dir().as_deref().is_some_and(inside) || inside(data) {
         bail!("Elige la carpeta de un proyecto concreto, no una que contenga toda tu carpeta personal.");
     }
+    let internal = project.components().any(|part| part.as_os_str() == ".git");
+    ensure!(!internal, "Esa carpeta es interna de git. Elige la del proyecto.");
     ensure!(!project.starts_with(data), "Esa carpeta es de Unified. Elige la del proyecto original.");
     Ok(project)
 }
@@ -407,14 +448,18 @@ pub fn check_git() -> Result<()> {
     ensure!(
         found >= MIN_GIT,
         "Tu git es el {}.{} y Unified necesita el {}.{} o posterior. Actualízalo desde https://git-scm.com",
-        found.0, found.1, MIN_GIT.0, MIN_GIT.1
+        found.0,
+        found.1,
+        MIN_GIT.0,
+        MIN_GIT.1
     );
     Ok(())
 }
 
 /// Raíz del repositorio al que pertenece la carpeta, si tiene sentido trabajar sobre él.
 fn repository_of(project: &Path, data: &Path) -> Result<Option<PathBuf>> {
-    let top = git(project).args(["rev-parse", "--show-toplevel"]).output().context("No se puede ejecutar git")?;
+    let top =
+        git(project).args(["rev-parse", "--show-toplevel"]).output().context("No se puede ejecutar git")?;
     if !top.status.success() || top.stdout.is_empty() {
         return Ok(None);
     }
@@ -439,10 +484,14 @@ fn git(dir: &Path) -> Command {
     }
     command.current_dir(dir).env("LC_ALL", "C");
     for role in ["AUTHOR", "COMMITTER"] {
-        command.env(format!("GIT_{role}_NAME"), "Unified").env(format!("GIT_{role}_EMAIL"), "unified@localhost");
+        command
+            .env(format!("GIT_{role}_NAME"), "Unified")
+            .env(format!("GIT_{role}_EMAIL"), "unified@localhost");
     }
     // Rutas sin escapar, rutas largas en Windows y nada de programas de terceros por medio.
-    for option in ["core.quotepath=off", "core.longpaths=true", "core.fsmonitor=false", "core.hooksPath=/dev/null"] {
+    for option in
+        ["core.quotepath=off", "core.longpaths=true", "core.fsmonitor=false", "core.hooksPath=/dev/null"]
+    {
         command.args(["-c", option]);
     }
     crate::hide_window(&mut command);

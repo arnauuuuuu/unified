@@ -10,8 +10,8 @@ use std::{
 use serde_json::Value;
 
 use crate::agent::{
-    Access, Action, ActionKind, ActionState, Failure, FailureKind, Finished, Parser, Run, Update,
-    classify, relative, tail,
+    Access, Action, ActionKind, ActionState, Failure, FailureKind, Finished, Parser, Run, Update, classify,
+    relative, tail,
 };
 
 pub fn args(run: &Run, schema: Option<&Path>) -> Vec<OsString> {
@@ -118,8 +118,7 @@ impl Parser for Events {
             },
             Some("turn.completed") => {
                 let message = std::mem::take(&mut self.last_message);
-                let structured =
-                    self.structured.then(|| serde_json::from_str(&message).ok()).flatten();
+                let structured = self.structured.then(|| serde_json::from_str(&message).ok()).flatten();
                 self.end = Some(Ok(Finished { message, structured }));
                 vec![]
             }

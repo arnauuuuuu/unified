@@ -28,6 +28,8 @@ pub struct Tool {
     pub state: ToolState,
     pub program: Option<PathBuf>,
     pub version: Option<String>,
+    /// Va con una clave de API, que se paga por uso, y no con el plan del usuario.
+    pub api_key: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -75,11 +77,12 @@ async fn find(agent: Agent, settings: &Settings, path: &OsStr) -> Tool {
         text.split_whitespace().find(|word| word.starts_with(|c: char| c.is_ascii_digit())).map(Into::into)
     });
     // Ante la duda se da por buena: si no lo está, el propio programa lo dirá al usarlo.
-    let logged_out = status.is_some_and(|(ok, text)| {
-        !ok && (text.contains("\"loggedIn\": false") || text.contains("Not logged in"))
-    });
+    let (ok, status) = status.unwrap_or((true, String::new()));
+    let says = |words: &[&str]| words.iter().any(|words| status.contains(words));
+    let logged_out = !ok && says(&["\"loggedIn\": false", "Not logged in"]);
     let state = if logged_out { ToolState::LoggedOut } else { ToolState::Ready };
-    Tool { state, program: Some(program), version }
+    let api_key = says(&["\"authMethod\": \"api_key\"", "API key"]);
+    Tool { state, program: Some(program), version, api_key }
 }
 
 /// Ejecuta una consulta rápida y devuelve si fue bien y todo lo que escribió.

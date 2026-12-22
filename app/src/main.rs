@@ -1,0 +1,339 @@
+//! La ventana: pasa las órdenes de la interfaz al motor y sus avisos a la interfaz.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod markdown;
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, UserAttentionType, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_opener::OpenerExt;
+use unified_core::{
+    agent::Agent,
+    diff::FileDiff,
+    engine::{Engine, Event, Target},
+    job::{JobInfo, Status, Task},
+    mirror::Apply,
+    settings::Settings,
+    tools::Tools,
+};
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            match open_engine(handle.clone()) {
+                Ok(engine) => {
+                    app.manage(engine);
+                    WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+                }
+                Err(e) => fatal(&handle, &format!("{e:#}")),
+            }
+            #[cfg(unix)]
+            tauri::async_runtime::spawn(exit_on_signal(handle));
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.try_state::<Engine>().is_some_and(|engine| engine.busy())
+            {
+                api.prevent_close();
+                confirm_close(window.app_handle().clone());
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            start,
+            detect_tools,
+            save_settings,
+            open_project,
+            job,
+            send,
+            start_plan,
+            drop_plan,
+            stop,
+            review,
+            fix,
+            resolve,
+            retry,
+            diff,
+            apply,
+            undo,
+            discard,
+            remove,
+            open_link,
+            open_folder,
+        ])
+        .build(tauri::generate_context!())
+        .expect("no se ha podido abrir la ventana");
+
+    app.run(|app, event| {
+        // Antes de salir se para a las IA. Sin bloquear la ventana, que la necesitan para avisar.
+        if let RunEvent::ExitRequested { api, .. } = event
+            && let Some(engine) = app.try_state::<Engine>()
+            && engine.busy()
+        {
+            api.prevent_exit();
+            let (app, engine) = (app.clone(), engine.inner().clone());
+            tauri::async_runtime::spawn(async move {
+                engine.shutdown().await;
+                app.exit(0);
+            });
+        }
+    });
+}
+
+fn open_engine(app: AppHandle) -> Result<Engine> {
+    let data = match std::env::var_os("UNIFIED_HOME") {
+        Some(dir) => PathBuf::from(dir),
+        None => dirs::home_dir().context("No encuentro tu carpeta personal.")?.join(".unified"),
+    };
+    Engine::open(data, move |event| {
+        if let Event::Job { job } = &event {
+            call_attention(&app, job);
+        }
+        let _ = app.emit("engine", to_view(&event));
+    })
+}
+
+/// Si el usuario está en otra ventana, avisa de que una IA ha acabado.
+fn call_attention(app: &AppHandle, job: &JobInfo) {
+    let waiting = Agent::ALL.iter().any(|a| matches!(job.lane(*a).status, Status::Done | Status::Failed));
+    if let Some(window) = app.get_webview_window("main")
+        && waiting
+        && !window.is_focused().unwrap_or(true)
+    {
+        let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+    }
+}
+
+fn fatal(app: &AppHandle, message: &str) {
+    let dialog =
+        app.dialog().message(message).title("Unified no puede abrirse").kind(MessageDialogKind::Error);
+    let app = app.clone();
+    dialog.show(move |_| app.exit(1));
+}
+
+fn confirm_close(app: AppHandle) {
+    app.dialog()
+        .message("Hay una IA trabajando. Si cierras, se para; lo que lleve hecho se conserva.")
+        .title("¿Cerrar Unified?")
+        .buttons(MessageDialogButtons::OkCancelCustom("Parar y cerrar".into(), "Seguir".into()))
+        .show({
+            let app = app.clone();
+            move |close| {
+                if close {
+                    app.exit(0);
+                }
+            }
+        });
+}
+
+/// Ctrl+C en la terminal o cerrar la sesión del sistema: salir parando antes a las IA.
+#[cfg(unix)]
+async fn exit_on_signal(app: AppHandle) {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (Ok(mut interrupt), Ok(mut terminate), Ok(mut hangup)) =
+        (signal(SignalKind::interrupt()), signal(SignalKind::terminate()), signal(SignalKind::hangup()))
+    else {
+        return;
+    };
+    tokio::select! {
+        _ = interrupt.recv() => {}
+        _ = terminate.recv() => {}
+        _ = hangup.recv() => {}
+    }
+    app.exit(0);
+}
+
+/// Añade a los mensajes su versión en HTML.
+fn to_view(value: &impl Serialize) -> Value {
+    fn walk(value: &mut Value) {
+        match value {
+            Value::Array(items) => items.iter_mut().for_each(walk),
+            Value::Object(fields) => {
+                if matches!(fields.get("type").and_then(Value::as_str), Some("message" | "review"))
+                    && let Some(text) = fields.get("text").and_then(Value::as_str)
+                {
+                    let html = markdown::to_html(text);
+                    fields.insert("html".into(), html.into());
+                }
+                for key in ["entry", "entries"] {
+                    fields.get_mut(key).into_iter().for_each(walk);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut value = serde_json::to_value(value).unwrap_or_default();
+    walk(&mut value);
+    value
+}
+
+// --- Órdenes de la interfaz --------------------------------------------------------------
+// Son asíncronas aunque no esperen a nada: así no paran la ventana mientras se atienden.
+
+type Answer<T> = Result<T, String>;
+
+fn explain(e: anyhow::Error) -> String {
+    format!("{e:#}")
+}
+
+#[derive(Serialize)]
+struct Project {
+    path: PathBuf,
+    name: String,
+    jobs: Vec<JobInfo>,
+}
+
+fn view_project(engine: &Engine, path: PathBuf) -> Project {
+    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+    Project { name, jobs: engine.jobs(&path), path }
+}
+
+#[tauri::command]
+async fn start(engine: State<'_, Engine>) -> Answer<Value> {
+    let settings = engine.settings();
+    let project = settings.last_project.clone().filter(|path| path.is_dir());
+    let project = project.map(|path| view_project(&engine, path));
+    Ok(json!({ "settings": settings, "project": project, "projects": engine.projects() }))
+}
+
+#[tauri::command]
+async fn detect_tools(engine: State<'_, Engine>) -> Answer<Tools> {
+    Ok(engine.detect_tools().await)
+}
+
+#[tauri::command]
+async fn save_settings(engine: State<'_, Engine>, settings: Settings) -> Answer<()> {
+    engine.save_settings(settings).map_err(explain)
+}
+
+/// Sin `path`, pregunta qué carpeta abrir. Devuelve `null` si el usuario se arrepiente.
+#[tauri::command]
+async fn open_project(
+    app: AppHandle,
+    engine: State<'_, Engine>,
+    path: Option<PathBuf>,
+) -> Answer<Option<Project>> {
+    let path = match path {
+        Some(path) => path,
+        None => {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            app.dialog().file().set_title("Elige la carpeta del proyecto").pick_folder(move |folder| {
+                let _ = tx.send(folder);
+            });
+            match rx.await.ok().flatten().and_then(|folder| folder.into_path().ok()) {
+                Some(path) => path,
+                None => return Ok(None),
+            }
+        }
+    };
+    let path = engine.open_project(&path).map_err(explain)?;
+    Ok(Some(view_project(&engine, path)))
+}
+
+#[tauri::command]
+async fn job(engine: State<'_, Engine>, id: String) -> Answer<Value> {
+    engine.job(&id).map(|job| to_view(&job)).map_err(explain)
+}
+
+#[tauri::command]
+async fn send(
+    engine: State<'_, Engine>,
+    project: PathBuf,
+    job: Option<String>,
+    target: Target,
+    text: String,
+) -> Answer<String> {
+    engine.send(&project, job.as_deref(), target, &text).map_err(explain)
+}
+
+#[tauri::command]
+async fn start_plan(engine: State<'_, Engine>, id: String, tasks: Vec<Task>) -> Answer<()> {
+    engine.start_plan(&id, tasks).map_err(explain)
+}
+
+#[tauri::command]
+async fn drop_plan(engine: State<'_, Engine>, id: String) -> Answer<()> {
+    engine.drop_plan(&id).map_err(explain)
+}
+
+#[tauri::command]
+async fn stop(engine: State<'_, Engine>, id: String, agent: Option<Agent>) -> Answer<()> {
+    engine.stop(&id, agent);
+    Ok(())
+}
+
+#[tauri::command]
+async fn review(engine: State<'_, Engine>, id: String, author: Agent) -> Answer<()> {
+    engine.review(&id, author).map_err(explain)
+}
+
+#[tauri::command]
+async fn fix(engine: State<'_, Engine>, id: String, reviewer: Agent) -> Answer<()> {
+    engine.fix(&id, reviewer).map_err(explain)
+}
+
+#[tauri::command]
+async fn resolve(engine: State<'_, Engine>, id: String, agent: Agent) -> Answer<()> {
+    engine.resolve(&id, agent).map_err(explain)
+}
+
+#[tauri::command]
+async fn retry(engine: State<'_, Engine>, id: String, agent: Agent, hand_over: bool) -> Answer<()> {
+    engine.retry(&id, agent, hand_over).map_err(explain)
+}
+
+#[tauri::command]
+async fn diff(
+    engine: State<'_, Engine>,
+    id: String,
+    agent: Agent,
+    entry: Option<u64>,
+) -> Answer<Vec<FileDiff>> {
+    engine.diff(&id, agent, entry).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn apply(engine: State<'_, Engine>, id: String, agent: Agent) -> Answer<Apply> {
+    engine.apply(&id, agent).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn undo(engine: State<'_, Engine>, id: String, entry: u64) -> Answer<Apply> {
+    engine.undo(&id, entry).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn discard(engine: State<'_, Engine>, id: String, agent: Agent) -> Answer<()> {
+    engine.discard(&id, agent).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn remove(engine: State<'_, Engine>, id: String) -> Answer<()> {
+    engine.remove(&id).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn open_link(app: AppHandle, url: String) -> Answer<()> {
+    if !markdown::is_web(&url.as_str().into()) {
+        return Err("Solo se abren enlaces web.".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Abre en el explorador de archivos el proyecto o la copia de una IA.
+#[tauri::command]
+async fn open_folder(app: AppHandle, engine: State<'_, Engine>, id: String, agent: Agent) -> Answer<()> {
+    let job = engine.job(&id).map_err(explain)?;
+    let workspace = job.info.lane(agent).workspace.as_ref().ok_or("Todavía no tiene copia.")?;
+    let dir: &Path = &workspace.dir;
+    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}

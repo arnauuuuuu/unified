@@ -32,6 +32,7 @@ pub struct JobInfo {
 
 /// Una de las dos IA dentro de un encargo.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Lane {
     pub status: Status,
     /// Cuándo empezó a trabajar, en milisegundos.
@@ -44,6 +45,8 @@ pub struct Lane {
     pub workspace: Option<Workspace>,
     pub session: Option<String>,
     pub report: Option<Report>,
+    /// El usuario ha descartado sus cambios y ella aún no lo sabe.
+    pub discarded: bool,
     /// Hasta qué informe de la otra está al corriente.
     pub heard: u64,
 }
@@ -70,13 +73,27 @@ pub struct Report {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Order {
     /// Un mensaje del usuario. `shared`: la otra ha recibido el mismo, para comparar.
-    Message { text: String, shared: bool },
-    Plan { request: String },
-    Tasks { request: String, mine: Vec<Task>, theirs: Vec<Task> },
+    Message {
+        text: String,
+        shared: bool,
+    },
+    Plan {
+        request: String,
+    },
+    Tasks {
+        request: String,
+        mine: Vec<Task>,
+        theirs: Vec<Task>,
+    },
     /// Revisar los cambios de la otra, que son los que hay desde `base`.
-    Review { request: String, base: String },
+    Review {
+        request: String,
+        base: String,
+    },
     /// Corregir lo que encontró la otra.
-    Fix { review: String },
+    Fix {
+        review: String,
+    },
     /// Resolver el choque con lo que ya hay en el proyecto.
     Resolve,
 }
@@ -117,15 +134,30 @@ pub struct Entry {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Content {
-    Request { text: String },
-    Tasks { tasks: Vec<Task> },
-    Message { text: String },
+    Request {
+        text: String,
+    },
+    Tasks {
+        tasks: Vec<Task>,
+    },
+    Message {
+        text: String,
+    },
     Action(Action),
-    Notice { text: String },
+    Notice {
+        text: String,
+    },
     /// Lo que piensa esta IA del trabajo de la otra.
-    Review { text: String },
+    Review {
+        text: String,
+    },
     /// Cambios llevados al proyecto del usuario.
-    Applied { before: String, after: String, files: usize, undone: bool },
+    Applied {
+        before: String,
+        after: String,
+        files: usize,
+        undone: bool,
+    },
     Failure(Failure),
 }
 

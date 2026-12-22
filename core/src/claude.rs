@@ -7,8 +7,8 @@ use std::{ffi::OsString, path::PathBuf};
 use serde_json::Value;
 
 use crate::agent::{
-    Access, Action, ActionKind, ActionState, Failure, FailureKind, Finished, Parser, Run, Update,
-    classify, relative, tail,
+    Access, Action, ActionKind, ActionState, Failure, FailureKind, Finished, Parser, Run, Update, classify,
+    relative, tail,
 };
 
 /// `auto`: usar el modo automático, en el que Claude Code revisa cada acción antes de
