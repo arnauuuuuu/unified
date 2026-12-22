@@ -5,15 +5,22 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::{agent::Agent, disk};
+use crate::{
+    agent::{Agent, Each},
+    disk,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub claude: AgentSettings,
-    pub gpt: AgentSettings,
-    /// Quién propone el reparto de tareas.
+    #[serde(flatten)]
+    pub agents: Each<AgentSettings>,
+    /// Las que el usuario tiene y quiere usar.
+    pub team: Vec<Agent>,
+    /// Quién propone el reparto de tareas, si está entre las que van a trabajar.
     pub planner: Agent,
+    /// Una IA en el ordenador del usuario, que dice gratis si merece la pena repartir.
+    pub local: Option<Local>,
     /// Enseñar el reparto y esperar el visto bueno antes de empezar.
     pub confirm_plan: bool,
     /// Archivos que git ignora pero que hacen falta para trabajar (`.env`…).
@@ -34,19 +41,20 @@ pub struct AgentSettings {
     pub program: Option<PathBuf>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Local {
+    /// Dirección del programa que la tiene, como `http://localhost:11434`.
+    pub url: String,
+    pub model: String,
+}
+
 impl Default for Settings {
     fn default() -> Self {
-        let strengths = |text: &str| AgentSettings { strengths: text.into(), ..Default::default() };
         Self {
-            claude: strengths(
-                "Diseñar la solución y los cambios que cruzan muchos archivos. Interfaz, textos y \
-                 documentación. Refactorizar sin romper nada.",
-            ),
-            gpt: strengths(
-                "Lógica y algoritmos delicados. Dar con la causa de errores difíciles. Pruebas \
-                 automáticas, rendimiento y seguridad.",
-            ),
+            agents: Each::default(),
+            team: vec![Agent::Claude, Agent::Gpt],
             planner: Agent::Claude,
+            local: None,
             confirm_plan: true,
             copy: [".env", ".env.local", ".claude/settings.local.json"].map(Into::into).into(),
             link: ["node_modules", ".venv"].map(Into::into).into(),
@@ -55,12 +63,40 @@ impl Default for Settings {
     }
 }
 
+impl Default for Each<AgentSettings> {
+    fn default() -> Self {
+        Self::new(|agent| {
+            let strengths = match agent {
+                Agent::Claude => {
+                    "Diseñar la solución y los cambios que cruzan muchos archivos. Interfaz, textos y \
+                     documentación. Refactorizar sin romper nada."
+                }
+                Agent::Gpt => {
+                    "Lógica y algoritmos delicados. Dar con la causa de errores difíciles. Pruebas \
+                     automáticas, rendimiento y seguridad."
+                }
+                Agent::Gemini => {
+                    "Entender de una vez proyectos muy grandes. Trabajar a partir de imágenes y diseños. \
+                     Buscar en internet."
+                }
+                Agent::Grok => {
+                    "Ir rápido en cambios pequeños y bien definidos. Estar al día de lo que ha salido hace \
+                     poco."
+                }
+                Agent::Kimi => "Páginas e interfaces vistosas. Tareas largas de muchos pasos parecidos.",
+                Agent::Mistral => {
+                    "Cambios concretos, scripts y traducciones, sobre todo entre lenguas europeas."
+                }
+            };
+            AgentSettings { strengths: strengths.into(), ..Default::default() }
+        })
+    }
+}
+
 impl Settings {
-    pub fn of(&self, agent: Agent) -> &AgentSettings {
-        match agent {
-            Agent::Claude => &self.claude,
-            Agent::Gpt => &self.gpt,
-        }
+    /// Quién reparte cuando van a trabajar estas.
+    pub fn planner_among(&self, team: &[Agent]) -> Agent {
+        if team.contains(&self.planner) { self.planner } else { *team.first().unwrap_or(&self.planner) }
     }
 
     pub fn load(file: &Path) -> Result<Self> {
@@ -74,5 +110,25 @@ impl Settings {
 
     pub fn save(&self, file: &Path) -> Result<()> {
         disk::write(file, &serde_json::to_vec_pretty(self)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abre_los_ajustes_de_la_primera_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ajustes.json");
+        let old = r#"{"claude":{"strengths":"Lo mío"},"gpt":{"model":"gpt-6"},"planner":"gpt"}"#;
+        std::fs::write(&file, old).unwrap();
+        let settings = Settings::load(&file).unwrap();
+        assert_eq!(settings.team, [Agent::Claude, Agent::Gpt], "las demás no salen si no se piden");
+        assert_eq!(settings.agents.claude.strengths, "Lo mío");
+        assert_eq!(settings.agents.gpt.model.as_deref(), Some("gpt-6"));
+        assert_eq!(settings.agents.grok, Each::<AgentSettings>::default().grok);
+        settings.save(&file).unwrap();
+        assert_eq!(Settings::load(&file).unwrap(), settings);
     }
 }

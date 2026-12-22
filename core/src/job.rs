@@ -3,9 +3,10 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::{
-    agent::{Action, Agent, Failure},
+    agent::{Action, Agent, Each, Failure},
     diff::FileChange,
     mirror::Workspace,
 };
@@ -24,20 +25,20 @@ pub struct JobInfo {
     pub id: String,
     pub project: PathBuf,
     pub title: String,
-    pub claude: Lane,
-    pub gpt: Lane,
+    #[serde(flatten)]
+    pub lanes: Each<Lane>,
     /// Reparto a la espera del visto bueno del usuario.
     pub plan: Option<Plan>,
 }
 
-/// Una de las dos IA dentro de un encargo.
+/// Lo que lleva una IA dentro de un encargo.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Lane {
     pub status: Status,
     /// Cuándo empezó a trabajar, en milisegundos.
     pub since: u64,
-    /// Lo último que se le pidió, para poder repetirlo o pasárselo a la otra.
+    /// Lo último que se le pidió, para poder repetirlo o pasárselo a otra.
     pub order: Option<Order>,
     pub failure: Option<Failure>,
     /// Cambios que aún no están en el proyecto del usuario.
@@ -47,8 +48,14 @@ pub struct Lane {
     pub report: Option<Report>,
     /// El usuario ha descartado sus cambios y ella aún no lo sabe.
     pub discarded: bool,
-    /// Hasta qué informe de la otra está al corriente.
+    /// Hasta cuándo está al corriente de lo que han contado las demás.
     pub heard: u64,
+}
+
+impl Default for Each<Lane> {
+    fn default() -> Self {
+        Self::new(|_| Lane::default())
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,27 +79,34 @@ pub struct Report {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Order {
-    /// Un mensaje del usuario. `shared`: la otra ha recibido el mismo, para comparar.
+    /// Un mensaje del usuario. `peers`: las que han recibido el mismo, para comparar.
     Message {
         text: String,
-        shared: bool,
+        peers: Vec<Agent>,
     },
+    /// Proponer cómo repartirlo entre las de `team`.
     Plan {
         request: String,
+        team: Vec<Agent>,
+        /// El usuario quiere que trabajen todas, aunque bastara con menos.
+        #[serde(default)]
+        all: bool,
     },
     Tasks {
         request: String,
         mine: Vec<Task>,
         theirs: Vec<Task>,
     },
-    /// Revisar los cambios de la otra, que son los que hay desde `base`.
+    /// Revisar los cambios de `author`, que son los que hay desde `base`.
     Review {
         request: String,
         base: String,
+        author: Agent,
     },
-    /// Corregir lo que encontró la otra.
+    /// Corregir lo que encontró `reviewer`.
     Fix {
         review: String,
+        reviewer: Agent,
     },
     /// Resolver el choque con lo que ya hay en el proyecto.
     Resolve,
@@ -111,6 +125,9 @@ pub struct Plan {
     pub tasks: Vec<Task>,
     #[serde(default)]
     pub request: String,
+    /// Entre quiénes se podía repartir.
+    #[serde(default)]
+    pub team: Vec<Agent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -124,7 +141,7 @@ pub struct Task {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
     pub id: u64,
-    /// De quién es. `None`: de las dos.
+    /// De quién es. `None`: de todas.
     pub lane: Option<Agent>,
     pub at: u64,
     #[serde(flatten)]
@@ -136,6 +153,7 @@ pub struct Entry {
 pub enum Content {
     Request {
         text: String,
+        to: Vec<Agent>,
     },
     Tasks {
         tasks: Vec<Task>,
@@ -147,9 +165,10 @@ pub enum Content {
     Notice {
         text: String,
     },
-    /// Lo que piensa esta IA del trabajo de la otra.
+    /// Lo que piensa esta IA del trabajo de `author`.
     Review {
         text: String,
+        author: Agent,
     },
     /// Cambios llevados al proyecto del usuario.
     Applied {
@@ -161,18 +180,76 @@ pub enum Content {
     Failure(Failure),
 }
 
-impl JobInfo {
-    pub fn lane(&self, agent: Agent) -> &Lane {
-        match agent {
-            Agent::Claude => &self.claude,
-            Agent::Gpt => &self.gpt,
+/// Pone al día un encargo guardado por Unified 0.1, en el que solo podían estar Claude y GPT.
+pub fn upgrade(job: &mut Value) {
+    let other = |agent: &str| if agent == "claude" { "gpt" } else { "claude" };
+    let both = json!(["claude", "gpt"]);
+    let add = |place: &mut Value, key: &str, value: Value| {
+        if place.get(key).is_none() {
+            place[key] = value;
+        }
+    };
+    for agent in ["claude", "gpt"] {
+        let order = &mut job[agent]["order"];
+        match order["type"].as_str() {
+            Some("message") => {
+                let peers = if order["shared"] == true { json!([other(agent)]) } else { json!([]) };
+                add(order, "peers", peers);
+            }
+            Some("plan") => add(order, "team", both.clone()),
+            Some("review") => add(order, "author", json!(other(agent))),
+            Some("fix") => add(order, "reviewer", json!(other(agent))),
+            _ => {}
         }
     }
-
-    pub fn lane_mut(&mut self, agent: Agent) -> &mut Lane {
-        match agent {
-            Agent::Claude => &mut self.claude,
-            Agent::Gpt => &mut self.gpt,
+    if job["plan"].is_object() {
+        add(&mut job["plan"], "team", both.clone());
+    }
+    for entry in job["entries"].as_array_mut().into_iter().flatten() {
+        let lane = entry["lane"].as_str().map(str::to_owned);
+        match (entry["type"].as_str(), lane) {
+            (Some("request"), lane) => add(entry, "to", lane.map_or(both.clone(), |lane| json!([lane]))),
+            (Some("review"), Some(lane)) => add(entry, "author", json!(other(&lane))),
+            _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abre_los_encargos_de_la_primera_version() {
+        let lane = |order: Value| json!({ "status": "done", "since": 5, "order": order, "session": "s" });
+        let mut saved = json!({
+            "id": "1", "project": "/tienda", "title": "Una tienda",
+            "claude": lane(json!({ "type": "message", "text": "Hola", "shared": true })),
+            "gpt": lane(json!({ "type": "review", "request": "Hola", "base": "abc" })),
+            "plan": { "summary": "Así", "tasks": [], "request": "Hola" },
+            "entries": [
+                { "id": 1, "lane": null, "at": 1, "type": "request", "text": "Hola" },
+                { "id": 2, "lane": "claude", "at": 2, "type": "request", "text": "Sigue" },
+                { "id": 3, "lane": "gpt", "at": 3, "type": "review", "text": "Todo bien." }
+            ]
+        });
+        upgrade(&mut saved);
+        let job: Job = serde_json::from_value(saved.clone()).unwrap();
+        let (claude, gpt) = (Agent::Claude, Agent::Gpt);
+        let order = |agent: Agent| job.info.lanes[agent].order.clone().unwrap();
+        assert_eq!(order(claude), Order::Message { text: "Hola".into(), peers: vec![gpt] });
+        assert!(matches!(order(gpt), Order::Review { author: Agent::Claude, .. }));
+        assert_eq!(job.info.plan.as_ref().unwrap().team, [claude, gpt]);
+        let contents: Vec<_> = job.entries.iter().map(|entry| entry.content.clone()).collect();
+        assert_eq!(contents[0], Content::Request { text: "Hola".into(), to: vec![claude, gpt] });
+        assert_eq!(contents[1], Content::Request { text: "Sigue".into(), to: vec![claude] });
+        assert_eq!(contents[2], Content::Review { text: "Todo bien.".into(), author: claude });
+        assert_eq!(job.info.lanes[Agent::Kimi].status, Status::Idle);
+
+        // Una vez al día no cambia nada, y se guarda y se lee igual.
+        let again = serde_json::to_value(&job).unwrap();
+        let mut upgraded = again.clone();
+        upgrade(&mut upgraded);
+        assert_eq!(upgraded, again);
     }
 }

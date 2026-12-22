@@ -11,17 +11,26 @@ use std::{
 
 use serde::Serialize;
 
-use crate::{agent::Agent, settings::Settings};
+use crate::{
+    agent::{Agent, Each},
+    settings::Settings,
+};
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Tools {
-    pub claude: Tool,
-    pub gpt: Tool,
+    #[serde(flatten)]
+    pub agents: Each<Tool>,
     /// Qué pasa con git, si pasa algo. Sin él no se pueden separar las copias.
     pub git_problem: Option<String>,
     /// PATH completo del usuario, no el recortado que reciben las apps de escritorio.
     #[serde(skip)]
     pub path: OsString,
+}
+
+impl Default for Each<Tool> {
+    fn default() -> Self {
+        Self::new(|_| Tool::default())
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -43,58 +52,85 @@ pub enum ToolState {
 }
 
 impl Tools {
-    pub fn of(&self, agent: Agent) -> &Tool {
-        match agent {
-            Agent::Claude => &self.claude,
-            Agent::Gpt => &self.gpt,
-        }
-    }
-
     pub async fn detect(settings: &Settings) -> Self {
         let path = user_path().await;
-        let (claude, gpt) =
-            tokio::join!(find(Agent::Claude, settings, &path), find(Agent::Gpt, settings, &path));
+        let one = |agent| find(agent, settings, &path);
+        let (claude, gpt, gemini, grok, kimi, mistral) = tokio::join!(
+            one(Agent::Claude),
+            one(Agent::Gpt),
+            one(Agent::Gemini),
+            one(Agent::Grok),
+            one(Agent::Kimi),
+            one(Agent::Mistral)
+        );
         let git_problem = crate::mirror::check_git().err().map(|e| e.to_string());
-        Self { claude, gpt, git_problem, path }
+        Self { agents: Each { claude, gpt, gemini, grok, kimi, mistral }, git_problem, path }
     }
 }
 
 async fn find(agent: Agent, settings: &Settings, path: &OsStr) -> Tool {
-    let program = match &settings.of(agent).program {
+    let program = match &settings.agents[agent].program {
         Some(program) => program.is_file().then(|| program.clone()),
         // `which` también encuentra los `.cmd` que instala npm en Windows.
         None => which::which_in(agent.program(), Some(path), ".").ok(),
     };
     let Some(program) = program else { return Tool::default() };
+    let found = Tool { state: ToolState::Ready, program: Some(program.clone()), ..Tool::default() };
+    // De las que el usuario no usa basta con saber que están: no se les pregunta nada.
+    if !settings.team.contains(&agent) {
+        return found;
+    }
 
-    let status_args: &[&str] = match agent {
-        Agent::Claude => &["auth", "status", "--json"],
-        Agent::Gpt => &["login", "status"],
+    let status_args: Option<&[&str]> = match agent {
+        Agent::Claude => Some(&["auth", "status", "--json"]),
+        Agent::Gpt => Some(&["login", "status"]),
+        Agent::Gemini | Agent::Grok => Some(&["models"]),
+        Agent::Kimi => Some(&["provider", "list"]),
+        // No tiene cómo preguntárselo deprisa. Si no tiene sesión, lo dice al usarla.
+        Agent::Mistral => None,
     };
-    let (version, status) =
-        tokio::join!(ask(&program, &["--version"], path), ask(&program, status_args, path));
-    // "2.1.355 (Claude Code)" y "codex-cli 0.179.0"
-    let version = version.and_then(|(_, text)| {
-        text.split_whitespace().find(|word| word.starts_with(|c: char| c.is_ascii_digit())).map(Into::into)
-    });
+    let status = async { ask(&program, status_args?, path).await };
+    let (version, status) = tokio::join!(ask(&program, &["--version"], path), status);
+    let version = version.and_then(|text| version_in(&text));
     // Ante la duda se da por buena: si no lo está, el propio programa lo dirá al usarlo.
-    let (ok, status) = status.unwrap_or((true, String::new()));
-    let says = |words: &[&str]| words.iter().any(|words| status.contains(words));
-    let logged_out = !ok && says(&["\"loggedIn\": false", "Not logged in"]);
-    let state = if logged_out { ToolState::LoggedOut } else { ToolState::Ready };
-    let api_key = says(&["\"authMethod\": \"api_key\"", "API key"]);
-    Tool { state, program: Some(program), version, api_key }
+    let status = status.unwrap_or_default();
+    let state = if logged_out(&status) { ToolState::LoggedOut } else { ToolState::Ready };
+    Tool { state, version, api_key: uses_api_key(agent, &status), ..found }
 }
 
-/// Ejecuta una consulta rápida y devuelve si fue bien y todo lo que escribió.
-async fn ask(program: &PathBuf, args: &[&str], path: &OsStr) -> Option<(bool, String)> {
+/// "2.1.355 (Claude Code)", "codex-cli 0.179.0", "grok 1.0.118 (679acdc20aa7)"…
+fn version_in(text: &str) -> Option<String> {
+    text.split_whitespace().find(|word| word.starts_with(|c: char| c.is_ascii_digit())).map(Into::into)
+}
+
+fn logged_out(status: &str) -> bool {
+    let words = [
+        "\"loggedIn\": false",
+        "Not logged in",
+        "Please sign in",
+        "You are not authenticated",
+        "No providers configured",
+    ];
+    words.iter().any(|words| status.contains(words))
+}
+
+fn uses_api_key(agent: Agent, status: &str) -> bool {
+    let words = ["\"authMethod\": \"api_key\"", "API key", "XAI_API_KEY"];
+    let listed = |word: &str| status.contains(word);
+    // La cuenta de Kimi sale en su lista con este nombre; lo demás que haya va con clave.
+    let kimi = agent == Agent::Kimi && listed("type=") && !listed("managed:kimi-code");
+    kimi || words.iter().any(|word| listed(word))
+}
+
+/// Ejecuta una consulta rápida y devuelve todo lo que escribió.
+async fn ask(program: &PathBuf, args: &[&str], path: &OsStr) -> Option<String> {
     let mut command = tokio::process::Command::new(program);
     command.args(args).env("PATH", path).stdin(Stdio::null()).kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(crate::CREATE_NO_WINDOW);
     let output = tokio::time::timeout(Duration::from_secs(15), command.output()).await.ok()?.ok()?;
     let text = [output.stdout, output.stderr].concat();
-    Some((output.status.success(), String::from_utf8_lossy(&text).into_owned()))
+    Some(String::from_utf8_lossy(&text).into_owned())
 }
 
 /// Dónde está git. Mientras no esté se vuelve a buscar: puede que lo estén instalando.
@@ -133,9 +169,10 @@ fn known_path(shell: Option<OsString>) -> OsString {
         // `components` pone las barras de cada sistema: en Windows, `.local\bin`.
         dirs.extend(places.iter().map(|place| base.join(place).components().collect::<PathBuf>()));
     };
-    add(dirs::home_dir(), &[".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin"]);
+    let home = [".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin", ".grok/bin", ".kimi-code/bin"];
+    add(dirs::home_dir(), &home);
     if cfg!(windows) {
-        add(dirs::data_local_dir(), &["Programs/OpenAI/Codex/bin"]);
+        add(dirs::data_local_dir(), &["Programs/OpenAI/Codex/bin", "agy/bin"]);
         add(dirs::config_dir(), &["npm"]);
         add(std::env::var_os("ProgramFiles").map(Into::into), &["Git/cmd"]);
     }
@@ -159,4 +196,45 @@ async fn shell_path() -> Option<OsString> {
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let path = text.rsplit_once("<<")?.1.split_once(">>")?.0;
     Some(path.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Respuestas reales de cada programa.
+    #[test]
+    fn sabe_quien_tiene_la_sesion_iniciada() {
+        for (text, version) in [
+            ("2.1.355 (Claude Code)", "2.1.355"),
+            ("codex-cli 0.179.0\n", "0.179.0"),
+            ("grok 1.0.118 (679acdc20aa7)", "1.0.118"),
+            ("vibe-acp 3.2.7", "3.2.7"),
+        ] {
+            assert_eq!(version_in(text).as_deref(), Some(version));
+        }
+        for text in [
+            "{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\"\n}",
+            "Not logged in",
+            "Error: Please sign in to view available models. Launch the CLI without arguments to sign in.",
+            "You are not authenticated.\n\nDefault model: grok-4.6",
+            "(node:9764) ExperimentalWarning: SQLite is an experimental feature\nNo providers configured.",
+        ] {
+            assert!(logged_out(text), "{text}");
+        }
+        for (agent, text, api_key) in [
+            (Agent::Claude, "{ \"loggedIn\": true, \"authMethod\": \"claude.ai\" }", false),
+            (Agent::Claude, "{ \"loggedIn\": true, \"authMethod\": \"api_key\" }", true),
+            (Agent::Gpt, "Logged in using ChatGPT", false),
+            (Agent::Gpt, "Logged in using an API key - sk-…", true),
+            (Agent::Grok, "You are logged in with grok.com.\nDefault model: grok-4.6", false),
+            (Agent::Grok, "You are using XAI_API_KEY.", true),
+            (Agent::Kimi, "managed:kimi-code  type=kimi  models=3\nmio  type=openai  models=2", false),
+            (Agent::Kimi, "mio  type=openai  models=2  source=inline", true),
+            (Agent::Kimi, "", false),
+        ] {
+            assert!(!logged_out(text), "{text}");
+            assert_eq!(uses_api_key(agent, text), api_key, "{text}");
+        }
+    }
 }
