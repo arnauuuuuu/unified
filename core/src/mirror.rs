@@ -87,7 +87,13 @@ impl Mirror {
         let prefix = project.strip_prefix(&root).context("carpeta fuera del repositorio")?.to_owned();
         let name = root.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let id = fnv1a(root.as_os_str().as_encoded_bytes());
-        let git_dir = data.join("espejos").join(format!("{name}-{id:016x}"));
+        let home = data.join("espejos").join(format!("{name}-{id:016x}"));
+        // En un `.git`, como cualquier repositorio: Claude Code no se fía de las copias que
+        // cuelgan de otro sitio, y al revisar no le deja ni ver los cambios.
+        let git_dir = home.join(".git");
+        if home.join("HEAD").exists() {
+            upgrade(&home, &git_dir).context("No se han podido poner al día las copias")?;
+        }
         let mirror = Self { git_dir, root, prefix, in_git };
         if !mirror.git_dir.join("HEAD").exists() {
             mirror.init()?;
@@ -323,7 +329,7 @@ impl Mirror {
 
     /// Borra el espejo entero, cuando ya no queda ninguna copia.
     pub fn delete(&self) -> Result<()> {
-        disk::remove_dir(&self.git_dir)
+        disk::remove_dir(self.git_dir.parent().context("espejo sin carpeta")?)
     }
 
     // --- Piezas de git ---------------------------------------------------------------
@@ -510,6 +516,22 @@ impl Mirror {
         );
         Ok(())
     }
+}
+
+/// Unified 0.1 no guardaba los espejos en un `.git`: mete en él todo lo de `old`. `HEAD` se
+/// quita lo último, así que si se queda a medias se termina la próxima vez.
+fn upgrade(old: &Path, git_dir: &Path) -> Result<()> {
+    fs::create_dir_all(git_dir)?;
+    for entry in fs::read_dir(old)? {
+        let entry = entry?;
+        if entry.file_name() != ".git" && entry.file_name() != "HEAD" {
+            fs::rename(entry.path(), git_dir.join(entry.file_name()))?;
+        }
+    }
+    fs::copy(old.join("HEAD"), git_dir.join("HEAD"))?;
+    // Les dice a las copias dónde está ahora. Se queja si falta alguna, pero arregla las demás.
+    git(git_dir).env("GIT_DIR", git_dir).args(["worktree", "repair"]).output()?;
+    Ok(fs::remove_file(old.join("HEAD"))?)
 }
 
 /// Comprueba que la carpeta puede ser un proyecto y devuelve su ruta definitiva.
