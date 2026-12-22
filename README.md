@@ -84,14 +84,7 @@ Las pruebas del motor usan git de verdad y dos IA de mentira (`core/tests/ia-de-
 cargo test --workspace
 ```
 
-Para publicar una versión, cambia `version` en `Cargo.toml` y sube una etiqueta con ese número. GitHub hace los instaladores de Windows y Mac y los deja en [Releases](https://github.com/arnauuuuuu/unified/releases):
-
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-Mientras el repositorio sea privado, cada versión gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 15 de Windows y 4 de Mac, 0,40 dólares de los que incluye tu plan.
+Para publicar una versión, cambia `version` en `Cargo.toml`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows y Mac y los deja en [Releases](https://github.com/arnauuuuuu/unified/releases). Mientras el repositorio sea privado, cada vez gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 12 de Windows y 4 de Mac, que son 0,40 dólares de los que incluye tu plan.
 
 Para hacer el instalador en tu ordenador, con [Node.js](https://nodejs.org) a mano:
 
