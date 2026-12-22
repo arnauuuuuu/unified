@@ -388,7 +388,8 @@ async fn a_las_que_no_se_usan_no_se_les_pregunta_nada() {
     let asked = |who: &str| fs::read_to_string(scene.dir.join(format!("{who}.llamadas"))).unwrap_or_default();
     assert!(asked("claude").contains("auth status") && asked("gpt").contains("login status"));
     assert_eq!(["gemini", "grok", "kimi", "mistral"].map(asked), [""; 4]);
-    assert!(scene.engine.tools().agents.grok.program.is_some(), "pero se sabe que están");
+    let grok = scene.engine.tools().agents.grok;
+    assert_eq!((grok.state, grok.program.is_some()), (ToolState::Unchecked, true), "pero se sabe que está");
 
     let mut settings = scene.engine.settings();
     settings.team = vec![Agent::Grok, Agent::Claude, Agent::Grok];

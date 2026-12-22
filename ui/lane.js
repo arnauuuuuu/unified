@@ -66,7 +66,7 @@ export function Lane({ agent, team, info, entries, tool, strengths, proposal, co
       <div class="flow" ref=${flow} tabindex="-1">
         ${blocks.map((block, index) => html`<div class="block" key=${block.id}>${view(block, index)}</div>`)}
         ${!info && tool?.state === "ready" && html`<${Strengths} text=${strengths} act=${act} />`}
-        ${!info && tool && tool.state !== "ready" && html`<${Setup} agent=${agent} tool=${tool} act=${act} />`}
+        ${!info && ["missing", "logged_out"].includes(tool?.state) && html`<${Setup} agent=${agent} tool=${tool} act=${act} />`}
         ${proposal && html`<${Proposal} ...${{ agent, team: info.plan.team, proposal, act }} />`}
       </div>
       ${lane?.changes.length > 0 && html`<${Changes} ...${{ agent, others, info, conflicts, act }} />`}

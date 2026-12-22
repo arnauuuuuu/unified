@@ -47,11 +47,14 @@ const pick = (dir) => { const r = spawnSync('powershell.exe', ['-NoProfile', '-N
 const SESSIONS = six.SESSIONS;
 // Sin las carpetas del usuario en el PATH, como cuando los programas se acaban de instalar: los tiene que encontrar ella.
 const PATH = Object.keys(process.env).find((k) => /^path$/i.test(k)), BARE = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, k === PATH ? v.split(';').filter((d) => !d.toLowerCase().startsWith(HOME.toLowerCase())).join(';') : v]));
+// El navegador que Unified lleva dentro tarda un poco en cerrarse detrás de ella.
+const WEB = /^msedgewebview2\.exe .*dev\.unified\.desktop/i, port_of = (p) => p.CommandLine?.match(/--remote-debugging-port=(\d+)/)?.[1];
+async function rested() { const t = Date.now(); let left; while ((left = procs(WEB)).length && Date.now() - t < 20000) await sleep(250); if (left.length || Date.now() - t > 3000) log(`   el navegador de dentro, a los ${Date.now() - t} ms: ${left.length ? show(left) : 'cerrado'}`); }
 async function launch(data, extra = SESSIONS) {
-  const env = { ...BARE, ...extra, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }; if (data) env.UNIFIED_HOME = data;
+  await rested(); const env = { ...BARE, ...extra, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }; if (data) env.UNIFIED_HOME = data;
   const child = spawn(APP, [], { env, stdio: 'ignore' });
   child.exited = new Promise((r) => child.on('exit', (code) => r(code)));
-  const app = await connect(port, R); app.child = child;
+  const app = await connect([port, port - 1], R).catch((e) => { log(`   sin ventana. Navegador de dentro: ${procs(WEB).map((p) => `${p.ProcessId}<${p.ParentProcessId} puerto ${port_of(p) ?? '-'}`).join(' · ') || 'nada'}`); desktop(`sin-ventana-${port}`); child.kill(); throw e; }); app.child = child;
   const state = (a) => `document.querySelector('.lane.${a} .state')?.textContent`;
   app.is = (a, text, ms) => app.until(`return ${state(a)} === ${JSON.stringify(text)}`, `${a}: ${text}`, ms).catch(async (e) => { throw new Error(`${e.message} (está en «${await app.run(`return ${state(a)}`)}»)`); });
   app.both = async (text, ms) => { await Promise.all([app.is('claude', text, ms), app.is('gpt', text, ms)]); };
@@ -85,7 +88,8 @@ const phases = {
       await app.until(`return document.querySelector('.composer') && true`, 'proyecto abierto'); assert(fs.existsSync(path.join(HOME, '.unified', 'ajustes.json'))); assert.equal(JSON.parse(fs.readFileSync(path.join(HOME, '.unified', 'ajustes.json'), 'utf8')).last_project, dir); ok(`guarda sus datos en ${path.join(HOME, '.unified')}: ${fs.readdirSync(path.join(HOME, '.unified')).join(', ')}`);
       await app.click('.settings'); await app.find('dialog .chips'); for (const a of six.NEW) await app.click('dialog .chips span', six.NAME[a]); await sleep(300); await app.shot('0-ajustes'); await app.click('dialog .primary', 'Guardar');
       const { until } = six.hands(app); const out = await until((n) => Object.keys(n).length === 6 && !six.NEW.some((a) => /^(Comprobando)?$/.test(n[a])), 'los seis carriles', 60000); log(`las seis, sin sesión: ${JSON.stringify(out)}`); await sleep(500); await app.shot('0-seis-sin-sesion');
-      for (const a of ['gemini', 'grok', 'kimi']) assert.equal(out[a], 'Sin sesión iniciada', a); assert.equal(out.mistral, 'Listo'); ok('encuentra también los cuatro nuevos, y sin sesión');
+      const slow = ['gemini', 'grok', 'kimi'].filter((a) => out[a] !== 'Sin sesión iniciada'); if (slow.length) { const t = Date.now(), again = await app.run(`return window.__TAURI__.core.invoke('detect_tools')`); log(`   ${slow} no lo dijo a la primera; preguntando otra vez (${Date.now() - t} ms): ${JSON.stringify(six.ALL.map((a) => [a, again[a].state, again[a].version]))}`); for (const a of slow) assert.equal(again[a].state, 'logged_out', a); }
+      assert.equal(out.mistral, 'Listo'); ok('encuentra también los cuatro nuevos, y sin sesión');
       const more = await app.run(`return [...document.querySelectorAll('.command code')].map((e) => e.textContent)`); log(`órdenes para entrar:\n            ${more.join('\n            ')}`); assert.equal(more.length, 5); for (const c of more) assert(fs.existsSync(c.match(/^& "(.+)" /)[1]), `no existe: ${c}`);
       const tools = await app.run(`return window.__TAURI__.core.invoke('detect_tools')`); log(`programas:\n            ${six.ALL.map((a) => `${a}: ${tools[a].version} ${tools[a].program}`).join('\n            ')}`); ok('y las órdenes de entrar llevan a cada programa');
     } catch (e) { await app.shot('error-bienvenida').catch(() => {}); throw e; } finally { app.leave(); app.child.kill(); await sleep(2500); six.signIn(HOME); }

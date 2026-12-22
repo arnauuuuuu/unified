@@ -224,7 +224,16 @@ fn named_files(input: &Value) -> impl Iterator<Item = &str> {
 /// Todos los archivos de algo que quiere hacer: los que dice y los que enseña.
 pub fn files(call: &Value) -> Vec<&str> {
     let listed = [&call["locations"], &call["content"]].into_iter().filter_map(Value::as_array).flatten();
-    named_files(&call["rawInput"]).chain(listed.filter_map(|item| item["path"].as_str())).collect()
+    let shown = listed.filter_map(|item| item["path"].as_str());
+    named_files(&call["rawInput"]).chain(shown).map(without_url_slash).collect()
+}
+
+/// En Windows, Gemini enseña las rutas como van en una dirección: `/C:/Users/…`.
+fn without_url_slash(path: &str) -> &str {
+    match path.as_bytes() {
+        [b'/', drive, b':', ..] if cfg!(windows) && drive.is_ascii_alphabetic() => &path[1..],
+        _ => path,
+    }
 }
 
 /// Si lo que manda Grok es muy largo, llega cortado: un JSON sin acabar. El nombre del archivo
@@ -390,6 +399,20 @@ mod tests {
             assert_eq!(scene.gate(Access::Work).allows(&call), working, "Trabajando: {call}");
             assert_eq!(scene.gate(Access::ReadOnly).allows(&call), looking, "Mirando: {call}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn entiende_las_rutas_de_gemini_en_windows() {
+        let scene = Scene::new();
+        let edit = |file: PathBuf| {
+            let shown = format!("/{}", file.display().to_string().replace('\\', "/"));
+            json!({ "kind": "edit", "locations": [{ "path": shown }], "rawInput": { "Path": file } })
+        };
+        assert!(scene.gate(Access::Work).allows(&edit(scene.copy.join("a.js"))));
+        assert!(!scene.gate(Access::Work).allows(&edit(scene.outside.join("a.txt"))));
+        assert!(!scene.gate(Access::Work).allows(&edit(scene.copy.join(".git/config"))));
+        assert_eq!(["", "/", "/ñ:"].map(without_url_slash), ["", "/", "/ñ:"]);
     }
 
     #[test]

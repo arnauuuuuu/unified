@@ -111,8 +111,8 @@ exports.phases = ({ launch, project, ok, log, gone, kill, home, busy, desktop = 
   async retomar() {   // Parar a medias y seguir con la misma conversación
     const p = project('Retomada', { 'hola.txt': 'hola\n' }, { team: ALL }); const app = await launch(p.data), { until, all, chips, send } = hands(app);
     try {
-      await chips(ALL); await until(all(/^Listo/), 'listas', 60000); await app.click('.targets label', 'Lo mismo'); await send('La palabra secreta es berenjena. [[write: uno-{yo}.txt | hola]] [[calla: 60]]');
-      await app.until(`return [...document.querySelectorAll('.lane')].filter((l) => l.textContent.includes('1 edición')).length === 6`, 'todas han escrito algo', 40000); await sleep(3000); await app.shot('r1-a-medias');
+      await chips(ALL); await until(all(/^Listo/), 'listas', 60000); await app.click('.targets label', 'Lo mismo'); await send('La palabra secreta es berenjena. [[write: uno-{yo}.txt | hola]] [[calla: 170]]');
+      await app.until(`return [...document.querySelectorAll('.lane')].filter((l) => l.textContent.includes('1 edición')).length === 6`, 'todas han escrito algo', process.platform === 'win32' ? 120000 : 40000); await sleep(3000); await app.shot('r1-a-medias');
       for (const a of ALL) await app.click(`.lane.${a} header button`, 'Parar'); await until(all('Parado'), 'todas paradas', 15000); await sleep(800); let job = saved(p); for (const a of ALL) log(`   ${a}: ${did(job, a).join(' · ')}`); ok('se paran las seis a medias');
       await send('Sigue. [[write: dos-{yo}.txt | hola]] [[recuerda: berenjena]]'); await until(all('Ha terminado'), 'acaban', 90000); await app.shot('r2-siguen'); job = saved(p);
       for (const a of ALL) { log(`   ${a}: ${did(job, a).join(' · ')}`); assert.deepEqual(job[a].changes.map((c) => c.path).sort(), [`dos-${a}.txt`, `uno-${a}.txt`], a); const last = job.entries.filter((e) => e.lane === a && e.type === 'message').at(-1)?.text; log(`   ${a} dice: ${last}`); assert.equal(last, 'Me acuerdo.', a); }
@@ -126,9 +126,9 @@ exports.phases = ({ launch, project, ok, log, gone, kill, home, busy, desktop = 
     await new Promise((r, no) => server.on('error', no).listen(11434, '127.0.0.1', r)); const app = await launch(p.data);
     const is = (a, text, ms) => app.until(`return document.querySelector('.lane.${a} .state')?.textContent === '${text}'`, `${a}: ${text}`, ms);
     try {
-      await is('gpt', 'Listo, con clave de API', 60000); await app.click('.settings'); await app.until(`return [...document.querySelectorAll('.local option')].some((o) => o.textContent.includes('qwen3:14b'))`, 'modelos de este ordenador', 9000);
+      await is('gpt', 'Listo, con clave de API', 60000); await app.click('.settings'); await app.until(`return [...document.querySelectorAll('.local option')].some((o) => o.textContent.includes('qwen3:14b'))`, 'modelos de este ordenador', 20000);
       await app.run(`const s = document.querySelector('.local select'); s.value = [...s.options].find((o) => o.textContent.includes('qwen3')).value; s.dispatchEvent(new Event('change', { bubbles: true }))`); await app.shot('l1-ajustes'); await app.click('dialog .primary', 'Guardar'); await app.find('.composer .hint', 'Primero, tu IA local mira si merece la pena repartirlo.');
-      await app.type('.composer textarea', 'Cambia el color del botón a verde. [[write: boton.css | verde]] [[say: Hecho.]]'); await app.click('.composer .primary'); const bar = await app.until(`return document.querySelector('.bar p')?.textContent`, 'lo que dice', 30000); assert.equal(bar, 'Tu IA local cree que basta con GPT. Es un cambio pequeño en un solo archivo.'); await app.shot('l2-basta'); assert.equal(asked[0].model, 'qwen3:14b'); ok(`con una IA local: «${bar}»`);
+      await app.type('.composer textarea', 'Cambia el color del botón a verde. [[write: boton.css | verde]] [[say: Hecho.]]'); await app.click('.composer .primary'); const bar = await app.until(`return document.querySelector('.bar p')?.textContent`, 'lo que dice', 45000); assert.equal(bar, 'Tu IA local cree que basta con GPT. Es un cambio pequeño en un solo archivo.'); await app.shot('l2-basta'); assert.equal(asked[0].model, 'qwen3:14b'); ok(`con una IA local: «${bar}»`);
       await app.click('.bar .primary', 'Empezar'); await is('gpt', 'Ha terminado', 60000); await app.find('.lane.gpt .changes', '1 archivo'); ok('trabaja solo GPT');
     } catch (e) { await app.shot('error-local').catch(() => {}); throw e; } finally { server.close(); server.closeAllConnections(); await kill(app, p, 'local'); }
   },

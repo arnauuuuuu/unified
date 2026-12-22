@@ -2,10 +2,10 @@
 const { spawn } = require('child_process'); const fs = require('fs');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 exports.sleep = sleep;
-exports.connect = async (port, shots) => {
+exports.connect = async (ports, shots) => {
   let page;
-  for (let i = 0; i < 150 && !page; i++) {
-    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page' && !t.url.startsWith('about:')); } catch {}
+  for (const end = Date.now() + 40000; Date.now() < end && !page; ) {
+    for (const port of ports) try { page ??= (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page' && !t.url.startsWith('about:')); } catch {}
     if (!page) await sleep(100);
   }
   if (!page) throw new Error('la ventana no aparece');
