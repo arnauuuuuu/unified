@@ -1,11 +1,17 @@
 """Respuestas de prueba dirigidas por marcas en el texto del usuario:
 [[shell: cmd]]  [[write: ruta | contenido]]  [[raw: ruta tal cual | contenido]]  [[edit: ruta | antes | después]]
 [[patch: ruta | contenido]]  [[say: texto]]  [[http: 429]]  [[sleep: 2]]   {yo}: el nombre de quien contesta
+[[calla: 40]]  tarda ese rato en contestar   [[recuerda: palabra]]  dice si la palabra ya había salido en la conversación
 Las marcas se ejecutan en orden, una por turno del modelo."""
-import json, re
+import json, re, time
 MARK = re.compile(r"\[\[(\w+):?\s*(.*?)\]\]", re.S)
 
 def marks(text, me=""): return [(m.group(1), m.group(2).strip().replace("{yo}", me)) for m in MARK.finditer(text) if m.group(1) not in ("json", "traviesa")]
+
+def quiet(k, v, body):
+    """Las dos que no son herramientas ni texto tal cual: qué se contesta."""
+    if k == "calla": time.sleep(float(v)); return "Ya."
+    if k == "recuerda": return "Me acuerdo." if v in json.dumps(body, ensure_ascii=False).replace(f"recuerda: {v}", "") else "No me acuerdo."
 
 def plan(text):
     """El reparto de prueba: [[json: {...}]], con las marcas de dentro escritas como «write: a | b»."""
@@ -70,6 +76,7 @@ def claude(body):
         return [{"type": "tool_use", "name": "StructuredOutput", "input": plan(last_user)}] if done == 0 else [{"type": "text", "text": "ok"}]
     if done < len(todo):
         k, v = todo[done]
+        if k in ("calla", "recuerda"): return [{"type": "text", "text": quiet(k, v, body)}]
         if k == "shell": return [{"type": "text", "text": "Ejecuto un comando."}, {"type": "tool_use", "name": shell, "input": {"command": v, "description": "Prueba"}}]
         if k in ("write", "raw"):
             p, c = [x.strip() for x in v.split("|", 1)]
@@ -95,6 +102,7 @@ def gpt(body):
     if (body.get("text") or {}).get("format"): return msg(json.dumps(plan(last_user), ensure_ascii=False))
     if done < len(todo):
         k, v = todo[done]
+        if k in ("calla", "recuerda"): return msg(quiet(k, v, body))
         if k == "shell": return msg("Ejecuto un comando.") + [call(v)]
         if k in ("write", "patch", "raw"):
             p, c = [x.strip() for x in v.split("|", 1)]
@@ -145,6 +153,7 @@ def chat(body):
     todo = steps(last_user, me)
     if done >= len(todo): return say("Terminado.")
     k, v = todo[done]
+    if k in ("calla", "recuerda"): return say(quiet(k, v, body))
     props = lambda name: (tools.get(name) or {}).get("properties", {})
     if k in ("shell", "sleep"):
         name = pick(tools, SHELL)

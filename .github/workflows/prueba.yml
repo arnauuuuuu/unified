@@ -22,14 +22,13 @@ jobs:
       MISMO: ${{ contains(github.event.head_commit.message, '[mismo instalador]') }}
     steps:
       - uses: actions/checkout@v7
-      - name: Programas de las IA, en segundo plano
+      - name: Preparar
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force C:\p\r | Out-Null
           Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item ui\text.js C:\p\prueba\
           Get-ChildItem .prueba\*.cmd | ForEach-Object { Get-Content $_.FullName | Set-Content -Encoding ascii "C:\p\$($_.Name)" }   # con los finales de linea de Windows, que cmd los necesita
           if ($env:MENSAJE -match '\[fases: ([a-z ]+)\]') { "set FASES=$($Matches[1])" | Set-Content -Encoding ascii C:\p\opciones.cmd }
-          & .prueba\persona.ps1 C:\p\programas.cmd -SinEsperar
       - name: Pruebas
         if: env.MISMO != 'true'
         run: time cargo test -p unified-core --no-fail-fast 2>&1 | tee /c/p/r/pruebas.txt
@@ -40,11 +39,16 @@ jobs:
       - name: Instalador de la vez anterior
         if: env.MISMO == 'true'
         run: git fetch -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows && git show FETCH_HEAD:instalador.exe > /c/p/instalador.exe && ls -la /c/p
+      - name: Programas de las IA, como usuario corriente
+        if: always()
+        shell: powershell
+        run: |
+          & .prueba\persona.ps1 C:\p\programas.cmd 10; exit 0   # lo que lanza otro usuario muere al acabar el paso: aqui hay que esperar
       - name: Recorrido como usuario corriente
         if: always()
         shell: powershell
         run: |
-          & .prueba\persona.ps1 C:\p\recorrido.cmd 16; $codigo = $LASTEXITCODE
+          & .prueba\persona.ps1 C:\p\recorrido.cmd 18; $codigo = $LASTEXITCODE
           Copy-Item C:\p\salida-*.txt, C:\p\instalador.exe C:\p\r\ -ErrorAction SilentlyContinue; Compress-Archive C:\p\mock-log C:\p\r\mock-log.zip -ErrorAction SilentlyContinue
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save('C:\p\r\escritorio-final.png')
           exit $codigo
@@ -57,7 +61,7 @@ jobs:
   mac:
     if: contains(github.event.head_commit.message, '[mac]')
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 18
     defaults:
       run:
         shell: bash

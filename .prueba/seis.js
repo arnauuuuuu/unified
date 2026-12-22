@@ -108,6 +108,18 @@ exports.phases = ({ launch, project, ok, log, gone, kill, home, busy, desktop = 
     } catch (e) { await app.shot('error-parar').catch(() => {}); throw e; } finally { await kill(app, p, 'parar'); }
   },
 
+  async retomar() {   // Parar a medias y seguir con la misma conversación
+    const p = project('Retomada', { 'hola.txt': 'hola\n' }, { team: ALL }); const app = await launch(p.data), { until, all, chips, send } = hands(app);
+    try {
+      await chips(ALL); await until(all(/^Listo/), 'listas', 60000); await app.click('.targets label', 'Lo mismo'); await send('La palabra secreta es berenjena. [[write: uno-{yo}.txt | hola]] [[calla: 60]]');
+      await app.until(`return [...document.querySelectorAll('.lane')].filter((l) => l.textContent.includes('1 edición')).length === 6`, 'todas han escrito algo', 40000); await sleep(3000); await app.shot('r1-a-medias');
+      for (const a of ALL) await app.click(`.lane.${a} header button`, 'Parar'); await until(all('Parado'), 'todas paradas', 15000); await sleep(800); let job = saved(p); for (const a of ALL) log(`   ${a}: ${did(job, a).join(' · ')}`); ok('se paran las seis a medias');
+      await send('Sigue. [[write: dos-{yo}.txt | hola]] [[recuerda: berenjena]]'); await until(all('Ha terminado'), 'acaban', 90000); await app.shot('r2-siguen'); job = saved(p);
+      for (const a of ALL) { log(`   ${a}: ${did(job, a).join(' · ')}`); assert.deepEqual(job[a].changes.map((c) => c.path).sort(), [`dos-${a}.txt`, `uno-${a}.txt`], a); const last = job.entries.filter((e) => e.lane === a && e.type === 'message').at(-1)?.text; log(`   ${a} dice: ${last}`); assert.equal(last, 'Me acuerdo.', a); }
+      const lost = job.entries.filter((e) => e.type === 'notice').map((e) => `${e.lane}: ${e.text}`); log(`   avisos: ${JSON.stringify(lost)}`); assert(!lost.some((x) => /ya no recuerda/.test(x)), 'alguna ha perdido la conversación'); ok('y siguen con la misma conversación');
+    } catch (e) { await app.shot('error-retomar').catch(() => {}); throw e; } finally { await kill(app, p, 'retomar'); }
+  },
+
   async local() {
     const p = project('Con la local', { 'tienda.html': '<button>Comprar</button>\n' }); const asked = [];
     const server = http.createServer((req, res) => { let body = ''; req.on('data', (d) => (body += d)); req.on('end', () => { if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'qwen3:14b' }] })); asked.push(JSON.parse(body)); setTimeout(() => res.end(JSON.stringify({ choices: [{ message: { content: '{"parts":["color"],"split":false,"who":"gpt","why":"Es un cambio pequeño en un solo archivo."}' } }] })), 700); }); });

@@ -2,13 +2,6 @@
 chcp 65001 > nul
 set RESULTADOS=C:\p\r
 if exist C:\p\opciones.cmd call C:\p\opciones.cmd
-echo %TIME% --- espera a los programas de las IA
-:espera
-if exist C:\p\fin-programas.txt goto listos
-ping -n 2 127.0.0.1 > nul
-goto espera
-:listos
-type C:\p\salida-programas.txt
 echo %TIME% --- instalador de Unified, sin permisos de administrador
 start /wait "" C:\p\instalador.exe /S
 echo codigo %ERRORLEVEL%

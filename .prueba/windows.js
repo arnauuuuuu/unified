@@ -188,6 +188,6 @@ function keep(p, name) { try { for (const id of fs.readdirSync(path.join(p.data,
 (async () => {
   let failed = 0; const already = procs(IAS); before = new Set(already.map((p) => p.ProcessId)); log(`antes de empezar: ${show(already) || 'nada'}`);
   const only = process.env.FASES?.trim().split(' ');
-  for (const [name, phase] of Object.entries(phases).filter(([name]) => !only || only.includes(name))) { log(`--- ${name}`); try { await phase(); } catch (e) { failed++; log(`✗ ${name}: ${e.stack}`); desktop(`error-${name}-escritorio`); } }
+  let row = 0; for (const [name, phase] of Object.entries(phases).filter(([name]) => !only || only.includes(name))) { if (row === 3) { log('tres fases seguidas con fallos: lo dejo'); break; } log(`--- ${name}`); try { await phase(); row = 0; } catch (e) { failed++; row++; log(`✗ ${name}: ${e.stack}`); desktop(`error-${name}-escritorio`); } }
   mock.kill(); log(failed ? `${failed} fases con fallos` : 'todo bien'); process.exit(failed ? 1 : 0);
 })();

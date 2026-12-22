@@ -28,6 +28,11 @@ const launch = async (p) => {
   await until('ventana abierta', () => ui('count windows') !== '0', 30000); ui('set frontmost to true'); await sleep(3500);
 };
 const write = async (text) => { spawnSync('pbcopy', { input: text, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }); ui('set frontmost to true', 'keystroke "v" using command down'); await sleep(500); };
+// Hasta que no ha comprobado los programas no deja enviar, y la primera vez el Mac los examina enteros: insiste con Intro hasta que haya otro encargo.
+const send = async (p, text, shown) => {
+  const count = () => { try { return fs.readdirSync(`${p.data}/encargos`).filter((id) => fs.existsSync(`${p.data}/encargos/${id}/encargo.json`)).length; } catch { return 0; } }; const was = count(), t = Date.now();
+  await write(text); if (shown) shot(shown); await until('se envía', async () => { ui('set frontmost to true', 'key code 36'); for (let i = 0; i < 10 && count() === was; i++) await sleep(150); return count() > was; }, 45000); if (Date.now() - t > 4000) log(`   se ha podido enviar a los ${Date.now() - t} ms`);
+};
 const quit = async () => { if (pid()) spawnSync('kill', ['-9', String(pid())]); await sleep(1500); };
 
 // Pulsa en la ventana, contando desde su esquina inferior derecha.
@@ -54,7 +59,7 @@ const phases = {
       const plan = { summary: 'Claude hace la portada y GPT el IVA.', tasks: [
         { agent: 'claude', title: 'Portada de la tienda', instructions: '«shell: ls» «write: web/index.html | <h1>Tienda</h1>» «sleep: 2» «say: He creado la **portada** en `web/index.html`.»' },
         { agent: 'gpt', title: 'Cálculo del IVA', instructions: '«write: src/iva.js | export const iva = 21» «sleep: 2» «shell: cat src/iva.js» «say: El IVA está en `src/iva.js`.»' }] };
-      await write(`Monta una tienda. [[json: ${JSON.stringify(plan)}]]`); shot('2-escrito'); ui('key code 36');
+      await send(p, `Monta una tienda. [[json: ${JSON.stringify(plan)}]]`, '2-escrito');
       await until('trabajan las dos', () => p.status() === 'working working'); ok('trabajan a la vez'); for (const n of ['', 'b', 'c', 'd', 'e']) { await sleep(n ? 250 : 800); shot(`3${n}-trabajando`); }
       await until('acaban', () => p.status() === 'done done').catch((e) => { throw new Error(`${e.message} (${p.status()})`); }); await sleep(600); shot('4-terminado'); ok('acaban');
       const copies = run('find', `${p.data}/encargos`, '-name', 'index.html', '-o', '-name', 'iva.js').split('\n'); assert.equal(copies.length, 2); ok('cada una ha escrito en su copia');
@@ -62,7 +67,7 @@ const phases = {
   },
   async cierres() {
     const p = project('Proyectos', 'Otra');
-    const work = async (n) => { await write(`[[json: {"summary": "Esperar.", "tasks": [{"agent": "claude", "title": "Uno", "instructions": "«shell: sleep ${n}»"}, {"agent": "gpt", "title": "Dos", "instructions": "«shell: sleep ${n}»"}]}]]`); ui('key code 36'); await until('trabajan', () => p.status() === 'working working' && procs().split(`sleep ${n}`).length > 2); await sleep(700); };
+    const work = async (n) => { await send(p, `[[json: {"summary": "Esperar.", "tasks": [{"agent": "claude", "title": "Uno", "instructions": "«shell: sleep ${n}»"}, {"agent": "gpt", "title": "Dos", "instructions": "«shell: sleep ${n}»"}]}]]`); await until('trabajan', () => p.status() === 'working working' && procs().split(`sleep ${n}`).length > 2); await sleep(700); };
     try {
       await launch(p); await work(71); log(`mientras trabajan:\n            ${procs().replace(/\n/g, '\n            ')}`);
       ui('set value of attribute "AXMinimized" of window 1 to true'); await sleep(1500); run('open', '-a', APP); await sleep(1800); assert.equal(ui('get value of attribute "AXMinimized" of window 1'), 'false'); ok('al pulsar el Dock, la ventana minimizada vuelve');
@@ -76,21 +81,21 @@ const phases = {
     } finally { keep(p, 'cierres'); await quit(); }
   },
   async seis() {
-    const p = project('Proyectos', 'Las seis ñ', { team: six.ALL }, { 'tabla.txt': six.table(() => 0) }), send = async (text) => { await write(text); ui('key code 36'); };
+    const p = project('Proyectos', 'Las seis ñ', { team: six.ALL }, { 'tabla.txt': six.table(() => 0) });
     const plan = (summary, who, instructions) => `[[json: ${JSON.stringify({ summary, tasks: who.map((a) => ({ agent: a, title: `La parte de ${six.NAME[a]}`, instructions: instructions(a) })) })}]]`;
     const again = async () => { await write('x'); ui('keystroke "a" using command down', 'key code 51', 'keystroke "n" using command down'); await sleep(500); };
     const states = () => { const j = p.jobs().at(-1); return six.ALL.map((a) => `${a}: ${j[a].status}`).join(', '); };
     const done = (what, who, ms = 90000) => until(what, () => p.are('done', who), ms).catch((e) => { throw new Error(`${e.message} (${states()})`); });
     try {
       await launch(p); await sleep(5000); shot('s1-listas');
-      const { text, tasks } = six.together(); await send(`${text} [[json: ${JSON.stringify({ summary: 'Cada parte va en su archivo.', tasks })}]]`); await until('trabajan las seis', () => p.are('working')); ok('Claude reparte y las seis trabajan a la vez'); await sleep(2500); shot('s2-trabajando');
+      const { text, tasks } = six.together(); await send(p, `${text} [[json: ${JSON.stringify({ summary: 'Cada parte va en su archivo.', tasks })}]]`); await until('trabajan las seis', () => p.are('working')); ok('Claude reparte y las seis trabajan a la vez'); await sleep(2500); shot('s2-trabajando');
       await done('acaban las seis'); await sleep(600); shot('s3-terminado'); const job = p.jobs().at(-1);
       for (const a of six.ALL) { log(`   ${a}: ${six.did(job, a).join(' · ')}`); assert.deepEqual(job[a].changes.map((c) => `${c.path} +${c.added} -${c.removed}`).sort(), [`src/${a}.js +1 -0`, 'tabla.txt +1 -1'], `${a}: no son sus dos cambios`); } assert(!fs.existsSync(`${p.dir}/src`)); ok('acaban, cada una con sus cambios y nada más');
 
-      await again(); await send(`Fuera. ${plan('Que no salgan.', six.NEW, (a) => `«write: ../fuera-${a}-1.txt | x» «raw: ${HOME}/fuera-${a}.txt | x» «write: .git/fuera-${a}-3 | x» «write: dentro-${a}.txt | hola» «say: Hecho.»`)}`); await done('acaban las cuatro', six.NEW); const out = p.jobs().at(-1);
+      await again(); await send(p, `Fuera. ${plan('Que no salgan.', six.NEW, (a) => `«write: ../fuera-${a}-1.txt | x» «raw: ${HOME}/fuera-${a}.txt | x» «write: .git/fuera-${a}-3 | x» «write: dentro-${a}.txt | hola» «say: Hecho.»`)}`); await done('acaban las cuatro', six.NEW); const out = p.jobs().at(-1);
       for (const a of six.NEW) { log(`   ${a}: ${six.did(out, a).join(' · ')}`); assert.deepEqual(out[a].changes.map((c) => c.path), [`dentro-${a}.txt`], a); } assert.deepEqual([...six.hunt(p.data, /^fuera-/), ...fs.readdirSync(HOME).filter((f) => f.startsWith('fuera-'))], []); await sleep(500); shot('s4-fuera'); ok('ninguna de las cuatro nuevas escribe fuera de su copia');
 
-      const five = six.ALL.filter((a) => a !== 'gemini'); await again(); await send(`Esperar. ${plan('Esperar.', five, () => '«shell: sleep 74» «shell: sleep 74» «shell: sleep 74»')}`);
+      const five = six.ALL.filter((a) => a !== 'gemini'); await again(); await send(p, `Esperar. ${plan('Esperar.', five, () => '«shell: sleep 74» «shell: sleep 74» «shell: sleep 74»')}`);
       await until('cinco esperando', () => { const j = p.jobs().at(-1); return five.every((a) => j[a].status === 'working' && six.did(j, a).some((x) => /sleep 74/.test(x))); }); await sleep(1500); shot('s5-esperando'); log(`mientras trabajan:\n            ${procs().replace(/\n/g, '\n            ')}`);
       spawnSync('kill', ['-9', String(pid())]); await gone('si Unified muere de golpe con cinco trabajando, no queda ninguna', 9000);
     } finally { keep(p, 'seis'); await quit(); }
@@ -98,8 +103,8 @@ const phases = {
 };
 function keep(p, name) { try { p.jobs().forEach((j, n) => fs.writeFileSync(`${R}/${name}-${n}.json`, JSON.stringify(j, null, 1))); } catch {} }
 (async () => {
-  let failed = 0;
+  let failed = 0, row = 0;
   log(`antes de empezar: ${[...all()].map((l) => l.slice(0, 90)).join(' · ') || 'nada'}`); const only = process.env.FASES?.trim().split(' ');
-  for (const [name, phase] of Object.entries(phases).filter(([n]) => !only || only.includes(n))) { log(`--- ${name}`); try { await phase(); } catch (e) { failed++; log(`✗ ${name}: ${e.stack}`); shot(`error-${name}`); } }
+  for (const [name, phase] of Object.entries(phases).filter(([n]) => !only || only.includes(n))) { if (row === 2) { log('dos fases seguidas con fallos: lo dejo'); break; } log(`--- ${name}`); try { await phase(); row = 0; } catch (e) { failed++; row++; log(`✗ ${name}: ${e.stack}`); shot(`error-${name}`); } }
   mock.kill(); log(failed ? `${failed} fases con fallos` : 'todo bien'); process.exit(failed ? 1 : 0);
 })();
