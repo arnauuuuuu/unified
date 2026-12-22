@@ -342,15 +342,31 @@ impl Mirror {
     /// Foto del proyecto tal como está en el disco, sin tocarlo.
     fn project_tree(&self) -> Result<String> {
         let _ = fs::remove_file(self.git_dir.join("proyecto.index.lock"));
+        let add = |options: &[&str]| {
+            let mut command = self.git_on_project();
+            command.args(options).args(["add", "--all", "--ignore-errors", "--", "."]).output()
+        };
         // Código 1: algún archivo no se puede leer; se sigue con el resto.
-        let added = self
-            .git_on_project()
-            .args(["add", "--all", "--ignore-errors", "--", "."])
-            .output()
-            .context("No se puede ejecutar git")?;
-        ensure!(matches!(added.status.code(), Some(0 | 1)), "git: {}", error_of(&added));
+        let worked = |added: &Output| matches!(added.status.code(), Some(0 | 1));
+        let mut packed = None;
+        if !self.index().exists() && self.is_all_new() {
+            // Como si todos fueran grandes: así van a un solo archivo en vez de a uno cada uno, que
+            // en Windows tarda muchísimo. No perdona los que falla al leer; si pasa, de uno en uno.
+            packed = add(&["-c", "core.bigFileThreshold=1"]).ok().filter(worked);
+        }
+        if packed.is_none() {
+            let added = add(&[]).context("No se puede ejecutar git")?;
+            ensure!(worked(&added), "git: {}", error_of(&added));
+        }
         self.follow_ignored()?;
         read(self.git_on_project().arg("write-tree"))
+    }
+
+    /// Si lo que hay en el disco no está en el git del usuario: porque no tiene, o porque, como
+    /// hace de serie Git para Windows, guarda los archivos con otros finales de línea.
+    fn is_all_new(&self) -> bool {
+        let autocrlf = ["config", "--type=bool", "--get", "core.autocrlf"];
+        !self.in_git || read(git(&self.root).args(autocrlf)).is_ok_and(|value| value == "true")
     }
 
     /// Lo ignorado no entra en la foto, salvo lo que el usuario tenga en su git a pesar de todo.

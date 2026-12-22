@@ -6,7 +6,16 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "create": false, "title": "Unified", "width": 1280, "height": 820, "minWidth": 760, "minHeight": 520 }
+      {
+        "create": false,
+        "title": "Unified",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 760,
+        "minHeight": 520,
+        "center": true,
+        "preventOverflow": true
+      }
     ],
     "security": {
       "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost"

@@ -8,6 +8,7 @@ import {
   beingReviewed,
   clock,
   doing,
+  loginCommand,
   other,
   plural,
   statusText,
@@ -42,7 +43,7 @@ export function Lane({ agent, info, entries, tool, strengths, proposal, conflict
       case "applied":
         return html`<${Applied} ...${{ block, agent, act }} />`;
       case "failure":
-        return html`<${Failure} ...${{ block, agent, act }}
+        return html`<${Failure} ...${{ block, agent, tool, act }}
           current=${lane?.status === "failed" && block === lastFailure} />`;
       default:
         return html`<p class="notice">${block.text}</p>`;
@@ -169,7 +170,7 @@ const Applied = ({ block, agent, act }) => html`
   </p>
 `;
 
-function Failure({ block, agent, act, current }) {
+function Failure({ block, agent, tool, act, current }) {
   const setup = SETUP[agent];
   const peer = NAME[other(agent)];
   const stopped = block.kind === "stopped";
@@ -179,7 +180,7 @@ function Failure({ block, agent, act, current }) {
     <div class="card failure ${block.kind}">
       <h3>${title}</h3>
       ${!stopped && html`<p class="text">${block.message}</p>`}
-      ${current && block.kind === "logged_out" && html`<${Command} text=${setup.login} before=${`Entra desde ${TERMINAL} con ${setup.account}:`} />`}
+      ${current && block.kind === "logged_out" && html`<${Login} agent=${agent} tool=${tool} />`}
       ${current && block.kind === "not_installed" && html`<${Command} text=${setup.install} before=${`Instálalo desde ${TERMINAL}:`} />`}
       ${current && html`<div class="buttons">
         <button onClick=${() => act.retry(agent, false)}>Reintentar</button>
@@ -213,9 +214,9 @@ function Setup({ agent, tool, act }) {
             <h3>Falta instalar ${setup.program}</h3>
             <p>Es el programa oficial con el que Unified maneja a ${NAME[agent]}.</p>
             <${Command} text=${setup.install} before=${`Instálalo desde ${TERMINAL}:`} />
+            <p>Cuando acabe, vuelve aquí para iniciar sesión con ${setup.account}.</p>
           `
-        : html`<h3>Falta iniciar sesión</h3>`}
-      <${Command} text=${setup.login} before=${`${tool.state === "missing" ? "Después, entra" : `Entra desde ${TERMINAL}`} con ${setup.account}:`} />
+        : html`<h3>Falta iniciar sesión</h3><${Login} agent=${agent} tool=${tool} />`}
       <div class="buttons">
         <button onClick=${act.detectTools}>Comprobar otra vez</button>
         <a href=${setup.docs}>Instrucciones oficiales</a>
@@ -223,6 +224,10 @@ function Setup({ agent, tool, act }) {
     </div>
   `;
 }
+
+const Login = ({ agent, tool }) =>
+  tool?.program &&
+  html`<${Command} text=${loginCommand(agent, tool.program)} before=${`Entra desde ${TERMINAL} con ${SETUP[agent].account}:`} />`;
 
 function Command({ before, text }) {
   const code = useRef();

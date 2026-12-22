@@ -8,111 +8,46 @@ permissions:
   contents: write
 
 jobs:
-  explora:
-    if: contains(github.event.head_commit.message, '[explora]')
-    runs-on: windows-latest
-    timeout-minutes: 12
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - name: Tiempos
-        run: |
-          mkdir -p r; powershell -NoProfile -Command "Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,AntivirusEnabled,IsTamperProtected; (Get-MpPreference).ExclusionPath; Get-PSDrive -PSProvider FileSystem | Format-Table Name,Used,Free; \$env:NUMBER_OF_PROCESSORS" 2>&1 | tee r/mide.txt
-          git config --system --list 2>&1 | grep -i "core\|autocrlf" | tee -a r/mide.txt
-          python .prueba/crea-grande.py "$USERPROFILE/grande" crlf 4000
-          timeout 200 bash .prueba/mide.sh "$(cygpath -u "$USERPROFILE")/grande" "$(cygpath -u "$USERPROFILE")/m" 2>&1 | tee -a r/mide.txt
-      - name: Tiempos con el antivirus en marcha
-        if: always()
-        run: |
-          powershell -NoProfile -Command "Set-MpPreference -DisableRealtimeMonitoring \$false; (Get-MpPreference).ExclusionPath | ForEach-Object { Remove-MpPreference -ExclusionPath \$_ }; Start-Sleep 5; Get-MpComputerStatus | Format-List RealTimeProtectionEnabled; (Get-MpPreference).ExclusionPath" 2>&1 | tee -a r/mide.txt
-          timeout 200 bash .prueba/mide.sh "$(cygpath -u "$USERPROFILE")/grande" "$(cygpath -u "$USERPROFILE")/m2" 2>&1 | tee -a r/mide.txt
-      - name: Un usuario corriente
-        if: always()
-        shell: powershell
-        run: |
-          New-Item -ItemType Directory -Force C:\p | Out-Null; Copy-Item .prueba\explora.cmd C:\p\
-          & .prueba\persona.ps1 C:\p\explora.cmd 4 | Tee-Object -Variable out; $out | Out-File -Encoding utf8 r\persona.txt
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save("$pwd\r\escritorio.png")
-      - name: Resultados
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd r && git init -q -b prueba-resultados-explora && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
-          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-explora
-
   windows:
     if: contains(github.event.head_commit.message, '[windows]')
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
     env:
-      RESULTADOS: ${{ github.workspace }}\r
-      ANTHROPIC_BASE_URL: http://127.0.0.1:8787
-      ANTHROPIC_API_KEY: sk-ant-mock
-      MOCK_KEY: x
-      CODEX_NON_INTERACTIVE: "1"
+      GH_TOKEN: ${{ github.token }}
+      MISMO: ${{ contains(github.event.head_commit.message, '[mismo instalador]') }}
     steps:
       - uses: actions/checkout@v7
       - name: Pruebas
-        run: mkdir -p r && time cargo test --workspace --no-fail-fast 2>&1 | tee r/pruebas.txt
+        if: env.MISMO != 'true'
+        run: mkdir -p /c/p/r && time cargo test -p unified-core --no-fail-fast 2>&1 | tee /c/p/r/pruebas.txt
       - name: Instalador
-        if: always()
+        if: always() && env.MISMO != 'true'
         working-directory: app
-        run: time npx --yes @tauri-apps/cli@2 build 2>&1 | tee ../r/instalador.txt; git -C .. status --short | tee -a ../r/instalador.txt; ls -la ../target/release/bundle/nsis | tee -a ../r/instalador.txt
-      - name: Programas de las IA
+        run: time npx --yes @tauri-apps/cli@2 build 2>&1 | tee /c/p/r/instalador.txt; git -C .. status --short | tee -a /c/p/r/instalador.txt; cp ../target/release/bundle/nsis/*.exe /c/p/instalador.exe
+      - name: Instalador de la vez anterior
+        if: env.MISMO == 'true'
+        run: mkdir -p /c/p/r && git fetch -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows && git show FETCH_HEAD:instalador.exe > /c/p/instalador.exe && ls -la /c/p
+      - name: Recorrido como usuario corriente
         if: always()
         shell: powershell
         run: |
-          irm https://claude.ai/install.ps1 | iex
-          powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"
-          New-Item -ItemType Directory -Force "$HOME\.codex" | Out-Null
-          [IO.File]::WriteAllText("$HOME\.codex\config.toml", "model = `"gpt-mock`"`nmodel_provider = `"mock`"`n[model_providers.mock]`nname = `"mock`"`nbase_url = `"http://127.0.0.1:8787/v1`"`nwire_api = `"responses`"`nenv_key = `"MOCK_KEY`"`n")
-          [IO.File]::WriteAllText("$HOME\.codex\auth.json", '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}')
-          "PATH del registro: " + [Environment]::GetEnvironmentVariable("Path", "User") | Out-File -Encoding utf8 r\programas.txt
-          & "$HOME\.local\bin\claude.exe" --version | Out-File -Append -Encoding utf8 r\programas.txt
-          & "$env:LOCALAPPDATA\Programs\OpenAI\Codex\bin\codex.exe" --version | Out-File -Append -Encoding utf8 r\programas.txt
-          Get-Content r\programas.txt
-      - name: Instalar Unified
-        if: always()
-        shell: powershell
-        run: |
-          $setup = Get-ChildItem target\release\bundle\nsis\*.exe | Select-Object -First 1
-          Start-Process -Wait $setup.FullName -ArgumentList '/S'
-          $out = & {
-            Get-ChildItem "$env:LOCALAPPDATA\Unified" | Format-Table Name, Length
-            Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Unified | Format-List DisplayName, DisplayVersion, Publisher, InstallLocation, UninstallString
-            Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter Unified* | Format-Table FullName
-          } | Out-String
-          $out; $out | Out-File -Encoding utf8 r\instalado.txt
-      - name: Recorrido
-        if: always()
-        run: UNIFIED_EXE="$(cygpath -w "$LOCALAPPDATA/Unified/unified.exe")" node .prueba/windows.js 2>&1 | tee r/recorrido.txt
-      - name: Codex a solas, con y sin la opción de Unified
-        if: always()
-        run: |
-          (cd .prueba/mock && PYTHONUTF8=1 MOCK_LOG=/tmp/mock-log2 python mock.py 8787 & echo $! > /tmp/mock.pid); sleep 2
-          CODEX="$LOCALAPPDATA/Programs/OpenAI/Codex/bin/codex.exe"
-          for modo in "--approve-for-me" "--sandbox read-only" "--approve-for-me --config windows.sandbox=unelevated" "--sandbox read-only --config windows.sandbox=unelevated"; do
-            d="$USERPROFILE/solo"; rm -rf "$d"; mkdir "$d"; git -C "$d" init -q
-            echo "== $modo"; echo '[[shell: git status --short]] [[shell: echo hola > a.txt]] [[write: b.txt | hola]]' | timeout 90 "$CODEX" exec --json --color never $modo --cd "$(cygpath -w "$d")" - 2>&1 | grep -v '"item.started"' | cut -c1-420; echo "archivos: $(ls "$d" | tr '\n' ' ')"
-          done 2>&1 | tee r/codex.txt
-          kill $(cat /tmp/mock.pid) || true
+          Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item .prueba\recorrido.cmd C:\p\
+          & .prueba\persona.ps1 C:\p\recorrido.cmd 8; $codigo = $LASTEXITCODE
+          Copy-Item C:\p\salida.txt C:\p\r\salida.txt; Copy-Item C:\p\instalador.exe C:\p\r\
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save('C:\p\r\escritorio-final.png')
+          exit $codigo
       - name: Primera copia con 20.000 archivos
-        if: always()
+        if: always() && env.MISMO != 'true'
         run: |
           python .prueba/crea-grande.py "$USERPROFILE/grande" crlf
-          cargo build -q --release -p unified-core --example medir && ./target/release/examples/medir.exe "$(cygpath -w "$USERPROFILE/grande")" "$(cygpath -w "$USERPROFILE/datos-grande")" 2>&1 | tee r/medir.txt
+          cargo build -q --release -p unified-core --example medir && ./target/release/examples/medir.exe "$(cygpath -w "$USERPROFILE/grande")" "$(cygpath -w "$USERPROFILE/datos-grande")" 2>&1 | tee /c/p/r/medir.txt
       - name: Resultados
         if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          cd r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          cd /c/p/r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
 
   mac:

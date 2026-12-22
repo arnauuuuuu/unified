@@ -103,7 +103,7 @@ export const SETUP = {
   claude: {
     program: "Claude Code",
     install: windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash",
-    login: "claude auth login",
+    login: "auth login",
     account: "tu cuenta de Claude, que tiene que ser de pago",
     docs: "https://code.claude.com/docs/en/setup",
   },
@@ -112,8 +112,14 @@ export const SETUP = {
     install: windows
       ? 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"'
       : "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-    login: "codex login",
+    login: "login",
     account: "tu cuenta de ChatGPT",
     docs: "https://learn.chatgpt.com/docs/codex/cli",
   },
 };
+
+/** Con la ruta entera: la terminal no siempre encuentra por su nombre lo recién instalado. */
+export function loginCommand(agent, program) {
+  const quoted = windows ? `& "${program}"` : /[^\w@%+:,./-]/.test(program) ? `'${program}'` : program;
+  return `${quoted} ${SETUP[agent].login}`;
+}

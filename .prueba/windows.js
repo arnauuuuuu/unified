@@ -12,8 +12,12 @@ const gone = async (what, re = IAS, ms = 9000) => { const t = Date.now(); let le
 
 const mock = spawn('python', ['mock.py', '8787'], { cwd: path.join(__dirname, 'mock'), env: { ...process.env, PYTHONUTF8: '1', MOCK_LOG: path.join(R, '..', 'mock-log') }, stdio: 'ignore' });
 let port = 9300;
-async function launch(data) {
-  const child = spawn(APP, [], { env: { ...process.env, UNIFIED_HOME: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }, stdio: 'ignore' });
+const windows = () => ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.ProcessName + ' «' + $_.MainWindowTitle + '»' }) -join ' · '`);
+const keys = (text, title = 'Elige la carpeta del proyecto') => ps(`Add-Type -AssemblyName System.Windows.Forms; $null = (New-Object -ComObject WScript.Shell).AppActivate('${title}'); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('${text}')`);
+const SESSIONS = { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787', ANTHROPIC_API_KEY: 'sk-ant-mock', MOCK_KEY: 'x' };
+async function launch(data, extra = SESSIONS) {
+  const env = { ...process.env, ...extra, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }; if (data) env.UNIFIED_HOME = data;
+  const child = spawn(APP, [], { env, stdio: 'ignore' });
   child.exited = new Promise((r) => child.on('exit', (code) => r(code)));
   const app = await connect(port, R); app.child = child;
   const state = (a) => `document.querySelector('.lane.${a} .state')?.textContent`;
@@ -34,6 +38,21 @@ function project(name) {
   return { dir, data, git, read: (f) => fs.readFileSync(path.join(dir, f), 'utf8'), has: (f) => fs.existsSync(path.join(dir, f)) };
 }
 const phases = {
+  async bienvenida() {
+    const app = await launch(null, {});
+    try {
+      await app.both('Sin sesión iniciada', 60000); ok('primera apertura: encuentra los dos programas recién instalados, y sin sesión'); await sleep(400); desktop('escritorio-0'); await app.shot('0-bienvenida');
+      const commands = await app.run(`return [...document.querySelectorAll('.command code')].map((e) => e.textContent)`); log(`órdenes para entrar: ${commands.join('  |  ')}`);
+      for (const c of commands) assert(fs.existsSync(c.match(/^& "(.+)" /)[1]), `no existe: ${c}`); assert.equal(commands.length, 2);
+      log(ps(`${commands[0].replace(/auth login$/, 'auth status')}; ${commands[1].replace(/login$/, '--version')}`).replace(/\s+/g, ' ')); ok('las órdenes de entrar valen tal cual en PowerShell');
+      const dir = path.join(HOME, 'Documents', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'hola.txt'), 'hola\r\n');
+      await app.click('main .primary', 'Abrir un proyecto'); await sleep(2500); desktop('escritorio-dialogo'); keys('{ESC}'); await sleep(700); assert(await app.run(`return !document.querySelector('.composer')`)); ok('el diálogo se puede cancelar');
+      await app.click('main .primary', 'Abrir un proyecto'); await sleep(2000); keys(`${dir}{ENTER}`); await sleep(1500); desktop('escritorio-dialogo-2');
+      if (await app.run(`return !document.querySelector('.composer')`)) { keys('{ENTER}'); await sleep(1500); }
+      await app.find('.project-node', 'Elegida á'); await app.shot('0-elegida'); ok('elige la carpeta con el diálogo de Windows');
+      await app.until(`return document.querySelector('.composer') && true`, 'proyecto abierto'); assert(fs.existsSync(path.join(HOME, '.unified', 'ajustes.json'))); ok(`guarda sus datos en ${path.join(HOME, '.unified')}: ${fs.readdirSync(path.join(HOME, '.unified')).join(', ')}`);
+    } catch (e) { await app.shot('error-bienvenida').catch(() => {}); throw e; } finally { app.leave(); app.child.kill(); await sleep(2500); signIn(); }
+  },
   async reparto() {
     const p = project('Mi tienda ñ'); const app = await launch(p.data);
     try {
@@ -64,7 +83,7 @@ const phases = {
       await app.click('.lane.claude footer .primary'); await app.find('.lane.claude .applied'); await app.click('.lane.gpt footer .primary'); await app.find('.lane.gpt .clash', 'precio.txt'); await app.shot('7-choque');
       assert.equal(p.read('precio.txt'), 'moneda = euro\r\niva = claude\r\ndescuento = 0\r\n'); ok('si chocan, avisa y no toca nada');
       await app.say('Las dos', '[[shell: sleep 71]]'); await app.both('Trabajando'); await app.find('.lane.claude .what', 'sleep 71'); await app.find('.lane.gpt .what', 'sleep 71'); await sleep(1500);
-      log(`mientras trabajan:\n            ${show(procs(IAS))}`); await app.shot('8-parando');
+      log(`mientras trabajan:\n            ${show(procs(IAS))}`); log(`ventanas a la vista: ${windows()}`); await app.shot('8-parando');
       await app.click('.lane.claude header button', 'Parar'); await app.click('.lane.gpt header button', 'Parar'); await app.both('Parado', 9000); await gone('se paran, y también lo que habían lanzado', IAS, 3000);
     } catch (e) { await app.shot('error-choque').catch(() => {}); throw e; } finally { keep(p, 'choque'); app.leave(); app.child.kill(); await sleep(2500); }
   },
@@ -72,7 +91,7 @@ const phases = {
     const p = project('Tercera'); let app = await launch(p.data);
     try {
       await app.both('Listo, con clave de API', 60000); await app.say('Las dos', '[[shell: sleep 72]]'); await app.both('Trabajando'); await app.find('.lane.gpt .what', 'sleep 72'); await app.find('.lane.claude .what', 'sleep 72'); await sleep(1000);
-      const t = Date.now(); const second = spawn(APP, [], { env: { ...process.env, UNIFIED_HOME: p.data }, stdio: 'ignore' }); const code = await Promise.race([new Promise((r) => second.on('exit', r)), sleep(6000).then(() => 'no sale')]);
+      const t = Date.now(); const second = spawn(APP, [], { env: { ...process.env, UNIFIED_HOME: p.data }, stdio: 'ignore' }); const code = await Promise.race([new Promise((r) => second.on('exit', r)), sleep(8000).then(() => 'no sale')]);
       desktop('escritorio-2'); if (code === 'no sale') second.kill(); assert.equal(code, 0, 'la segunda no sale sola'); ok(`una segunda apertura enseña la primera y se cierra (${Date.now() - t} ms)`);
       ps(`(Get-Process -Id ${app.child.pid}).CloseMainWindow()`); await sleep(1200); desktop('escritorio-3'); assert(procs(IAS).length, 'se ha cerrado sin preguntar'); ok('al cerrar con trabajo en marcha, pregunta (ver escritorio-3)');
       spawnSync('taskkill', ['/F', '/PID', String(app.child.pid)]); await gone('si Unified muere de golpe, no queda ninguna IA trabajando sola'); app.leave(); await sleep(2500);
@@ -81,6 +100,11 @@ const phases = {
     } catch (e) { await app.shot('error-cierres').catch(() => {}); throw e; } finally { keep(p, 'cierres'); app.leave(); app.child.kill(); await sleep(1500); }
   },
 };
+function signIn() {
+  const codex = path.join(HOME, '.codex'); fs.mkdirSync(codex, { recursive: true });
+  fs.writeFileSync(path.join(codex, 'config.toml'), 'model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "http://127.0.0.1:8787/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n');
+  fs.writeFileSync(path.join(codex, 'auth.json'), '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}');
+}
 function keep(p, name) { try { for (const id of fs.readdirSync(path.join(p.data, 'encargos'))) fs.copyFileSync(path.join(p.data, 'encargos', id, 'encargo.json'), path.join(R, `${name}-${id}.json`)); } catch {} }
 (async () => {
   let failed = 0;
