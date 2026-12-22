@@ -58,38 +58,46 @@ jobs:
       run:
         shell: bash
     env:
-      RESULTADOS: ${{ github.workspace }}/r
+      GH_TOKEN: ${{ github.token }}
+      RESULTADOS: /tmp/r
       CODEX_NON_INTERACTIVE: "1"
+      MISMO: ${{ contains(github.event.head_commit.message, '[mismo instalador]') }}
     steps:
       - uses: actions/checkout@v7
-      - name: Preparar
-        run: |
-          mkdir -p r && rustup target add x86_64-apple-darwin
-          (curl -fsSL https://claude.ai/install.sh | bash; curl -fsSL https://chatgpt.com/codex/install.sh | sh) > r/programas.txt 2>&1 &
-          time cargo test -p unified-core --no-fail-fast 2>&1 | tee r/pruebas.txt; wait
+      - name: Pruebas
+        if: env.MISMO != 'true'
+        run: mkdir -p /tmp/r && time cargo test -p unified-core --no-fail-fast 2>&1 | tee /tmp/r/pruebas.txt
       - name: Instalador
-        if: always()
+        if: always() && env.MISMO != 'true'
         working-directory: app
-        run: time npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin 2>&1 | tee ../r/instalador.txt; git -C .. status --short | tee -a ../r/instalador.txt; ls -la ../target/universal-apple-darwin/release/bundle/dmg | tee -a ../r/instalador.txt
-      - name: Instalar Unified
+        run: |
+          rustup target add x86_64-apple-darwin
+          time npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin 2>&1 | tee /tmp/r/instalador.txt; git -C .. status --short | tee -a /tmp/r/instalador.txt; cp ../target/universal-apple-darwin/release/bundle/dmg/*.dmg /tmp/r/instalador.dmg
+      - name: Instalador de la vez anterior
+        if: env.MISMO == 'true'
+        run: mkdir -p /tmp/r && git fetch -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac && git show FETCH_HEAD:instalador.dmg > /tmp/r/instalador.dmg
+      - name: Instalar todo
         if: always()
         run: |
+          (curl -fsSL https://claude.ai/install.sh | bash) > /tmp/r/programas-claude.txt 2>&1 &
+          (curl -fsSL https://chatgpt.com/codex/install.sh | sh) > /tmp/r/programas-codex.txt 2>&1 &
           {
-            hdiutil attach -quiet -mountpoint /tmp/dmg target/universal-apple-darwin/release/bundle/dmg/*.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
+            hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/r/instalador.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
             lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign -dvv /Applications/Unified.app; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app; spctl -a -vv /Applications/Unified.app || true
             plutil -p /Applications/Unified.app/Contents/Info.plist
-            ~/.local/bin/claude --version; ~/.local/bin/codex --version
-          } 2>&1 | tee r/instalado.txt
-          mkdir -p ~/.codex && printf 'model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "http://127.0.0.1:8787/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n' > ~/.codex/config.toml
-          printf '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}' > ~/.codex/auth.json
+          } 2>&1 | tee /tmp/r/instalado.txt
+          wait; ~/.local/bin/claude --version; ~/.local/bin/codex --version
       - name: Recorrido
         if: always()
-        run: node .prueba/mac.js 2>&1 | tee r/recorrido.txt
+        run: node .prueba/mac.js 2>&1 | tee /tmp/r/recorrido.txt
+      - name: Primera copia con 20.000 archivos
+        if: always() && env.MISMO != 'true'
+        run: |
+          python3 .prueba/crea-grande.py ~/grande lf
+          cargo build -q --release -p unified-core --example medir && ./target/release/examples/medir ~/grande ~/datos-grande 2>&1 | tee /tmp/r/medir.txt
       - name: Resultados
         if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          cp ~/Library/Logs/DiagnosticReports/*nified* r/ 2>/dev/null || true
-          cd r && git init -q -b prueba-resultados-mac && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/r/ 2>/dev/null || true
+          cd /tmp/r && git init -q -b prueba-resultados-mac && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac

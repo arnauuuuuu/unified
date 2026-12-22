@@ -3,7 +3,7 @@ const { spawn, spawnSync, execFileSync } = require('child_process'); const fs = 
 const R = process.env.RESULTADOS, HOME = process.env.HOME, APP = '/Applications/Unified.app'; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now(); const log = (m) => console.log(`${String(((Date.now() - t0) / 1000).toFixed(1)).padStart(6)} s  ${m}`); const ok = (m) => log(`✓ ${m}`);
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 25000, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }).trim();
-const ui = (...lines) => run('osascript', ...['tell application "System Events" to tell process "Unified"', ...lines, 'end tell'].flatMap((l) => ['-e', l]));
+const ui = (...lines) => run('osascript', ...['tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop")', ...lines, 'end tell'].flatMap((l) => ['-e', l]));
 const shot = (name) => { try { run('screencapture', '-x', `${R}/${name}.png`); } catch (e) { log(`sin captura: ${e.message.slice(0, 150)}`); } };
 const until = async (what, test, ms = 60000) => { const end = Date.now() + ms; let last; while (Date.now() < end) { try { const v = await test(); if (v) return v; } catch (e) { last = e.message.slice(0, 200); } await sleep(200); } throw new Error(`no llega a: ${what} ${last ?? ''}`); };
 const procs = () => spawnSync('pgrep', ['-fl', '[.]local/.*(claude|codex)|codex exec|claude -p|sleep 7[0-9]'], { encoding: 'utf8' }).stdout.trim();
@@ -21,14 +21,31 @@ function project(where, name) {
   return { dir, data, jobs, status };
 }
 const launch = async (p) => {
-  const env = { UNIFIED_HOME: p.data, ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787', ANTHROPIC_API_KEY: 'sk-ant-mock', MOCK_KEY: 'x' };
+  const env = p ? { UNIFIED_HOME: p.data, ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787', ANTHROPIC_API_KEY: 'sk-ant-mock', MOCK_KEY: 'x' } : {};
   run('open', '-a', APP, ...Object.entries(env).flatMap(([k, v]) => ['--env', `${k}=${v}`]));
   await until('ventana abierta', () => ui('count windows') !== '0', 30000); ui('set frontmost to true'); await sleep(3500);
 };
 const write = async (text) => { spawnSync('pbcopy', { input: text, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }); ui('set frontmost to true', 'keystroke "v" using command down'); await sleep(500); };
 const quit = async () => { if (pid()) spawnSync('kill', ['-9', String(pid())]); await sleep(1500); };
 
+// Pulsa un botón de la página: lo busca por su nombre entre todo lo que hay en la ventana.
+const press = (name) => ui(`repeat with e in (entire contents of window 1)`, 'try', `if role of e is "AXButton" and (name of e is "${name}" or description of e is "${name}" or title of e is "${name}") then`, 'click e', 'return "pulsado"', 'end if', 'end try', 'end repeat', 'return "no está"');
+const signIn = () => {
+  fs.mkdirSync(`${HOME}/.codex`, { recursive: true });
+  fs.writeFileSync(`${HOME}/.codex/config.toml`, 'model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "http://127.0.0.1:8787/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n');
+  fs.writeFileSync(`${HOME}/.codex/auth.json`, '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}');
+};
 const phases = {
+  async bienvenida() {
+    const dir = path.join(HOME, 'Proyectos', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${dir}/hola.txt`, 'hola\n');
+    try {
+      await launch(null); await sleep(1500); shot('0-bienvenida'); ok('primera apertura, sin sesiones (ver 0-bienvenida)');
+      const pressed = press('Abrir un proyecto'); log(`botón de abrir proyecto: ${pressed}`); assert.equal(pressed, 'pulsado'); await sleep(1800); shot('0-dialogo');
+      ui('keystroke "g" using {command down, shift down}'); await sleep(1000); spawnSync('pbcopy', { input: dir, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }); ui('keystroke "a" using command down', 'keystroke "v" using command down'); await sleep(900); shot('0-dialogo-2');
+      ui('key code 36'); await sleep(1200); ui('key code 36'); await sleep(1500); shot('0-elegida');
+      const settings = JSON.parse(fs.readFileSync(`${HOME}/.unified/ajustes.json`, 'utf8')); assert.equal(path.normalize(settings.last_project).normalize('NFC'), dir.normalize('NFC')); ok('elige la carpeta con el diálogo del Mac');
+    } finally { await quit(); signIn(); }
+  },
   async trabajo() {
     const p = project('Proyectos', 'Mi tienda ñ');
     try {
@@ -58,6 +75,12 @@ const phases = {
       await launch(p); shot('7-reabierto'); assert.equal(p.status(), 'failed failed'); ok('al reabrir, el encargo consta como parado');
       ui('keystroke "q" using command down'); await until('se cierra', () => !pid(), 5000); ok('⌘Q sin trabajo en marcha cierra sin preguntar');
     } finally { keep(p, 'cierres'); await quit(); }
+  },
+  async descargada() {
+    // Como si la hubiera bajado el navegador: macOS la frena la primera vez.
+    log(run('bash', '-c', 'spctl --status 2>&1; sysctl -n machdep.cpu.brand_string; sw_vers -productVersion'));
+    run('bash', '-c', `mkdir -p /tmp/bajada && cp -R ${APP} /tmp/bajada/ && xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;$(uuidgen)" /tmp/bajada/Unified.app`);
+    spawnSync('open', ['/tmp/bajada/Unified.app'], { timeout: 15000 }); await sleep(6000); shot('9-descargada'); ok(`abierta como recién bajada: ${pid() ? 'arranca' : 'macOS la frena'} (ver 9-descargada)`); await quit();
   },
   async documentos() { const p = project('Documents', 'En documentos'); try { run('open', '-a', APP, '--env', `UNIFIED_HOME=${p.data}`); await sleep(5000); shot('8-permiso'); ok('permiso de la carpeta Documentos (ver 8-permiso)'); } finally { await quit(); } },
 };
