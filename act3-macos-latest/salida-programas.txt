@@ -1,0 +1,13 @@
+gpt: código 0, 13 s
+kimi: código 0, 14 s
+gemini: código 0, 15 s
+grok: código 0, 18 s
+claude: código 0, 23 s
+mistral: código 0, 25 s
+claude: 2.1.357 (Claude Code) en 100 ms, y luego 2.1.357 (Claude Code) en 31 ms (/Users/runner/.local/bin/claude)
+codex: codex-cli 0.180.0 en 150 ms, y luego codex-cli 0.180.0 en 18 ms (/Users/runner/.local/bin/codex)
+agy: 1.6.3 en 210 ms, y luego 1.6.3 en 118 ms (/Users/runner/.local/bin/agy)
+grok: grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified] en 61 ms, y luego grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified] en 27 ms (/Users/runner/.local/bin/grok)
+kimi: 2.11.0 en 1011 ms, y luego 2.11.0 en 665 ms (/Users/runner/.kimi-code/bin/kimi)
+vibe-acp: vibe-acp 3.2.9 en 2426 ms, y luego vibe-acp 3.2.9 en 743 ms (/Users/runner/.local/bin/vibe-acp)
+0 con código distinto de cero, 30 s en total
