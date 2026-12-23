@@ -120,7 +120,31 @@ pub async fn install_update(
         _ => format!("No se ha podido instalar: {problem}"),
     })?;
     engine.shutdown().await;
+    #[cfg(target_os = "macos")]
+    if reopen(&app).is_ok() {
+        // Hasta que se cierre, el aviso sigue diciendo que se está instalando.
+        std::future::pending::<()>().await;
+    }
     app.restart()
+}
+
+/// Se cierra, y al acabar se vuelve a abrir. `restart` abre la nueva antes de cerrar la vieja, y en
+/// el Dock quedan los dos iconos.
+#[cfg(target_os = "macos")]
+fn reopen(app: &AppHandle) -> std::io::Result<()> {
+    use std::{os::unix::process::CommandExt, process::Command};
+    use tauri::Manager;
+    let program = tauri::process::current_binary(&app.env())?;
+    let bundle = program.ancestors().nth(3).unwrap_or(&program);
+    Command::new("/bin/sh")
+        .args(["-c", r#"while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; open "$1""#])
+        .arg(std::process::id().to_string())
+        .arg(bundle)
+        // En otro grupo: al cerrarse una app, macOS cierra también lo que quede del suyo.
+        .process_group(0)
+        .spawn()?;
+    app.exit(0);
+    Ok(())
 }
 
 /// Deja de descargar. Lo que ya se esté instalando sigue.
