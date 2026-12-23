@@ -59,7 +59,7 @@ jobs:
             archivo: target/universal-apple-darwin/release/bundle/*/*.@(dmg|tar.gz)
     runs-on: ${{ matrix.sistema }}
     container: ${{ matrix.dentro }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - if: runner.os == 'Linux'
