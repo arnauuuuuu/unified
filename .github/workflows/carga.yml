@@ -1,0 +1,17 @@
+name: Carga
+on: { push: { branches: [prueba-instaladores] } }
+permissions: { contents: write }
+jobs:
+  carga:
+    strategy: { fail-fast: false, matrix: { sistema: [macos-26-intel, macos-15-intel, macos-latest], vez: [1] } }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 40
+    env: { DONDE: "https://raw.githubusercontent.com/arnauuuuuu/unified/3a632d5ad335e3a69b8595c407084388f31cd868", RESULTADOS: /tmp/p/r, SISTEMA: "${{ matrix.sistema }}", GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          mkdir -p /tmp/p/r /tmp/p/programas; curl -fsSL -o /tmp/p/vieja.dmg "$DONDE/vieja.dmg"; hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/p/vieja.dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
+          (A_LA_VEZ=1 nohup node .prueba/programas.js /tmp/p/programas > /tmp/p/salida-programas.txt 2>&1) > /dev/null 2>&1 &
+          sleep 15; node carga.js "$DONDE/bien/latest.json" x 2>&1 | tee /tmp/p/r/carga.txt
+      - if: always()
+        run: ./guarda.sh "carga${{ github.run_number }}-$SISTEMA"
