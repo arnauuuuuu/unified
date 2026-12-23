@@ -510,6 +510,17 @@ async fn cada_proyecto_puede_decir_con_que_modelo_trabaja_claude() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn si_ahora_usa_otro_modelo_se_sabe_al_empezar_un_encargo() {
+    let scene = Scene::new().await;
+    scene.set_team(&[Agent::Kimi], |_| {}).await;
+    assert_eq!(scene.models(Agent::Kimi).await.own.unwrap().id, "listo");
+    fs::write(scene.dir.join("kimi-renovado"), "").unwrap();
+    let id = scene.send(None, &[Agent::Kimi], "Hola");
+    scene.idle(&id).await;
+    assert_eq!(scene.engine.models().kimi.own.unwrap().id, "nuevo");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn si_su_modelo_ya_no_existe_basta_con_reintentar() {
     let scene = Scene::new().await;
     scene.set_team(&[Agent::Kimi], |_| {}).await;
