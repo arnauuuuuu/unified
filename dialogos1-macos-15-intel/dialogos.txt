@@ -1,0 +1,38 @@
+   0.0 s  macOS 15.8.3 · x86_64
+   4.1 s  == a-textedit-abrir
+   4.5 s     antes: TextEdit 661x433 capa 0
+   6.9 s     a los 1.4 s: 0 · en pantalla: TextEdit 800x448 capa 0 · TextEdit 661x433 capa 0
+   7.8 s     a los 3.0 s: 1 · en pantalla: TextEdit 800x448 capa 0 · TextEdit 661x433 capa 0
+  10.1 s     ✓ se ve a los 3.1 s · en pantalla: TextEdit 800x448 capa 0 · TextEdit 661x433 capa 0
+  11.8 s  == a-textedit-guardar
+  12.3 s     antes: TextEdit 661x433 capa 0
+  13.1 s     a los 0.4 s: 0 · en pantalla: TextEdit 770x592 capa 0 · TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0
+ 114.8 s     ✗ no se ve en 100 s · en pantalla: TextEdit 429x119 capa 0 · TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0
+ 128.4 s  == a-unified-carpeta
+ 128.6 s     antes: Unified 1024x677 capa 0
+ 131.0 s     a los 1.7 s: error: 104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719) · en pantalla: Unified 1024x677 capa 0
+ 131.7 s     a los 2.3 s: 1 · en pantalla: Unified 800x448 capa 0 · Unified 1024x677 capa 0
+ 133.1 s     ✓ se ve a los 2.5 s · en pantalla: Unified 800x448 capa 0 · Unified 1024x677 capa 0
+ 146.7 s     trabajando: 7231 sleep 600
+ 146.7 s  == a-unified-salir
+ 147.6 s     antes: Unified 1280x820 capa 0
+ 148.1 s     a los 0.2 s: 1 · en pantalla: Unified 307x218 capa 0 · Unified 1280x820 capa 0
+ 149.6 s     ✓ se ve a los 0.3 s · en pantalla: Unified 307x218 capa 0 · Unified 1280x820 capa 0
+ 154.4 s  == b-textedit-abrir
+ 154.7 s     antes: TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0
+ 155.9 s     a los 0.8 s: 2 · en pantalla: TextEdit 800x448 capa 0 · TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0
+ 157.3 s     ✓ se ve a los 0.9 s · en pantalla: TextEdit 800x448 capa 0 · TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0
+ 159.0 s  == b-textedit-guardar
+ 159.3 s     antes: TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0
+ 159.8 s     a los 0.2 s: 0 · en pantalla: TextEdit 799x621 capa 0 · TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0
+ 261.2 s     ✗ no se ve en 100 s · en pantalla: TextEdit 429x119 capa 0 · TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0 · TextEdit 661x433 capa 0
+ 270.0 s  == b-unified-carpeta
+ 270.5 s     antes: Unified 1024x677 capa 0
+ 271.9 s     a los 0.8 s: 1 · en pantalla: Unified 800x448 capa 0 · Unified 1024x677 capa 0
+ 273.4 s     ✓ se ve a los 0.9 s · en pantalla: Unified 800x448 capa 0 · Unified 1024x677 capa 0
+ 286.8 s     trabajando: 13727 sleep 600
+ 286.8 s  == b-unified-salir
+ 287.0 s     antes: Unified 1280x820 capa 0
+ 287.8 s     a los 0.2 s: 1 · en pantalla: Unified 307x218 capa 0 · Unified 1280x820 capa 0
+ 289.3 s     ✓ se ve a los 0.4 s · en pantalla: Unified 307x218 capa 0 · Unified 1280x820 capa 0
+ 291.1 s  LISTO
