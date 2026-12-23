@@ -1,0 +1,47 @@
+   1.2 s  macOS 15.8.3 · x86_64 · 4 núcleos · instalada: 0.3.99
+  22.8 s     pulsado con el teclado
+  23.3 s  1: ✓ vuelve · versión 0.4.0 · carga 59.2 · se cierra 1798044239.81 · vuelve 1798044240.23
+  38.9 s     pulsado con el teclado
+  39.3 s  2: ✓ vuelve · versión 0.4.0 · carga 56.2 · se cierra 1798044255.99 · vuelve 1798044256.20
+  56.0 s     pulsado con el teclado
+  56.3 s  3: ✓ vuelve · versión 0.4.0 · carga 50.1 · se cierra 1798044273.02 · vuelve 1798044273.20
+  71.7 s     pulsado con el teclado
+  72.0 s  4: ✓ vuelve · versión 0.4.0 · carga 42.4 · se cierra 1798044288.75 · vuelve 1798044288.92
+ 141.5 s     pulsado con el teclado
+ 187.4 s  5: ✗ NO vuelve · versión 0.4.0 · carga 210.9 · se cierra 1798044358.96 · vuelve no
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 187.6 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 234.3 s      registro: 2 líneas
+ 306.7 s     pulsado con el teclado
+ 351.9 s  6: ✗ NO vuelve · versión 0.4.0 · carga 298.2 · se cierra 1798044523.73 · vuelve no
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 352.8 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 370.8 s      registro: 4 líneas
+ 438.0 s     pulsado con el teclado
+ 483.2 s  7: ✗ NO vuelve · versión 0.4.0 · carga 327.2 · se cierra 1798044655.04 · vuelve no
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 484.4 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 502.9 s      registro: 2 líneas
+ 565.1 s     pulsado con el teclado
+ 567.7 s  8: ✓ vuelve · versión 0.4.0 · carga 317.1 · se cierra 1798044782.62 · vuelve 1798044784.69
+ 567.7 s  ACTUALIZÁNDOSE: vuelve 5 de 8
+ 839.6 s  SOLO ABRIR, como está: vuelve 40 de 40 · carga 336.6 · tarda 3.3 2.2 3.5 2.8 3.6 4.1 2.3 4.0 3.9 3.6 3.5 4.0 2.4 4.0 4.5 3.9 4.1 4.5 2.6 3.4 3.8 3.3 4.8 3.8 4.1 3.3 5.7 3.0 3.0 2.2 3.0 2.3 4.2 3.6 4.4 3.0 4.0 3.6 3.0 4.0
+ 839.6 s     40 veces: open: 0
+1095.0 s  SOLO ABRIR, insistiendo: vuelve 40 de 40 · carga 357.5 · tarda 3.7 3.2 2.6 3.0 2.1 2.8 3.7 3.2 4.1 2.5 2.3 2.5 5.1 3.3 2.2 1.9 2.4 2.8 3.7 2.4 2.9 2.8 3.7 2.8 2.8 4.0 2.8 3.4 3.7 4.2 3.6 3.3 3.4 2.9 2.8 2.8 4.2 3.8 3.4 3.8
+1095.0 s     40 veces: a la 1
+1095.2 s  LISTO
