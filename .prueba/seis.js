@@ -29,7 +29,8 @@ const hands = (app) => {
     lanes, until, all,
     give: (css, agent) => app.run(`const s = document.querySelector(arguments[0]); const o = [...s.options].find((o) => o.value === arguments[1]); if (o.disabled || s.disabled) throw new Error('no se puede: ' + arguments); s.value = arguments[1]; s.dispatchEvent(new Event('change', { bubbles: true }))`, css, agent),
     chips: async (who) => { await app.find('.composer .chips'); for (const a of ALL) { const on = await app.run(`return document.querySelector('.composer .chips .${a} input').checked`); if (on !== who.includes(a)) await app.click(`.composer .chips .${a}`); } await until((n) => Object.keys(n).length >= who.length, 'carriles', 9000); },
-    send: async (text) => { await app.type('.composer textarea', text); await app.click('.composer .primary'); },
+    // Al abrirla, mientras comprueba los programas, «Enviar» está en gris y dice por qué.
+    send: async (text) => { await app.type('.composer textarea', text); const t = Date.now(); let why = ''; for (;; await sleep(60)) { const [off, hint] = await app.run(`return [document.querySelector('.composer .primary').disabled, document.querySelector('.composer .hint').textContent]`); if (!off) break; why = hint; if (Date.now() - t > 60000) throw new Error(`«Enviar» sigue en gris: ${why}`); } if (why) console.log(`          «Enviar» ha estado ${Date.now() - t} ms en gris: «${why}»`); await app.click('.composer .primary'); },
   };
 };
 exports.hands = hands;

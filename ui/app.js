@@ -410,19 +410,21 @@ function Composer({ project, info, tools, settings, choice, choose, attempt, sel
   const { team, planner } = settings;
   const split = choice.split;
   const picked = team.filter((agent) => choice.picked.includes(agent));
-  const missing = tools && picked.find((agent) => tools[agent].state === "missing");
+  const missing = picked.find((agent) => tools?.[agent].state === "missing");
   const busy = info && picked.find((agent) => isLocked(info, agent));
-  const why = !picked.length
-    ? "Elige al menos una."
-    : missing
-      ? html`Falta instalar el programa de ${NAME[missing]}:${" "}
-          ${onHelp ? html`<button type="button" class="link" onClick=${() => onHelp(missing)}>ver los pasos</button>.` : "los pasos están arriba."}`
-      : busy
-        ? picked.length > 1
-          ? "Espera a que acaben, o escribe solo a la que esté libre."
-          : `Espera a que ${NAME[busy]} acabe, o páralo.`
-        : null;
-  const ready = tools && !why && !sending && text.trim();
+  const why = !tools
+    ? "Un momento: comprobando tus programas…"
+    : !picked.length
+      ? "Elige al menos una."
+      : missing
+        ? html`Falta instalar el programa de ${NAME[missing]}:${" "}
+            ${onHelp ? html`<button type="button" class="link" onClick=${() => onHelp(missing)}>ver los pasos</button>.` : "los pasos están arriba."}`
+        : busy
+          ? picked.length > 1
+            ? "Espera a que acaben, o escribe solo a la que esté libre."
+            : `Espera a que ${NAME[busy]} acabe, o páralo.`
+          : null;
+  const ready = !why && !sending && text.trim();
 
   const send = async () => {
     if (!ready) return;

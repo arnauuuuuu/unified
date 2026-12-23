@@ -1406,11 +1406,11 @@ progress {
     flex-wrap: wrap;
     justify-content: space-between;
   }
-  /* Por qué no se puede enviar hay que decirlo siempre. */
+  /* Por qué no se puede enviar hay que decirlo siempre. Encima, para que al irse no se muevan los botones. */
   .hint.why {
     display: block;
     flex-basis: 100%;
-    order: 1;
+    order: -1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
