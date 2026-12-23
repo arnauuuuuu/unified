@@ -1,0 +1,33 @@
+   1.3 s  macOS 15.8.3 · x86_64 · 4 núcleos · instalada: 0.3.99
+  25.3 s     pulsado con el teclado
+  26.7 s  1: ✓ vuelve · versión 0.4.0 · carga 48.7 · se cierra 1798046263.04 · vuelve 1798046263.84
+  44.4 s     pulsado con el teclado
+  44.8 s  2: ✓ vuelve · versión 0.4.0 · carga 45.6 · se cierra 1798046281.66 · vuelve 1798046281.98
+ 120.3 s     pulsado con el teclado
+ 121.7 s  3: ✓ vuelve · versión 0.4.0 · carga 191.6 · se cierra 1798046357.98 · vuelve 1798046358.81
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 191.8 s     pulsado con el teclado
+ 192.3 s  4: ✓ vuelve · versión 0.4.0 · carga 263.7 · se cierra 1798046429.09 · vuelve 1798046429.35
+ 262.7 s     pulsado con el teclado
+ 263.1 s  5: ✓ vuelve · versión 0.4.0 · carga 317.3 · se cierra 1798046499.97 · vuelve 1798046500.15
+ 335.4 s     pulsado con el teclado
+ 336.8 s  6: ✓ vuelve · versión 0.4.0 · carga 352.4 · se cierra 1798046572.69 · vuelve 1798046573.97
+ 401.8 s     pulsado con el teclado
+ 402.8 s  7: ✓ vuelve · versión 0.4.0 · carga 372.1 · se cierra 1798046639.05 · vuelve 1798046639.97
+ 468.5 s     pulsado con el teclado
+ 469.0 s  8: ✓ vuelve · versión 0.4.0 · carga 384.0 · se cierra 1798046705.79 · vuelve 1798046706.01
+ 527.1 s     pulsado con el teclado
+ 529.0 s  9: ✓ vuelve · versión 0.4.0 · carga 384.9 · se cierra 1798046764.80 · vuelve 1798046766.09
+ 589.4 s     pulsado con el teclado
+ 590.9 s  10: ✓ vuelve · versión 0.4.0 · carga 393.7 · se cierra 1798046826.67 · vuelve 1798046828.02
+ 660.1 s     pulsado con el teclado
+ 661.3 s  11: ✓ vuelve · versión 0.4.0 · carga 378.0 · se cierra 1798046897.37 · vuelve 1798046898.50
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 723.6 s     pulsado con el teclado
+ 724.9 s  12: ✓ vuelve · versión 0.4.0 · carga 373.7 · se cierra 1798046961.38 · vuelve 1798046962.07
+ 801.0 s     pulsado con el teclado
+ 802.8 s  13: ✓ vuelve · versión 0.4.0 · carga 366.4 · se cierra 1798047038.23 · vuelve 1798047039.88
+ 883.2 s     pulsado con el teclado
+ 884.9 s  14: ✓ vuelve · versión 0.4.0 · carga 389.1 · se cierra 1798047120.65 · vuelve 1798047121.98
+ 884.9 s  ACTUALIZÁNDOSE: vuelve 14 de 14 · 2 de ellas insistiendo
+ 885.1 s  LISTO
