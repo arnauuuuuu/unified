@@ -1,0 +1,139 @@
+# Con el botón «Run workflow» de Actions: hace los instaladores, los firma y los publica en
+# Releases. De ahí los descarga quien llega y se actualizan solos quienes ya la tienen.
+name: Ensayo
+
+on:
+  push:
+    branches: [prueba-instaladores]
+
+permissions:
+  contents: read
+
+env:
+  # La misma para hacerlos y para firmarlos.
+  TAURI: "@tauri-apps/cli@2.13.1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Lo que puede impedir publicar, antes de ponerse a compilar.
+  antes:
+    if: contains(github.event.head_commit.message, '[ensayo]')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::La $version ya está publicada. Cambia «version» en Cargo.toml."
+            exit 1
+          fi
+          if ! grep -qxF "## $version" NOVEDADES.md; then
+            echo "::error::En NOVEDADES.md falta el apartado «## $version»."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: .github/firma.sh NOVEDADES.md
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+
+  instalador:
+    needs: antes
+    strategy:
+      matrix:
+        include:
+          - sistema: windows-latest
+            archivo: target/release/bundle/nsis/*.exe
+          # Dentro del más antiguo en el que tiene que funcionar: en uno anterior al suyo no arranca.
+          - sistema: ubuntu-latest
+            dentro: debian:12
+            archivo: target/release/bundle/*/*.@(deb|rpm)
+          # Uno solo para los Mac con chip de Apple y con Intel.
+          - sistema: macos-latest
+            opciones: --target universal-apple-darwin --bundles app,dmg
+            archivo: target/universal-apple-darwin/release/bundle/*/*.@(dmg|tar.gz)
+    runs-on: ${{ matrix.sistema }}
+    container: ${{ matrix.dentro }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl file git npm \
+            libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: cargo test -p unified-core
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin
+      - run: npx --yes "$TAURI" build ${{ matrix.opciones }}
+        working-directory: app
+      # Para actualizarse, Unified en Mac no usa el .dmg: necesita la app comprimida.
+      - if: runner.os == 'macOS'
+        run: COPYFILE_DISABLE=1 tar -czf Unified.app.tar.gz Unified.app
+        working-directory: target/universal-apple-darwin/release/bundle/macos
+      - run: |
+          shopt -s extglob
+          mkdir instaladores
+          cp ${{ matrix.archivo }} instaladores/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ runner.os }}
+          path: instaladores/
+          retention-days: 1
+
+  publicar:
+    needs: [antes, instalador]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.antes.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: instaladores
+          merge-multiple: true
+      # Sin la versión en el nombre, los enlaces para descargar la última no cambian nunca.
+      - run: |
+          mv *.exe Unified-windows.exe
+          mv *.dmg Unified-mac.dmg
+          mv *.app.tar.gz Unified-mac.app.tar.gz
+          mv *.deb Unified-linux.deb
+          mv *.rpm Unified-linux.rpm
+        working-directory: instaladores
+      - run: .github/firma.sh instaladores/*.{exe,tar.gz,deb,rpm}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      # Lo que mira Unified para saber si hay una versión nueva, cuál le toca y si está firmada.
+      - run: |
+          awk -v title="## $VERSION" '/^## /{on = $0 == title; next} on' NOVEDADES.md > novedades.md
+          file() {
+            jq -n --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$1" \
+              --rawfile signature "instaladores/$1.sig" '{$url, $signature}'
+          }
+          jq -n --arg version "$VERSION" --arg pub_date "$(date -u +%FT%TZ)" --rawfile notes novedades.md \
+            --argjson windows "$(file Unified-windows.exe)" --argjson mac "$(file Unified-mac.app.tar.gz)" \
+            --argjson deb "$(file Unified-linux.deb)" --argjson rpm "$(file Unified-linux.rpm)" \
+            '{$version, $pub_date, $notes, platforms: {
+              "windows-x86_64": $windows,
+              "darwin-aarch64": $mac, "darwin-x86_64": $mac,
+              "linux-x86_64-deb": $deb, "linux-x86_64-rpm": $rpm
+            }}' > instaladores/latest.json
+      - run: |
+          printf '\n[Cómo instalarla](https://github.com/%s#instalarla)\n' "$GITHUB_REPOSITORY" >> novedades.md
+          ls -l instaladores; cat novedades.md; jq . instaladores/latest.json; mkdir fin; cp instaladores/latest.json novedades.md fin/; (cd instaladores && sha256sum *) > fin/sumas.txt
+          ls -l instaladores > fin/lista.txt; cp instaladores/*.{exe,tar.gz,deb,rpm,dmg} fin/
+          cd fin && git init -q -b prueba-resultados-ensayo && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-ensayo
+        env:
+          GH_TOKEN: ${{ github.token }}

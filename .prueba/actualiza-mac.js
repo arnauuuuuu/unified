@@ -15,7 +15,7 @@ const press = async (photo) => {
   const before = hash(); for (let i = 0; i < 4; i++) { ui('key code 48'); await sleep(120); } await sleep(200); shot(`${photo}-foco`); const focused = hash(); ui('key code 49'); await sleep(700);
   if (hash() !== focused && focused !== before) return log('   pulsado con el teclado');
   const [x, y] = ui('get position of window 1').split(', ').map(Number), [w, h] = ui('get size of window 1').split(', ').map(Number); log(`   con el teclado no; con el ratón, en la ventana de ${w}x${h}`);
-  for (let dy = 60; dy < 260; dy += 14) { const was = hash(), at = [x + w / 2 + 175, y + h / 2 + dy]; run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const p = $.CGPointMake(${at}); for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, type, p, $.kCGMouseButtonLeft)); delay(0.1); }`); await sleep(700); if (hash() !== was) return log(`   pulsado en ${at}`); }
+  for (const dy of [218, 206, 230, 194, 242]) { const was = hash(), at = [x + w / 2 + 163, y + h / 2 + dy]; run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const p = $.CGPointMake(${at}); for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, type, p, $.kCGMouseButtonLeft)); delay(0.1); }`); await sleep(700); if (hash() !== was) return log(`   pulsado en ${at}`); }
   throw new Error('no acierto con «Actualizar»');
 };
 const bin = `${HOME}/ia-de-mentira`, dir = `${HOME}/Proyectos/Tienda de prueba`, data = `${HOME}/.unified`; for (const d of [bin, dir, data]) fs.mkdirSync(d, { recursive: true });

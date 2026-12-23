@@ -109,11 +109,11 @@ Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la v
 
 ## Estado
 
-La versión 0.3.0 enseña con qué modelo trabaja cada IA, deja cambiarlo ahí mismo, explica paso a paso cómo instalar cada programa y cómo entrar, y funciona también en Linux.
+La versión 0.4.0 avisa cuando hay otra y se actualiza sola.
 
-Está probada con las seis a la vez en Windows (Server 2025, con la misma base que Windows 11), en un Mac con chip de Apple (macOS 26), en Ubuntu 26.04 y 24.04, en Debian 13 y 12 y en Fedora 44.
+Está probada con las seis a la vez, y también actualizándose, en Ubuntu 26.04 y 24.04, en Debian 13 y 12 y en Fedora 44. En Windows (Server 2025, con la misma base que Windows 11) y en un Mac con chip de Apple (macOS 26) lo está la 0.3.0; falta ver ahí cómo se actualiza.
 
-Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.8. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10, Mac con Intel y tarjetas NVIDIA en Linux.
+Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.11.0 y Mistral Vibe 3.2.9. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10, Mac con Intel y tarjetas NVIDIA en Linux.
 
 Lo que conviene saber:
 

@@ -20,10 +20,13 @@
             $zip = Join-Path $temp 'tauri.zip'
             $url = 'https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.1/cargo-tauri-x86_64-pc-windows-msvc.zip'
             Invoke-WebRequest $url -OutFile $zip -UseBasicParsing
-            if ((Get-FileHash $zip).Hash -ne 'B4ECDDD30C3150E0C9CA829A2B65D8C56E03ADFB94BB9BB2437CAFB2C0B32F3C') {
+            # Con .NET, porque `Get-FileHash` y `Expand-Archive` son guiones y Windows puede tenerlos cerrados.
+            $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($zip))
+            if ([BitConverter]::ToString($hash).Replace('-', '') -ne 'B4ECDDD30C3150E0C9CA829A2B65D8C56E03ADFB94BB9BB2437CAFB2C0B32F3C') {
                 throw 'Lo descargado no es el programa que tocaba. No se ha creado ninguna clave.'
             }
-            Expand-Archive $zip $temp
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip, $temp)
             # El PowerShell de Windows toma sus avisos por errores.
             $ErrorActionPreference = 'Continue'
             $log = & (Join-Path $temp 'cargo-tauri.exe') signer generate --ci --write-keys $key 2>&1

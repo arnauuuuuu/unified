@@ -12,6 +12,24 @@ env:
 
 # En el mensaje: [windows] o [mac]; [fases: seis fuera] para no hacerlas todas; [solo actualizar] para no pasar el recorrido.
 jobs:
+  # La mitad pública de la clave que hay en el secreto, para ponerla en la app. De la privada no sale nada de aquí.
+  clave:
+    if: contains(github.event.head_commit.message, '[clave]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sacar la mitad pública
+        env:
+          CLAVE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$CLAVE" ] || { echo "::error::El secreto no está"; exit 1; }
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq minisign > /dev/null
+          mkdir "$RUNNER_TEMP/privada" "$RUNNER_TEMP/publica"; tr -d '[:space:]' <<< "$CLAVE" | base64 --decode > "$RUNNER_TEMP/privada/clave"
+          echo "" | minisign -R -f -s "$RUNNER_TEMP/privada/clave" -p "$RUNNER_TEMP/publica/publica.txt" > /dev/null; rm -r "$RUNNER_TEMP/privada"
+          cd "$RUNNER_TEMP/publica" && ls && cat publica.txt && git init -q -b prueba-resultados-clave && git add publica.txt && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "La mitad pública"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-clave
+
   windows:
     if: contains(github.event.head_commit.message, '[windows]')
     runs-on: windows-latest
@@ -44,6 +62,11 @@ jobs:
           irm "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/.github/clave.ps1" | iex > $null
           "al repetirlo, la misma: $((Get-Content -Raw $clave) -eq $una)"; "restos: $((Get-ChildItem $env:TEMP -Filter 'unified-clave-*' | Measure-Object).Count)"
           if ((Get-Clipboard -Raw) -ne $una) { throw 'no es la misma' }
+          # Y desde cero, con los guiones prohibidos, que es como viene un Windows normal.
+          Remove-Item -Recurse (Split-Path $clave); $orden = "function Start-Process { '  (abre el navegador en: ' + `$args + ')' }; 'politica: ' + (Get-ExecutionPolicy); irm 'https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/.github/clave.ps1' | iex"
+          powershell -NoProfile -ExecutionPolicy Restricted -Command $orden
+          "con los guiones prohibidos: $((Test-Path $clave) -and (Get-Content -Raw $clave) -ne $una -and (Get-Clipboard -Raw) -eq (Get-Content -Raw $clave))"
+          if (-not (Test-Path $clave)) { throw 'no se ha creado' }
       - name: Pruebas del motor
         run: time cargo test -p unified-core 2>&1 | tee /c/p/r/pruebas.txt
       - name: Los instaladores de dos versiones, como en Instaladores

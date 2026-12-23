@@ -60,7 +60,7 @@ const list = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }
 const hunt = (dir, re, deep = 7) => !deep ? [] : list(dir).flatMap((f) => { const full = path.join(dir, f.name); return re.test(f.name) ? [full] : f.isDirectory() && f.name !== 'node_modules' ? hunt(full, re, deep - 1) : []; });
 Object.assign(exports, { saved, did, hunt });
 
-// ---------- Quien ya tenía la 0.2.0, y le instala encima la de ahora ----------
+// ---------- Quien ya tenía la 0.3.0, y le instala encima la de ahora ----------
 /** Sus ajustes de entonces: los modelos se ponían a mano. */
 exports.OLD = { team: ALL, claude: { model: 'haiku' }, kimi: { model: 'otro' } };
 /** Con la de antes, un encargo de las seis. */

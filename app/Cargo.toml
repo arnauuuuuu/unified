@@ -24,5 +24,8 @@ unified-core = { path = "../core" }
 [target.'cfg(unix)'.dependencies]
 tokio = { workspace = true, features = ["signal"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "2", features = ["v2_38"] }
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

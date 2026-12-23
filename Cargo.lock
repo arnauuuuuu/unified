@@ -4709,6 +4709,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "unified-core",
+ "webkit2gtk",
 ]
 
 [[package]]

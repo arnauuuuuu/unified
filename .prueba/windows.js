@@ -207,13 +207,13 @@ const kill = async (app, p, name) => { if (p) keep(p, name); app.leave(); spawnS
 Object.assign(phases, six.phases({ launch, project, ok, log, kill, desktop, home: HOME, busy: () => show(procs(IAS)), mockLog: path.join(R, '..', 'mock-log'), clipboard, gone: async (what, ms) => { await gone(what, IAS, ms); await sleep(2000); } }));
 
 phases.actualiza = async () => {
-  // Quien ya tuviera la 0.2.0 con un encargo, y le instale encima la de ahora.
+  // Quien ya tuviera la 0.3.0 con un encargo, y le instale encima la de ahora.
   const installed = () => ps(`(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Unified -ErrorAction SilentlyContinue).DisplayVersion`);
   const install = async (exe, version) => { const r = spawnSync(exe, ['/S'], { timeout: 60000 }); for (let i = 0; i < 60 && installed() !== version; i++) await sleep(500); assert.equal(installed(), version, `${exe}: código ${r.status}`); log(`instalada la ${version}`); };
   const now = installed(); spawnSync(path.join(path.dirname(APP), 'uninstall.exe'), ['/S']); for (let i = 0; i < 40 && fs.existsSync(APP); i++) await sleep(500); assert(!fs.existsSync(APP), 'no se desinstala'); await sleep(1500);
-  await install(path.join(__dirname, 'instalador-0.2.0.exe'), '0.2.0'); const p = project('Tercera', { 'hola.txt': 'hola\n' }, six.OLD); let app = await launch(p.data);
+  await install(path.join(__dirname, 'instalador-0.3.0.exe'), '0.3.0'); const p = project('Tercera', { 'hola.txt': 'hola\n' }, six.OLD); let app = await launch(p.data);
   try {
-    await six.before(app); ok('con la 0.2.0, un encargo de las seis'); app.leave(); app.child.kill(); await sleep(2500); await install('C:\\p\\instalador.exe', now); ok(`la ${now} se instala encima`);
+    await six.before(app); ok('con la 0.3.0, un encargo de las seis'); app.leave(); app.child.kill(); await sleep(2500); await install('C:\\p\\instalador.exe', now); ok(`la ${now} se instala encima`);
     app = await launch(p.data); await six.after(app, p, path.join(R, '..', 'mock-log'), { log, ok });
   } catch (e) { await app.shot('error-actualiza').catch(() => {}); throw e; } finally { keep(p, 'actualiza'); app.leave(); app.child.kill(); await sleep(2500); }
 };
