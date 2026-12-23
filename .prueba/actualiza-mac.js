@@ -1,7 +1,7 @@
 // Con la 0.3.99 en Aplicaciones: sale el aviso, rechaza lo que no va firmado, se actualiza a la 0.4.0 y se vuelve a abrir sola.
 // Uso: actualiza-mac.js <dirección de la versión buena> <dirección de la tocada>. La página no se puede leer desde fuera en estos Mac: se maneja con el teclado y se mira en las fotos.
 const { spawnSync, execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const [GOOD, BAD] = process.argv.slice(2), VIEJA = '0.3.99', NUEVA = '0.4.0', R = process.env.RESULTADOS, HOME = process.env.HOME, APP = '/Applications/Unified.app'; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const [GOOD, BAD] = process.argv.slice(2), VIEJA = '0.3.99', NUEVA = '0.4.0', R = process.env.RESULTADOS, HOME = process.env.HOME, APP = '/Applications/Unified.app', OLD = '/tmp/p/vieja.app'; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now(), log = (m) => console.log(`${String(((Date.now() - t0) / 1000).toFixed(1)).padStart(6)} s  ${m}`); let bad = 0; const ok = (c, m) => { log(`${c ? '✓' : '✗'} ${m}`); if (!c) bad++; };
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 25000, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }).trim(), soft = (...a) => { try { return run(...a); } catch (e) { return `(${e.message.split('\n')[0].slice(0, 160)})`; } };
 const tell = (...lines) => run('osascript', ...['tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop")', ...lines, 'end tell'].flatMap((l) => ['-e', l]));
@@ -32,16 +32,11 @@ const jobs = () => { try { return fs.readdirSync(`${data}/encargos`).map((id) =>
 
 (async () => {
   try {
-    run('defaults', 'write', '-g', 'AppleKeyboardUIMode', '-int', '2'); log(`macOS ${run('sw_vers', '-productVersion')} · instalada: ${version()} · ${soft('csrutil', 'status')}`);
+    run('defaults', 'write', '-g', 'AppleKeyboardUIMode', '-int', '2'); run('rm', '-rf', OLD); run('cp', '-R', APP, OLD); log(`macOS ${run('sw_vers', '-productVersion')} · instalada: ${version()} · ${soft('csrutil', 'status')}`);
     await launch(BAD); shot('u1-aviso'); await press('u2-tocada'); await sleep(4000); shot('u2-tocada'); ok(version() === VIEJA && pids().length === 1, 'un paquete cambiado por el camino no se instala (ver u2-tocada)'); await quit().catch(async () => { ui('key code 53'); await sleep(500); await quit(); });
 
     await launch(GOOD); const was = hash(); ui('key code 53'); await sleep(700); ok(hash() !== was, 'con Escape se deja para luego (ver u3-luego)'); shot('u3-luego');
     spawnSync('pbcopy', { input: 'Monta una tienda' }); ui('keystroke "v" using command down'); await sleep(400); await until('se envía', async () => { ui('set frontmost to true', 'key code 36'); await sleep(900); return jobs().length; }, 40000); await until('acaban', () => status() === 'done done', 40000); await sleep(500); shot('u4-encargo'); ok(true, 'un encargo hecho antes de actualizar'); await quit();
-
-    // Si el Mac no deja cambiarla: es de otro usuario, pide la contraseña y se cancela.
-    run('sudo', 'chown', '-R', 'root:wheel', APP); await launch(GOOD); await press('u10'); const agent = () => spawnSync('pgrep', ['-x', 'SecurityAgent'], { encoding: 'utf8' }).stdout.trim(); await until('pide la contraseña', agent, 15000).catch((e) => log(`   ${e.message}`)); await sleep(2500); shot('u10-contrasena');
-    log(`   ${soft('osascript', '-e', 'tell application "System Events" to key code 53') || 'Escape'}`); await sleep(2500); shot('u10-escape'); if (agent()) { log('   sigue abierta: la cierro'); spawnSync('sudo', ['pkill', '-x', 'SecurityAgent']); await sleep(3000); }
-    shot('u10-explicado'); ok(version() === VIEJA && pids().length === 1, 'si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)'); run('sudo', 'chown', '-R', `${soft('id', '-un')}:staff`, APP); await quit().catch(async () => { ui('key code 53'); await sleep(500); await quit(); });
 
     // Con otra ventana abierta detrás, que es lo normal: al volver, Unified tiene que quedar delante de ella.
     run('open', '-a', 'TextEdit', `${dir}/hola.txt`); await sleep(3000);
@@ -57,7 +52,18 @@ const jobs = () => { try { return fs.readdirSync(`${data}/encargos`).map((id) =>
 
     await sleep(1500); log(`   en el Dock, con Unified cerrada: ${dock()}`); await launch(GOOD); shot('u9-despues'); log(`   en el Dock, al abrirla otra vez: ${dock()}`); ok(true, 'al abrirla otra vez (ver u9-despues) no avisa de nada'); await quit();
   } catch (e) { bad++; log(`✗ ${e.stack.slice(0, 1200)}`); shot('u-error'); log(`   a la vista: ${soft('osascript', '-e', 'tell application "System Events" to get name of every process whose visible is true')}`); }
-  for (const p of pids()) spawnSync('kill', ['-9', p]); run('defaults', 'delete', '-g', 'AppleKeyboardUIMode');
+  for (const p of pids()) spawnSync('kill', ['-9', p]); await sleep(1500);
+  // Si el Mac no deja cambiarla: la app es de otro usuario, pide la contraseña y se cancela. Mientras la pide, Unified espera.
+  try {
+    run('rm', '-rf', APP); run('cp', '-R', OLD, APP); run('sudo', 'chown', '-R', 'root:wheel', APP); await launch(GOOD); await press('u10');
+    const agent = () => spawnSync('pgrep', ['-x', 'SecurityAgent'], { encoding: 'utf8' }).stdout.trim(), box = (what) => soft('osascript', '-e', `tell application "System Events" to tell process "SecurityAgent" to ${what}`);
+    await until('pide la contraseña', agent, 20000); await sleep(3000); shot('u10-contrasena'); log(`   ventanas del diálogo: ${box('get name of every window')} · dentro: ${box('get {role, name} of every UI element of window 1').slice(0, 400)}`);
+    const ways = [['el botón', () => box('click (first button of window 1 whose name is "Cancel")')], ['Escape', () => soft('osascript', '-e', 'tell application "System Events" to key code 53')], ['cerrando a quien la pide', () => soft('sudo', 'killall', 'SecurityAgent', 'authd')]];
+    for (const [n, [how, act]] of ways.entries()) { log(`   ${how}: ${act() || 'hecho'}`); await sleep(5000); shot(`u10-cancela-${n + 1}`); if (!agent()) { log(`   se ha quitado con ${how}`); break; } }
+    await sleep(1500); shot('u10-explicado'); ok(version() === VIEJA && pids().length === 1, 'si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)');
+    await quit().catch(async () => { ui('key code 53'); await sleep(500); await quit(); }); ok(true, 'y se cierra con normalidad');
+  } catch (e) { bad++; log(`✗ la contraseña: ${e.stack.slice(0, 700)}`); shot('u10-error'); }
+  spawnSync('sudo', ['rm', '-rf', APP]); run('cp', '-R', OLD, APP); for (const p of pids()) spawnSync('kill', ['-9', p]); run('defaults', 'delete', '-g', 'AppleKeyboardUIMode');
   // Como recién instalada, para el recorrido que viene detrás.
   for (const d of ['.unified', 'Library/WebKit/dev.unified.desktop', 'Library/Caches/dev.unified.desktop', 'Library/Application Support/dev.unified.desktop', 'Library/WebKit/unified', 'Library/Caches/unified']) fs.rmSync(`${HOME}/${d}`, { recursive: true, force: true });
   console.log(bad ? `con fallos: ${bad}` : 'todo bien'); process.exit(bad ? 1 : 0);
