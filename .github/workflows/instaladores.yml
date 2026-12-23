@@ -52,8 +52,9 @@ jobs:
           - sistema: ubuntu-latest
             dentro: debian:12
             archivo: target/release/bundle/*/*.@(deb|rpm)
-          # Uno solo para los Mac con chip de Apple y con Intel.
-          - sistema: macos-latest
+          # Uno solo para los Mac con chip de Apple y con Intel. Se hace en uno con Intel: de los otros
+          # GitHub anda escaso, y cancela lo que lleva un cuarto de hora esperando.
+          - sistema: macos-26-intel
             opciones: --target universal-apple-darwin --bundles app,dmg
             archivo: target/universal-apple-darwin/release/bundle/*/*.@(dmg|tar.gz)
     runs-on: ${{ matrix.sistema }}
@@ -70,7 +71,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: cargo test -p unified-core
       - if: runner.os == 'macOS'
-        run: rustup target add x86_64-apple-darwin
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - run: npx --yes "$TAURI" build ${{ matrix.opciones }}
         working-directory: app
       # Para actualizarse, Unified en Mac no usa el .dmg: necesita la app comprimida.
