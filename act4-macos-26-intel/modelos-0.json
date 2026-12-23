@@ -1,0 +1,200 @@
+{
+ "id": "1798043391698",
+ "project": "/Users/runner/Proyectos/Con otro modelo",
+ "title": "Hola. [[json:…",
+ "claude": {
+  "status": "done",
+  "since": 1798043393558,
+  "order": {
+   "type": "tasks",
+   "request": "Hola. [[json: {\"summary\":\"Saludar.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"Saludar\",\"instructions\":\"marca-mac «say: Hecho.»\"},{\"agent\":\"gpt\",\"title\":\"Saludar\",\"instructions\":\"marca-mac «say: Hecho.»\"}]}]]",
+   "mine": [
+    {
+     "agent": "claude",
+     "title": "Saludar",
+     "instructions": "marca-mac [[say: Hecho.]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "gpt",
+     "title": "Saludar",
+     "instructions": "marca-mac [[say: Hecho.]]"
+    }
+   ]
+  },
+  "failure": null,
+  "changes": [],
+  "workspace": {
+   "dir": "/Users/runner/datos Con otro modelo/encargos/1798043391698/claude/Con otro modelo",
+   "base": "b31e1b40e1321729ece8db97633f4dfc5b06c9c0",
+   "head": "b31e1b40e1321729ece8db97633f4dfc5b06c9c0"
+  },
+  "session": "b3c3e5f7-1d23-40f6-b284-6ede25aec16b",
+  "model": "fable",
+  "effort": null,
+  "report": {
+   "at": 1798043395065,
+   "text": "Hecho.",
+   "changed_files": false
+  },
+  "discarded": false,
+  "heard": 0
+ },
+ "gpt": {
+  "status": "done",
+  "since": 1798043393559,
+  "order": {
+   "type": "tasks",
+   "request": "Hola. [[json: {\"summary\":\"Saludar.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"Saludar\",\"instructions\":\"marca-mac «say: Hecho.»\"},{\"agent\":\"gpt\",\"title\":\"Saludar\",\"instructions\":\"marca-mac «say: Hecho.»\"}]}]]",
+   "mine": [
+    {
+     "agent": "gpt",
+     "title": "Saludar",
+     "instructions": "marca-mac [[say: Hecho.]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "claude",
+     "title": "Saludar",
+     "instructions": "marca-mac [[say: Hecho.]]"
+    }
+   ]
+  },
+  "failure": null,
+  "changes": [],
+  "workspace": {
+   "dir": "/Users/runner/datos Con otro modelo/encargos/1798043391698/gpt/Con otro modelo",
+   "base": "6a6f49781973714d1de836a1fcfee079c38ff625",
+   "head": "6a6f49781973714d1de836a1fcfee079c38ff625"
+  },
+  "session": "01a2a3bc-df49-7501-9daa-621e66a46adb",
+  "model": null,
+  "effort": null,
+  "report": {
+   "at": 1798043394535,
+   "text": "Hecho.",
+   "changed_files": false
+  },
+  "discarded": false,
+  "heard": 0
+ },
+ "gemini": {
+  "status": "idle",
+  "since": 0,
+  "order": null,
+  "failure": null,
+  "changes": [],
+  "workspace": null,
+  "session": null,
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "grok": {
+  "status": "idle",
+  "since": 0,
+  "order": null,
+  "failure": null,
+  "changes": [],
+  "workspace": null,
+  "session": null,
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "kimi": {
+  "status": "idle",
+  "since": 0,
+  "order": null,
+  "failure": null,
+  "changes": [],
+  "workspace": null,
+  "session": null,
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "mistral": {
+  "status": "idle",
+  "since": 0,
+  "order": null,
+  "failure": null,
+  "changes": [],
+  "workspace": null,
+  "session": null,
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "plan": null,
+ "entries": [
+  {
+   "id": 1,
+   "lane": null,
+   "at": 1798043391698,
+   "type": "request",
+   "text": "Hola. [[json: {\"summary\":\"Saludar.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"Saludar\",\"instructions\":\"marca-mac «say: Hecho.»\"},{\"agent\":\"gpt\",\"title\":\"Saludar\",\"instructions\":\"marca-mac «say: Hecho.»\"}]}]]",
+   "to": [
+    "claude",
+    "gpt"
+   ]
+  },
+  {
+   "id": 2,
+   "lane": null,
+   "at": 1798043393558,
+   "type": "notice",
+   "text": "Saludar."
+  },
+  {
+   "id": 3,
+   "lane": "claude",
+   "at": 1798043393558,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "claude",
+     "title": "Saludar",
+     "instructions": "marca-mac [[say: Hecho.]]"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "lane": "gpt",
+   "at": 1798043393559,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "gpt",
+     "title": "Saludar",
+     "instructions": "marca-mac [[say: Hecho.]]"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "lane": "gpt",
+   "at": 1798043394097,
+   "type": "message",
+   "text": "Hecho."
+  },
+  {
+   "id": 6,
+   "lane": "claude",
+   "at": 1798043394604,
+   "type": "message",
+   "text": "Hecho."
+  }
+ ]
+}

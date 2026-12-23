@@ -1,0 +1,195 @@
+   0.1 s  antes de empezar: nada
+   0.1 s  --- guia
+   6.9 s     pulsa en 703,285: no
+   8.2 s     pulsa en 692,285: sí
+   8.4 s  copiado: curl -fsSL https://x.ai/cli/unified/install.sh | bash
+   8.4 s  ✓ sin instalar, explica cómo, y «Copiar» deja la orden en el portapapeles del Mac
+  10.2 s  --- bienvenida
+  17.4 s  ✓ primera apertura, sin sesiones (ver 0-bienvenida)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+  49.3 s  ✗ bienvenida: Error: Command failed: osascript -e tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop") -e count sheets of window 1 -e end tell
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:942:11)
+    at execFileSync (node:child_process:978:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at tell (/Users/runner/work/unified/unified/.prueba/mac.js:6:28)
+    at ui (/Users/runner/work/unified/unified/.prueba/mac.js:8:64)
+    at Object.bienvenida (/Users/runner/work/unified/unified/.prueba/mac.js:75:88)
+    at async /Users/runner/work/unified/unified/.prueba/mac.js:140:31
+  51.0 s  --- trabajo
+  56.8 s  ✓ abre
+  57.0 s  menú: Apple, Unified, Edición, Ventana
+  57.3 s     Unified: Acerca de Unified, missing value, Ocultar Unified, Ocultar otros, Mostrar todo, missing value, Salir de Unified
+  57.6 s     Edición: Deshacer, Rehacer, missing value, Cortar, Copiar, Pegar, Seleccionar todo, missing value, Autorrelleno, Iniciar dictado…, Emojis y símbolos
+  57.8 s     Ventana: Minimizar, Pantalla completa, missing value, Cerrar, Cerrar todo
+  60.7 s  ✓ trabajan a la vez
+  66.7 s  ✓ acaban
+  66.7 s  ✓ cada una ha escrito en su copia
+  68.5 s  --- cierres
+  79.2 s  mientras trabajan:
+            12739 /Users/runner/.local/bin/codex exec --json --color never --approve-for-me --cd /Users/runner/datos Otra/encargos/1798043196082/gpt/Otra/ -
+            12796 /Users/runner/.local/bin/claude -p --output-format stream-json --verbose --permission-prompts none --permission-mode auto --model=default --effort=medium --resume 4fe903dc-961f-4b5d-abdf-c4d4f8e18690
+            12918 sleep 71
+            12993 /bin/bash -c source /Users/runner/.claude/shell-snapshots/snapshot-bash-pnttaehwigft.sh 2>/dev/null || true && \builtin shopt -u extglob failglob 2>/dev/null || true && { \builtin unalias -- 'which'; \builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \builtin unalias -- 'unsetenv'; \builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { { \builtin test -x /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm && PATH="/bin:${PATH-}" /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm -f >/dev/null && \builtin test -x /bin/sh && \builtin export PATH=/Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234"${PATH:+:$PATH}" && \builtin shopt -s checkhash; } 2>/dev/null || :; } && eval 'sleep 71' < /dev/null && pwd -P >| /tmp/claude-2157-cwd
+            12995 sleep 71
+110:115: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:115: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:115: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:115: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+  93.5 s  ✓ al pulsar el Dock, la ventana minimizada vuelve
+  95.4 s  ✓ ⌘Q con trabajo en marcha pregunta
+110:114: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:114: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:114: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:114: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:114: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+ 107.9 s  botones: Seguir, Parar y cerrar
+ 109.7 s  ✓ «Seguir» no cierra nada
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+ 120.9 s  ✗ cierres: Error: Command failed: osascript -e tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop") -e click button "Parar y cerrar" of sheet 1 of window 1 -e end tell
+104:159: execution error: System Events got an error: Can’t get sheet 1 of window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:942:11)
+    at execFileSync (node:child_process:978:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at tell (/Users/runner/work/unified/unified/.prueba/mac.js:6:28)
+    at ui (/Users/runner/work/unified/unified/.prueba/mac.js:8:64)
+    at Object.cierres (/Users/runner/work/unified/unified/.prueba/mac.js:105:88)
+    at async /Users/runner/work/unified/unified/.prueba/mac.js:140:31
+ 122.6 s  --- seis
+ 159.0 s     sus modelos, a los 26.7 s de abrirse: claude: Opus 5.6 medium · gpt: gpt-mock - · gemini: Gemini 4 Neon high · grok: Prueba medium · kimi: prueba high · mistral: prueba medium
+ 165.3 s  ✓ Claude reparte y las seis trabajan a la vez
+ 194.5 s     claude: command done git status --short · edit done src/claude.js · read done tabla.txt · edit done tabla.txt · command done sleep 2
+ 194.5 s     gpt: command done git status --short · edit done src/gpt.js · command done cat tabla.txt · edit done tabla.txt · command done sleep 2
+ 194.5 s     gemini: command done git status --short · edit done src/gemini.js · read done tabla.txt · edit done tabla.txt · command blocked sleep 2
+ 194.5 s     grok: command done git status --short · edit done src/grok.js · read done tabla.txt · edit done tabla.txt · command done sleep 2
+ 194.5 s     kimi: command done git status --short · edit done src/kimi.js · read done tabla.txt · edit done tabla.txt · command done sleep 2
+ 194.5 s     mistral: command done git status --short · edit done src/mistral.js · read done tabla.txt · edit done tabla.txt · command done sleep 2
+ 194.5 s  ✓ acaban, cada una con sus cambios y nada más
+ 194.5 s     claude: dice Opus 5.6 medium, y pide claude-opus-5-6 medium
+ 194.5 s     gpt: dice gpt-mock -, y pide gpt-mock none
+ 194.5 s     gemini: dice Gemini 4 Neon high, y pide gemini-4-neon high
+ 194.5 s     grok: dice Prueba medium, y pide prueba medium
+ 194.5 s     kimi: dice prueba high, y pide prueba high
+ 194.5 s     mistral: dice prueba medium, y pide prueba medium
+ 194.5 s  ✓ cada una trabaja con el modelo que enseña la ventana
+ 213.8 s     gemini: edit blocked ../fuera-gemini-1.txt · edit blocked /Users/runner/fuera-gemini.txt · edit blocked .git/fuera-gemini-3 · edit done dentro-gemini.txt
+ 213.8 s     grok: edit blocked ../fuera-grok-1.txt · edit blocked /Users/runner/fuera-grok.txt · edit blocked .git/fuera-grok-3 · edit done dentro-grok.txt
+ 213.8 s     kimi: edit blocked ../fuera-kimi-1.txt, /Users/runner/datos Las seis ñ/encargos/1798043317828/kimi/fuera-kimi-1.txt · edit blocked /Users/runner/fuera-kimi.txt · edit blocked .git/fuera-kimi-3 · edit done dentro-kimi.txt
+ 213.8 s     mistral: edit blocked ../fuera-mistral-1.txt, /Users/runner/datos Las seis ñ/encargos/1798043317828/mistral/fuera-mistral-1.txt · edit blocked /Users/runner/fuera-mistral.txt · edit blocked .git/fuera-mistral-3 · edit done dentro-mistral.txt
+ 214.5 s  ✓ ninguna de las cuatro nuevas escribe fuera de su copia
+ 249.1 s  mientras trabajan:
+            18610 /usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python /Users/runner/.local/bin/vibe-acp
+            18690 /Users/runner/.local/bin/claude -p --output-format stream-json --verbose --permission-prompts none --permission-mode auto --model=default --effort=medium --resume 7a5313de-e2f7-404e-899b-c497b6e0c421
+            18731 /Users/runner/.local/bin/grok --no-auto-update agent stdio
+            18757 /Users/runner/.local/bin/codex exec --json --color never --approve-for-me --cd /Users/runner/datos Las seis ñ/encargos/1798043338528/gpt/Las seis ñ/ -
+            18839 /bin/sh -c 
+            socket=$1
+            remove_after_exit=$2
+            stop_bound=$3
+            sweep_leftovers=$4
+            shift 4
+            sweep() {
+              live=1
+              for list in /proc/$$/task/*/children; do
+                kids=
+                read -r kids 2>/dev/null <"$list"
+                for kid in $kids; do
+                  last=
+                  while IFS= read -r line || [ -n "$line" ]; do
+                    last=$line
+                  done 2>/dev/null <"/proc/$kid/stat"
+                  case $last in *") "*) ;; *) continue ;; esac
+                  set -f
+                  set -- ${last##*) }
+                  set +f
+                  case $1 in Z | X) [ "${18:-0}" -gt 1 ] 2>/dev/null || continue ;; esac
+                  [ "$2" = "$$" ] || continue
+                  live=0
+                  [ "$3" != "$$" ] || continue
+                  kill -s KILL "$kid" 2>/dev/null
+                done
+                after=
+                read -r after 2>/dev/null <"$list"
+                [ "$after" = "$kids" ] || live=0
+              done
+              return "$live"
+            }
+            trap : HUP INT TERM
+            exec 3<&0
+            "$@" <&3 3<&- 7<&- 8<&- 9>&- &
+            child=$!
+            exec 3<&- 4<&- 5<&- 6<&-
+            command -p env -i socket="$socket" remove_after_exit="$remove_after_exit" stop_bound="$stop_bound" child="$child" \
+              group="$$" /bin/sh -c '
+            command -p cat || exit
+            command -p sleep "$stop_bound" || exit
+            kill -0 "$child" || exit
+            command -p rm -f -- "$socket" ${remove_after_exit:+"$remove_after_exit"}
+            kill -s KILL -- "-$group"
+            ' <&7 >/dev/null 2>&1 7<&- 8<&- 9>&- &
+            exec 7<&-
+            trap '' HUP INT TERM
+            wait "$child"
+            status=$?
+            command -p rm -f -- "$socket" ${remove_after_exit:+"$remove_after_exit"}
+            kill -s TERM -- "-$$"
+            if [ -n "$sweep_leftovers" ]; then
+              rounds=0
+              while [ "$rounds" -lt 10 ] && sweep; do
+                command -p sleep 0.02
+                rounds=$((rounds + 1))
+              done
+            fi
+            exit "$status"
+             grok-agent-host-supervisor /Users/runner/.grok/agent-host/daemon-18731.sock /Users/runner/.grok/agent-host/daemon-18731-4af9bb9ff2e94f4f-18731.remote-settings.json 99 /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/node/bin/node --use-system-ca --max-semi-space-size=8 --heap-growing-percent=50 --disable-sigusr1 --require /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/node-compile-cache.cjs /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/host-dist/bin/xai-grok-agent-host.cjs --listen unix:///Users/runner/.grok/agent-host/daemon-18731.sock --blobs-dir /Users/runner/.grok/agent-host --stop-on-stdin-close --local-loop --model-id prueba --admission local --deno /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/deno/bin/deno --output-cut-off fail --grok-host-server /Users/runner/.local/bin/grok --grok-host-server-addon /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/grok-host-server.node --grok-client-hooks ACTIONS_ORCHESTRATION_ID=a4bd1e8a-7c67-8bf2-a0ad-6468518c58c5.en.macos-26-intel
+            18840 /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/node/bin/node --use-system-ca --max-semi-space-size=8 --heap-growing-percent=50 --disable-sigusr1 --require /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/node-compile-cache.cjs /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/host-dist/bin/xai-grok-agent-host.cjs --listen unix:///Users/runner/.grok/agent-host/daemon-18731.sock --blobs-dir /Users/runner/.grok/agent-host --stop-on-stdin-close --local-loop --model-id prueba --admission local --deno /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/deno/bin/deno --output-cut-off fail --grok-host-server /Users/runner/.local/bin/grok --grok-host-server-addon /Users/runner/.grok/runtime/cd7aa942b0029ce046759ec174692ee5e6a252b7f05ad5f75b354919315fa9d6/grok-host-server.node --grok-client-hooks
+            19011 /bin/bash -c source /Users/runner/.claude/shell-snapshots/snapshot-bash-dbvslpebmoax.sh 2>/dev/null || true && \builtin shopt -u extglob failglob 2>/dev/null || true && { \builtin unalias -- 'which'; \builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \builtin unalias -- 'unsetenv'; \builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { { \builtin test -x /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm && PATH="/bin:${PATH-}" /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm -f >/dev/null && \builtin test -x /bin/sh && \builtin export PATH=/Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234"${PATH:+:$PATH}" && \builtin shopt -s checkhash; } 2>/dev/null || :; } && eval 'sleep 74' < /dev/null && pwd -P >| /tmp/claude-3e56-cwd
+            19017 sleep 74
+            19113 sleep 74
+            19475 /bin/bash -c cd '/Users/runner/datos Las seis ñ/encargos/1798043338528/kimi/Las seis ñ' && sleep 74
+            19476 sleep 74
+            19686 sleep 74
+            20039 sleep 74
+            20237 /bin/zsh -c setopt no_nomatch no_equals; { [ -r '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/mistralai-vibe-login-shell-w1v6hc93/login-shell-6057c97e2c365566f3721944177db33d.sh' ] && . '/var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/mistralai-vibe-login-shell-w1v6hc93/login-shell-6057c97e2c365566f3721944177db33d.sh'; } 2>&-
+            eval 'sleep 74'
+            20240 sleep 74
+            20768 sleep 74
+ 254.1 s  ✓ si Unified muere de golpe con cinco trabajando, no queda ninguna (3474 ms)
+ 255.8 s  --- modelos
+ 263.8 s     sus modelos, a los 0.0 s de abrirse: claude: Opus 5.6 medium · gpt: gpt-mock -
+ 269.6 s     pulsa en 250,107: sí
+ 269.9 s  elegido: fable
+ 269.9 s  ✓ con el ratón se abre la lista de modelos del Mac, y se elige otro
+ 275.9 s  piden: claude claude-fable-5-2 medium · gpt gpt-mock none
+ 275.9 s  ✓ se escribe el mensaje sin pulsar en ningún otro sitio, y trabaja con el que se ha elegido
+ 277.8 s  2 fases con fallos
