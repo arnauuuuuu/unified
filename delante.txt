@@ -1,0 +1,12 @@
+﻿   1.8 s  instalada: 0.3.99 - runnervm8z2it\runneradmin
+   7.1 s  antes de abrir, delante: powershell [Otra ventana]
+  16.1 s  abierta, delante: unified [Unified]
+  17.2 s  el boton, en 678,585
+  17.4 s  delante: unified [Unified] - abiertas: unified 8636
+  17.6 s  delante: powershell [Otra ventana] - abiertas: Unified-0.4.0-installer 9144
+  18.8 s  delante: powershell [Otra ventana] - abiertas: unified 5516, Unified-0.4.0-installer 9144
+  18.9 s  bien  se vuelve a abrir sola: 1.7 s
+  19.9 s  delante: unified [Unified]
+  23.9 s  bien  la nueva queda delante: unified [Unified]
+  24.0 s  bien  es la 0.4.0
+todo bien

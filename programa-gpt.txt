@@ -1,0 +1,10 @@
+powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"
+
+==> Installing Codex CLI
+==> Detected platform: Windows (x64)
+==> Resolved version: 0.180.0
+==> Downloading Codex CLI
+==> PATH updated for future PowerShell sessions.
+==> Current PowerShell session: codex
+==> Future PowerShell windows: open a new PowerShell window and run: codex
+Codex CLI 0.180.0 installed successfully.

@@ -1,0 +1,132 @@
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; & "$HOME\.local\bin\uv.exe" tool install --python 3.14 mistral-vibe
+
+downloading uv 0.14.0 (x86_64-pc-windows-msvc)
+installing to C:\Users\persona\.local\bin
+  uv.exe
+  uvx.exe
+  uvw.exe
+everything's installed!
+
+To add C:\Users\persona\.local\bin to your PATH, either restart your shell or run:
+
+    set Path=C:\Users\persona\.local\bin;%Path%   (cmd)
+    $env:Path = "C:\Users\persona\.local\bin;$env:Path"   (powershell)
+Resolved 99 packages in 600ms
+Downloading pywin32 (6.7MiB)
+Downloading mistral-vibe (41.4MiB)
+Downloading mistralai (1.7MiB)
+Downloading pydantic-core (2.2MiB)
+Downloading cryptography (3.8MiB)
+Downloading mistralai-vibe-harness (24.2MiB)
+Downloading pywinpty (2.0MiB)
+ Downloaded pydantic-core
+ Downloaded pywinpty
+ Downloaded cryptography
+ Downloaded pywin32
+ Downloaded mistralai
+ Downloaded mistralai-vibe-harness
+ Downloaded mistral-vibe
+Prepared 99 packages in 6.82s
+Installed 99 packages in 4.96s
+ + agent-client-protocol==1.0.0
+ + annotated-types==0.7.0
+ + anyio==4.15.1
+ + attrs==26.1.0
+ + authlib==1.9.1
+ + beautifulsoup4==4.14.3
+ + brotli==1.2.1
+ + cachetools==7.0.6
+ + certifi==2026.10.19
+ + cffi==2.1.1
+ + charset-normalizer==3.4.7
+ + click==8.3.3
+ + colorama==0.4.6
+ + croniter==6.2.4
+ + cryptography==51.0.0
+ + eval-type-backport==0.3.1
+ + filelock==4.2.1
+ + gitdb==4.0.12
+ + gitpython==3.2.1
+ + giturlparse==0.15.0
+ + google-auth==2.62.0
+ + googleapis-common-protos==1.74.0
+ + h11==0.16.0
+ + httpcore==1.0.9
+ + httpcore2==2.16.0
+ + httpx==0.28.1
+ + httpx2==2.16.0
+ + humanize==4.16.0
+ + idna==3.18
+ + jaraco-classes==3.4.0
+ + jaraco-context==6.1.2
+ + jaraco-functools==4.4.0
+ + joserfc==1.7.7
+ + jsonpatch==1.48
+ + jsonpath-python==1.1.5
+ + jsonpointer==3.12
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + keyring==25.7.0
+ + markdownify==1.2.3
+ + mcp==2.3.0
+ + mcp-types==2.3.0
+ + miniaudio==1.73
+ + mistral-vibe==3.2.9
+ + mistralai==3.5.0
+ + mistralai-otel-observability==0.6.1
+ + mistralai-vibe-harness==0.1.53
+ + more-itertools==11.0.2
+ + opentelemetry-api==1.45.1
+ + opentelemetry-exporter-http-transport==0.66b1
+ + opentelemetry-exporter-otlp-common==0.66b1
+ + opentelemetry-exporter-otlp-proto-common==1.45.1
+ + opentelemetry-exporter-otlp-proto-http==1.45.1
+ + opentelemetry-proto==1.45.1
+ + opentelemetry-sdk==1.45.1
+ + opentelemetry-semantic-conventions==0.66b1
+ + packaging==26.3
+ + pexpect==4.9.0
+ + protobuf==6.33.6
+ + ptyprocess==0.7.0
+ + pyasn1==0.6.5
+ + pyasn1-modules==0.4.2
+ + pycparser==3.0
+ + pydantic==2.14.3
+ + pydantic-core==2.50.4
+ + pydantic-settings==2.14.2
+ + pyjwt==2.15.1
+ + python-dateutil==2.9.0.post0
+ + python-dotenv==1.2.2
+ + python-multipart==0.0.32
+ + pywin32==312
+ + pywin32-ctypes==0.2.3
+ + pywinpty==3.1.2
+ + pyyaml==6.0.3
+ + referencing==0.37.0
+ + requests==2.34.2
+ + rfc8785==0.1.4
+ + rpds-py==2026.9.1
+ + sentry-sdk==2.73.0
+ + setproctitle==1.3.8
+ + six==1.17.0
+ + smmap==5.0.3
+ + socksio==1.0.0
+ + soupsieve==4.0
+ + sse-starlette==3.4.1
+ + starlette==1.3.1
+ + structlog==26.1.0
+ + tenacity==9.2.1
+ + tomlkit==0.15.2
+ + tree-sitter==0.26.0
+ + tree-sitter-bash==0.25.1
+ + truststore==0.10.4
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + urllib3==2.8.0
+ + uuid-utils==1.2.0
+ + uvicorn==0.46.0
+ + watchfiles==1.3.0
+ + websockets==16.0
+Installed 3 executables: vibe, vibe-acp, vibe-app-server
+warning: `C:\Users\persona\.local\bin` is not on your PATH
+  hint: To use installed tools, run `$env:PATH = "C:\Users\persona\.local\bin;$env:PATH"` or `uv tool update-shell`

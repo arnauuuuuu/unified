@@ -1,0 +1,22 @@
+   1.0 s  instalada: 0.3.99 / 0.3.99
+   8.9 s  ✓ el aviso sale solo al abrir
+   8.9 s     Hay una versión nueva de Unified / Es la 0.4.0; tú tienes la 0.3.99. / Se actualiza sola / Cuando haya una versión nueva, sale un aviso al abrir Unified. Pulsas «Actualizar», la instala y se vuelve a abrir. Si no te viene bien, se queda en la barra lateral, y también puedes buscarla en Ajustes. / Y además / Lo que dejas a medio 
+  10.2 s     Hay una versión nueva de Unified / Lo que se ha descargado no lleva la firma de Unified, así que no se ha instalado. / Sigues con la 0.3.99. Puedes probar otra vez, o descargar la nueva e instalarla encima. / Cerrar / Probar otra vez
+  11.9 s  ✓ un instalador cambiado por el camino no se instala
+  15.7 s  ✓ «Ahora no» lo deja en la barra lateral
+  19.1 s  ✓ las dos IA están trabajando (2)
+  19.7 s  ✓ avisa antes de pararlas, y mientras tanto siguen
+  20.9 s     a los 1.2 s: ShellHost.exe 7560<6456 · unified.exe 4588<5604 
+  22.3 s     a los 2.5 s: ShellHost.exe 7560<6456 · Unified-0.4.0-installer.exe 5240<4588 "C:\Users\otra\AppData\Local\Temp\Unified-0.4.0-updater-s2GoPe\Unified-0.4.0-installer.exe" /P /UPDATE /R /ARGS
+  24.0 s     a los 4.2 s: ShellHost.exe 7560<6456 · unified.exe 6984<5240 
+  24.0 s  ✓ se cierra, se instala y se vuelve a abrir sola: 4.2 s en total
+  24.8 s  ✓ instalada: 0.4.0 / 0.4.0
+  25.3 s  ✓ no queda ninguna IA suelta
+  31.3 s  ✓ hay una sola
+  31.3 s     en el escritorio:  · en Temp: Unified-0.4.0-updater-s2GoPe
+  31.3 s  ✓ no vuelve a poner el acceso directo que se había borrado
+  35.8 s  ✓ y se cierra con normalidad
+  39.5 s  ✓ ya no avisa de nada
+  39.5 s  ✓ el encargo sigue ahí, con lo que llevaban hecho
+  41.2 s  ✓ Ajustes dice la nueva y que es la última
+todo bien

@@ -1,0 +1,9 @@
+irm https://antigravity.google/cli/install.ps1 | iex
+
+
+Warning: C:\Users\persona\AppData\Local\agy\bin is not present in your active Environment PATH.
+Please restart your active terminal session, or add it manually if needed.
+
+
+✅ Antigravity CLI binary placed successfully at C:\Users\persona\AppData\Local\agy\bin\agy.exe
+Note: The binary is installed, but it is not in your active PATH. Please follow the instructions above to add it, then restart your terminal session.

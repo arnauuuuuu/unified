@@ -1,0 +1,7 @@
+claude: código 0, 17 s
+gpt: código 0, 16 s
+gemini: código 0, 9 s
+grok: código 0, 28 s
+kimi: código 0, 12 s
+mistral: código 0, 16 s
+0 con código distinto de cero, 99 s en total
