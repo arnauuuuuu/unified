@@ -1,9 +1,9 @@
-name: Reabre
+name: Diálogos
 on: { push: { branches: [prueba-instaladores] } }
 permissions: { contents: write }
 jobs:
-  reabre:
-    strategy: { fail-fast: false, matrix: { sistema: [macos-26-intel, macos-15, macos-latest] } }
+  dialogos:
+    strategy: { fail-fast: false, matrix: { sistema: [macos-26-intel, macos-15-intel, macos-latest] } }
     runs-on: ${{ matrix.sistema }}
     timeout-minutes: 25
     env: { DONDE: "https://raw.githubusercontent.com/arnauuuuuu/unified/3a632d5ad335e3a69b8595c407084388f31cd868", RESULTADOS: /tmp/p/r, SISTEMA: "${{ matrix.sistema }}", GH_TOKEN: "${{ github.token }}" }
@@ -11,6 +11,6 @@ jobs:
       - uses: actions/checkout@v7
       - run: |
           mkdir -p /tmp/p/r; curl -fsSL -o /tmp/p/vieja.dmg "$DONDE/vieja.dmg"; hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/p/vieja.dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
-          node reabre.js "$DONDE/bien/latest.json" x 2>&1 | tee /tmp/p/r/reabre.txt
+          node dialogos.js 2>&1 | tee /tmp/p/r/dialogos.txt
       - if: always()
-        run: ./guarda.sh "reabre${{ github.run_number }}-$SISTEMA"
+        run: ./guarda.sh "dialogos${{ github.run_number }}-$SISTEMA"
