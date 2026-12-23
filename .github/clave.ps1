@@ -47,8 +47,8 @@
 
 La clave está creada y copiada. En la página de GitHub que se ha abierto:
 
-  1. En «Name», escribe:  TAURI_SIGNING_PRIVATE_KEY
-  2. En «Secret», pega la clave con Ctrl+V.
+  1. Lo primero, en «Secret», pega la clave con Ctrl+V. Si antes copias otra cosa, se pierde.
+  2. En «Name», escribe:  TAURI_SIGNING_PRIVATE_KEY
   3. Pulsa «Add secret».
 
 Hay una copia en $key
