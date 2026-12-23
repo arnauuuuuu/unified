@@ -1,0 +1,15 @@
+{
+  "version": "0.4.0",
+  "notes": "\n### Se actualiza sola\n\nCuando haya una versión nueva, sale un aviso al abrir Unified. Pulsas «Actualizar», la instala y se vuelve a abrir. Si no te viene bien, se queda en la barra lateral, y también puedes buscarla en Ajustes.\n\n### Y además\n\n- Lo que dejas a medio escribir sigue ahí al volver a abrir Unified.\n- Al abrirla, si todavía no se puede enviar, dice por qué.\n- El aviso al cerrar distingue si trabaja una IA o varias.\n- En la lista de encargos, la papelera ya no pisa el texto.\n",
+  "pub_date": "2026-12-23T12:00:00Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://raw.githubusercontent.com/arnauuuuuu/unified/67c9db13afea9318ee385b82d20f5c5101bda3e7/tocada/Unified-mac.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTbmdLVTBzd1ZQTEFCKzY3L2l6SmpoRytFQWU3bzBBS05BSkFYUTNFS05KTjRlQjQveUNIK0l0NytGY285L2NlNHNOWm93ZDJFOUJNUEwxak1NVXROTldVL2lXNVkrOHdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQ2MTQ5CWZpbGU6VW5pZmllZC1tYWMuYXBwLnRhci5negl2ZXJzaW9uOjAuNC4wClVjSDdKVm1sZ0tIbkZGbUZ2UG43ckdjY2k2QUk0ZnV6Wk0wUWRUQ2g5cjBId2lOOTFubGVGdmFJcWc3d2N1SXBFMGkyOXBoVXdsZ21GcldVdGJISkJnPT0K"
+    },
+    "darwin-x86_64": {
+      "url": "https://raw.githubusercontent.com/arnauuuuuu/unified/67c9db13afea9318ee385b82d20f5c5101bda3e7/tocada/Unified-mac.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTbmdLVTBzd1ZQTEFCKzY3L2l6SmpoRytFQWU3bzBBS05BSkFYUTNFS05KTjRlQjQveUNIK0l0NytGY285L2NlNHNOWm93ZDJFOUJNUEwxak1NVXROTldVL2lXNVkrOHdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQ2MTQ5CWZpbGU6VW5pZmllZC1tYWMuYXBwLnRhci5negl2ZXJzaW9uOjAuNC4wClVjSDdKVm1sZ0tIbkZGbUZ2UG43ckdjY2k2QUk0ZnV6Wk0wUWRUQ2g5cjBId2lOOTFubGVGdmFJcWc3d2N1SXBFMGkyOXBoVXdsZ21GcldVdGJISkJnPT0K"
+    }
+  }
+}
