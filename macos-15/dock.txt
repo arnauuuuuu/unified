@@ -1,67 +1,27 @@
 15.8.3
 arm64
-/Applications/Unified.app
-== suelta-ahora
-   abierta · procesos: 1212 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   cambio de golpe: 0 0
-   cambiada y vuelta a abrir · procesos: 1263 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   delante: unified
-   cerrada · procesos: 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   abierta otra vez, desde el Dock si está fijada · procesos: 1385 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-== suelta-cerrando
-   abierta · procesos: 1548 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   cambio de golpe: 0 0
-   cambiada y vuelta a abrir · procesos: 1791 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   delante: unified
-   cerrada · procesos: 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   abierta otra vez, desde el Dock si está fijada · procesos: 1937 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-== fijada-ahora
-   abierta · procesos: 2086 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   cambio de golpe: 0 0
-   cambiada y vuelta a abrir · procesos: 2140 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   delante: unified
-   cerrada · procesos: 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   abierta otra vez, desde el Dock si está fijada · procesos: 2292 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-== fijada-cerrando
-   abierta · procesos: 2484 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   cambio de golpe: 0 0
-   cambiada y vuelta a abrir · procesos: 2651 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   delante: unified
-   cerrada · procesos: 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-   abierta otra vez, desde el Dock si está fijada · procesos: 2841 
-251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
-(
-        {
-        GUID = 2142007550;
-        "tile-data" =         {
-            book = {length = 572, bytes = 0x626f6f6b 3c020000 00000510 40000000 ... 04000000 00000000 };
-            "bundle-identifier" = "dev.unified.desktop";
-            "dock-extra" = 0;
-            "file-data" =             {
-                "_CFURLString" = "file:///Applications/Unified.app/";
-                "_CFURLStringType" = 15;
-            };
-            "file-label" = Unified;
-            "file-mod-date" = 55310174754970;
-            "file-type" = 41;
-            "is-beta" = 0;
-            "parent-mod-date" = 47269995976858;
-        };
-        "tile-type" = "file-tile";
-    }
-)
+iconos antes de abrirla: []
+abierta: 1191 · iconos: [true]
+1: 1191 → 1251 · con ventana en 0.5 s · delante: unified · iconos: [true]
+1: 1251 → 1275 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1275 → 1300 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1300 → 1325 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1325 → 1350 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1350 → 1427 · con ventana en 0.5 s · delante: unified · iconos: [true]
+1: 1427 → 1451 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1451 → 1476 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1476 → 1504 · con ventana en 1.0 s · delante: unified · iconos: [true]
+1: 1504 → 1529 · con ventana en 0.5 s · delante: unified · iconos: [true]
+1: 1529 → 1555 · con ventana en 0.5 s · delante: unified · iconos: [true]
+1: 1555 → 1579 · con ventana en 0.5 s · delante: unified · iconos: [true]
+1: 1579 → 1603 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1603 → 1627 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1627 → 1653 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1653 → 1677 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1677 → 1702 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1702 → 1726 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1726 → 1751 · con ventana en 0.4 s · delante: unified · iconos: [true]
+1: 1751 → 1775 · con ventana en 0.4 s · delante: unified · iconos: [true]
+se vuelve a abrir: 20 de 20 · con segundo intento: 0
+== sin esperar a que se cierre del todo, para comparar
+falla: 0 de 12
