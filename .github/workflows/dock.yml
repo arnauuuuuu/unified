@@ -3,7 +3,7 @@ on: { push: { branches: [prueba-instaladores] } }
 permissions: { contents: write }
 jobs:
   dock:
-    strategy: { fail-fast: false, matrix: { sistema: [macos-15, macos-14] } }
+    strategy: { fail-fast: false, matrix: { sistema: [macos-15, macos-latest] } }
     runs-on: ${{ matrix.sistema }}
     timeout-minutes: 15
     steps:
