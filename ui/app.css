@@ -598,7 +598,7 @@ main {
   background: var(--raised);
   color: var(--text);
 }
-.lane .pick:has(:focus-visible) {
+.lane .pick:has(:focus-visible:not([data-mouse])) {
   outline: 2px solid var(--text);
 }
 .lane .pick .label {

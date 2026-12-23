@@ -1,6 +1,7 @@
 //! El motor entero, con IA de mentira que obedecen al pie de la letra.
 
 use std::{
+    fmt::Debug,
     fs,
     io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
@@ -32,6 +33,18 @@ struct Scene {
     events: Arc<Mutex<Vec<Event>>>,
     dir: PathBuf,
     project: PathBuf,
+}
+
+/// Espera a que lo que se mira esté como se quiere.
+async fn until<T: Debug>(look: impl Fn() -> T, ready: impl Fn(&T) -> bool) -> T {
+    for _ in 0..1500 {
+        let now = look();
+        if ready(&now) {
+            return now;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("no ha llegado a estar como se esperaba: {:#?}", look());
 }
 
 impl Scene {
@@ -83,14 +96,7 @@ impl Scene {
     }
 
     async fn wait(&self, id: &str, ready: impl Fn(&Job) -> bool) -> Job {
-        for _ in 0..1500 {
-            let job = self.engine.job(id).unwrap();
-            if ready(&job) {
-                return job;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("no ha llegado al estado esperado: {:#?}", self.engine.job(id).unwrap());
+        until(|| self.engine.job(id).unwrap(), ready).await
     }
 
     async fn idle(&self, id: &str) -> Job {
@@ -107,14 +113,7 @@ impl Scene {
     }
 
     async fn models(&self, agent: Agent) -> Models {
-        for _ in 0..1500 {
-            let models = self.engine.models()[agent].clone();
-            if models.own.is_some() {
-                return models;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("no se sabe qué modelos tiene {}", agent.name());
+        until(|| self.engine.models()[agent].clone(), |models| models.own.is_some()).await
     }
 
     /// Lo que ha recibido una IA: argumentos y mensajes.
@@ -500,13 +499,7 @@ async fn cada_proyecto_puede_decir_con_que_modelo_trabaja_claude() {
     let open = async |project: &Path, expected: (&str, &str)| {
         scene.engine.open_project(project).unwrap();
         let expected = Some((expected.0.to_owned(), expected.1.to_owned()));
-        for _ in 0..1500 {
-            if own() == expected {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("sigue con {:?}", own());
+        until(own, |own| *own == expected).await;
     };
     let other = scene.dir.join("otro proyecto");
     fs::create_dir_all(other.join(".claude")).unwrap();
@@ -528,9 +521,7 @@ async fn si_su_modelo_ya_no_existe_basta_con_reintentar() {
     scene.send(Some(&id), &[Agent::Kimi], "Sigue");
     let failure = scene.idle(&id).await.info.lanes.kimi.failure.unwrap();
     assert_eq!(failure.message, "Kimi no tiene el modelo «listo». Puedes poner: nuevo, rapido.");
-    while scene.models(Agent::Kimi).await.own.unwrap().id != "nuevo" {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    until(|| scene.engine.models().kimi.own.unwrap().id, |id| id == "nuevo").await;
     scene.engine.retry(&id, Agent::Kimi, None).unwrap();
     assert_eq!(scene.idle(&id).await.info.lanes.kimi.status, Status::Done);
     assert!(scene.log("kimi").contains("modelo=nuevo"));
@@ -542,13 +533,7 @@ async fn al_preguntar_por_sus_modelos_se_sabe_si_mistral_ha_entrado() {
     let scene = Scene::new().await;
     let state = || scene.engine.tools().agents.mistral.state;
     let wait = async |wanted: ToolState| {
-        for _ in 0..1500 {
-            if state() == wanted {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("sigue en {:?}", state());
+        until(state, |state| *state == wanted).await;
     };
     let out = scene.dir.join("mistral-sin-sesion");
     fs::write(&out, "").unwrap();

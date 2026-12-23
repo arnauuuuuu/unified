@@ -43,13 +43,18 @@ export function Model({ agent, models, chosen, disabled, onChange }) {
   `;
 }
 
+// El navegador recuadra los desplegables también al usarlos con el ratón.
+const onPointerDown = (e) => (e.target.dataset.mouse = "");
+const onKeyUp = (e) => delete e.target.dataset.mouse;
+
 /** Un desplegable que, cerrado, solo enseña lo elegido. */
 const Pick = ({ label, of, title, shown, value, disabled, onPick, children }) => html`
   <label class="pick" title=${title}>
     <span class="label">${label}</span>
     <span class="shown" aria-hidden="true">${shown}</span>
     ${!disabled && Icon.down}
-    <select aria-label=${`${label} de ${NAME[of]}`} value=${value} disabled=${disabled} onChange=${(e) => onPick(e.target.value || null)}>
+    <select aria-label=${`${label} de ${NAME[of]}`} value=${value} disabled=${disabled} onChange=${(e) => onPick(e.target.value || null)}
+      onPointerDown=${onPointerDown} onKeyUp=${onKeyUp}>
       ${children}
     </select>
   </label>
