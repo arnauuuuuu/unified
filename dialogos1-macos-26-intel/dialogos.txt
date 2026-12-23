@@ -1,0 +1,24 @@
+   0.1 s  macOS 26.7.3 · x86_64
+  41.9 s  ✗ no llega a: TextEdit abierto 
+  54.2 s  == a-unified-carpeta
+  54.6 s     antes: Unified 1024x677 capa 0
+  57.0 s     a los 1.7 s: error: 104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719) · en pantalla: Unified 1024x677 capa 0
+ 116.2 s     a los 60.9 s: error: 104:131: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719) · en pantalla: 
+ 156.7 s     ✗ no se ve en 100 s · en pantalla: 
+ 171.2 s     trabajando: 6889 sleep 600
+ 171.2 s  == a-unified-salir
+ 172.0 s     antes: Unified 1280x820 capa 0
+ 174.3 s     a los 1.8 s: error: 104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719) · en pantalla: Unified 1280x820 capa 0
+ 275.2 s     ✗ no se ve en 100 s · en pantalla: Unified 1280x820 capa 0
+ 317.7 s  ✗ no llega a: TextEdit abierto 
+ 326.2 s  == b-unified-carpeta
+ 326.5 s     antes: Unified 1024x677 capa 0
+ 328.9 s     a los 1.8 s: error: 104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719) · en pantalla: Unified 1024x677 capa 0
+ 387.8 s     a los 60.6 s: error: 104:131: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719) · en pantalla: 
+ 428.7 s     ✗ no se ve en 100 s · en pantalla: 
+ 442.3 s     trabajando: 16619 sleep 600
+ 442.3 s  == b-unified-salir
+ 442.6 s     antes: Unified 1280x820 capa 0
+ 444.5 s     a los 1.7 s: error: 104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719) · en pantalla: Unified 1280x820 capa 0
+ 546.0 s     ✗ no se ve en 100 s · en pantalla: Unified 1280x820 capa 0
+ 548.1 s  LISTO
