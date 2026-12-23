@@ -1,0 +1,38 @@
+   4.1 s  macOS 26.7.3 · instalada: 0.3.99 · System Integrity Protection status: disabled.
+  20.6 s     pulsado con el teclado
+  25.4 s  ✓ un paquete cambiado por el camino no se instala (ver u2-tocada)
+  35.2 s  ✓ con Escape se deja para luego (ver u3-luego)
+  38.4 s  ✓ un encargo hecho antes de actualizar
+63:68: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+  57.9 s     pulsado con el teclado
+  58.6 s     a los 7.0 s: versión y procesos: 0.4.0 3984
+  58.9 s  ✓ instalada: 0.4.0
+  59.0 s  ✓ se cierra y se vuelve a abrir sola: 7.5 s en total
+  64.7 s     ventanas: 1, true · delante: unified
+  64.9 s  ✓ hay una sola ventana
+  65.1 s  ✓ y queda delante
+63:68: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+  66.8 s  ✗ en el Dock hay un solo icono de Unified (antes: (Command failed: osascript -e tell application "System Events" to tell process "Dock" to get value of attribute "AXIsApplicationRunning" of (every UI element of ); ahora: (Command failed: osascript -e tell application "System Events" to tell process "Dock" to get value of attribute "AXIsApplicationRunning" of (every UI element of ))
+  66.9 s  ✓ la app nueva está entera: /Applications/Unified.app: satisfies its Designated Requirement
+  67.0 s     drwxr-xr-x  3 runner  staff  96 Dec 23 16:23 /Applications/Unified.app · x86_64 arm64 · atributos: ninguno
+  67.0 s     en Aplicaciones: Unified.app · temporales: ninguno
+  75.0 s  ✓ el encargo de antes sigue ahí
+  76.2 s  ✓ y se cierra con normalidad
+63:68: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+  79.4 s     en el Dock, con Unified cerrada: (Command failed: osascript -e tell application "System Events" to tell process "Dock" to get value of attribute "AXIsApplicationRunning" of (every UI element of )
+63:68: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+  87.7 s     en el Dock, al abrirla otra vez: (Command failed: osascript -e tell application "System Events" to tell process "Dock" to get value of attribute "AXIsApplicationRunning" of (every UI element of )
+  87.7 s  ✓ al abrirla otra vez (ver u9-despues) no avisa de nada
+ 100.7 s     pulsado con el teclado
+ 105.9 s  ✓ abierta desde el instalador, explica cómo arreglarlo (ver u11-desde-el-instalador)
+ 129.3 s     pulsado con el teclado
+72:84: execution error: System Events got an error: Can’t get window 1 of process "SecurityAgent". Invalid index. (-1719)
+ 136.0 s     ventanas del diálogo:  · dentro: (Command failed: osascript -e tell application "System Events" to tell process "SecurityAgent" to get {role, name} of every UI element of window 1)
+68:123: execution error: System Events got an error: Can’t get window 1 of process "SecurityAgent". Invalid index. (-1719)
+ 137.7 s     el botón: (Command failed: osascript -e tell application "System Events" to tell process "SecurityAgent" to click (first button of window 1 whose name is "Cancel"))
+ 143.1 s     Escape: hecho
+ 148.4 s     cerrando a quien la pide: hecho
+ 155.5 s  ✓ si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)
+ 156.9 s  ✓ y se cierra con normalidad
+ 157.4 s  se queda instalada la 0.4.0
+con fallos: 1

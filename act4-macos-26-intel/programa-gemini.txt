@@ -1,0 +1,17 @@
+⠋ Detecting system environment...
+✓ Platform detected: darwin_amd64
+⠋ Querying release repository...
+✓ Latest available version: 1.6.3
+⠋ Downloading release package...
+✓ Download complete and checksum verified.
+⠋ Extracting binary from archive...
+⠋ Configuring shell environment...
+
+Warning: /Users/runner/.local/bin is not present in your active PATH.
+To use the 'agy' CLI globally, please manually add it to your shell profile:
+
+  echo 'export PATH="/Users/runner/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+
+
+✅ Antigravity CLI binary placed successfully at /Users/runner/.local/bin/agy
+Note: The binary is installed, but it is not in your active PATH. Please follow the instructions above to add it, then restart your terminal session.
