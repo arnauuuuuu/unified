@@ -7,8 +7,8 @@ jobs:
   # Se hacen una vez y se prueban las mismas en todos, como pasará con las publicadas.
   dos-versiones:
     if: contains(github.event.head_commit.message, '[act mac]')
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: ${{ contains(github.event.head_commit.message, '[haz intel]') && 'macos-26-intel' || 'macos-15' }}
+    timeout-minutes: 60
     outputs: { donde: "${{ steps.sube.outputs.donde }}" }
     steps:
       - uses: actions/checkout@v7
@@ -64,11 +64,11 @@ jobs:
           } 2>&1 | tee /tmp/p/r/publicada.txt
       # Lo de antes, ya guardado: el recorrido es largo.
       - if: always()
-        run: .prueba/guarda.sh "act-$SISTEMA"
+        run: .prueba/guarda.sh "act${{ github.run_number }}-$SISTEMA"
       - name: Recorrido
         if: always()
         run: PROGRAMAS=/tmp/p/fin-programas.txt node .prueba/mac.js 2>&1 | tee /tmp/p/r/recorrido.txt
       - if: always()
         run: |
           cat /tmp/p/salida-programas.txt | tee /tmp/p/r/salida-programas.txt; cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/p/r/ 2>/dev/null || true
-          .prueba/guarda.sh "act-$SISTEMA"
+          .prueba/guarda.sh "act${{ github.run_number }}-$SISTEMA"
