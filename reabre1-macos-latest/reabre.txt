@@ -1,0 +1,23 @@
+   0.2 s  macOS 26.7.3 · arm64 · instalada: 0.3.99
+  12.9 s     pulsado con el teclado
+  13.3 s  1: ✓ vuelve · versión 0.4.0 · se cierra 1798042589.21 · vuelve 1798042589.45
+    1798042588.20 open /Applications/Unified.app → 0 ·
+  23.0 s     pulsado con el teclado
+  23.1 s  2: ✓ vuelve · versión 0.4.0 · se cierra 1798042599.24 · vuelve 1798042599.34
+    1798042598.70 open /Applications/Unified.app → 0 ·
+  32.3 s     pulsado con el teclado
+  32.5 s  3: ✓ vuelve · versión 0.4.0 · se cierra 1798042608.56 · vuelve 1798042608.67
+    1798042607.86 open /Applications/Unified.app → 0 ·
+  41.5 s     pulsado con el teclado
+  41.8 s  4: ✓ vuelve · versión 0.4.0 · se cierra 1798042617.85 · vuelve 1798042617.99
+    1798042617.37 open /Applications/Unified.app → 0 ·
+  51.0 s     pulsado con el teclado
+  51.2 s  5: ✓ vuelve · versión 0.4.0 · se cierra 1798042627.31 · vuelve 1798042627.42
+    1798042626.64 open /Applications/Unified.app → 0 ·
+  51.2 s  ACTUALIZÁNDOSE: vuelve 5 de 5
+  72.3 s  SOLO ABRIR, como está: vuelve 10 de 10 · tarda 0.4 0.7 0.4 0.3 0.4 0.3 0.4 0.3 0.3 0.3
+  72.3 s     10 veces: open /Applications/Unified.app → 0 ·
+  93.7 s  SOLO ABRIR, insistiendo: vuelve 10 de 10 · tarda 0.3 0.5 0.4 0.3 0.3 0.4 0.3 0.4 0.4 0.3
+  93.7 s     10 veces: open /Applications/Unified.app → 0 ·
+ 114.5 s  SOLO ABRIR, con -n: vuelve 10 de 10 · tarda 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.5 0.4 0.5
+ 114.5 s     10 veces: open -n /Applications/Unified.app → 0 ·
