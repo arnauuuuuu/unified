@@ -1,0 +1,33 @@
+   1.0 s  macOS 26.7.3 · instalada: 0.3.99 · System Integrity Protection status: disabled.
+  29.1 s     pulsado con el teclado
+  33.6 s  ✓ un paquete cambiado por el camino no se instala (ver u2-tocada)
+  46.4 s  ✓ con Escape se deja para luego (ver u3-luego)
+  51.6 s  ✓ un encargo hecho antes de actualizar
+63:68: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+  71.6 s     pulsado con el teclado
+  72.7 s     a los 6.3 s: versión y procesos: 0.4.0 4284
+  73.0 s  ✓ instalada: 0.4.0
+  73.3 s  ✓ se cierra y se vuelve a abrir sola: 6.9 s en total
+  79.3 s     ventanas: 1, true · delante: unified
+  79.7 s  ✓ hay una sola ventana
+  80.1 s  ✓ y queda delante
+63:68: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+  82.1 s     el Dock de este Mac no enseña a Unified ni antes de actualizar: ahí no se puede mirar (ahora: )
+  82.7 s  ✓ la app nueva está entera: /Applications/Unified.app: satisfies its Designated Requirement
+  82.8 s     drwxr-xr-x  3 runner  staff  96 Dec 23 17:23 /Applications/Unified.app · x86_64 arm64 · atributos: ninguno
+  82.9 s     en Aplicaciones: Unified.app · temporales: ninguno
+ 103.3 s  ✓ el encargo de antes sigue ahí
+ 105.0 s  ✓ y se cierra con normalidad
+63:68: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+ 108.2 s     en el Dock, con Unified cerrada: 
+63:68: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+ 118.7 s     en el Dock, al abrirla otra vez: 
+ 118.7 s  ✓ al abrirla otra vez (ver u9-despues) no avisa de nada
+ 142.2 s     pulsado con el teclado
+ 148.2 s  ✓ abierta desde el instalador, explica cómo arreglarlo (ver u11-desde-el-instalador)
+ 178.7 s     pulsado con el teclado
+ 199.3 s  ✗ la contraseña: Error: no llega a: pide la contraseña 
+    at until (/Users/runner/work/unified/unified/.prueba/actualiza-mac.js:18:238)
+    at async /Users/runner/work/unified/unified/.prueba/actualiza-mac.js:69:5
+ 201.0 s  se queda instalada la 0.4.0
+con fallos: 1

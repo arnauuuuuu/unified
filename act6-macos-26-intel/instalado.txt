@@ -1,0 +1,5 @@
+x86_64 arm64
+/Applications/Unified.app: valid on disk
+/Applications/Unified.app: satisfies its Designated Requirement
+26.7.3
+Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz
