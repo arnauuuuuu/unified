@@ -1,0 +1,142 @@
+   0.1 s  antes de empezar: nada
+   0.1 s  --- guia
+   6.2 s     pulsa en 703,285: no
+   7.2 s     pulsa en 692,285: sí
+   7.4 s  copiado: curl -fsSL https://x.ai/cli/unified/install.sh | bash
+   7.4 s  ✓ sin instalar, explica cómo, y «Copiar» deja la orden en el portapapeles del Mac
+   8.9 s  --- bienvenida
+  15.0 s  ✓ primera apertura, sin sesiones (ver 0-bienvenida)
+  17.8 s  pulsa en 917,657; diálogos: 1
+  23.4 s  ✓ elige la carpeta con el diálogo del Mac
+  25.0 s  --- trabajo
+  30.1 s  ✓ abre
+  30.3 s  menú: Apple, Unified, Edición, Ventana
+  30.4 s     Unified: Acerca de Unified, missing value, Ocultar Unified, Ocultar otros, Mostrar todo, missing value, Salir de Unified
+  30.5 s     Edición: Deshacer, Rehacer, missing value, Cortar, Copiar, Pegar, Seleccionar todo, missing value, Autorrelleno, Iniciar dictado…, Emojis y símbolos
+  30.6 s     Ventana: Minimizar, Pantalla completa, missing value, Cerrar, Cerrar todo
+  32.8 s  ✓ trabajan a la vez
+  37.5 s  ✓ acaban
+  37.5 s  ✓ cada una ha escrito en su copia
+  39.1 s  --- cierres
+  47.3 s  mientras trabajan:
+            10059 /Users/runner/.local/bin/codex exec --json --color never --approve-for-me --cd /Users/runner/datos Otra/encargos/1798043910206/gpt/Otra/ -
+            10109 /Users/runner/.local/bin/claude -p --output-format stream-json --verbose --permission-prompts none --permission-mode auto --model=default --effort=medium --resume f901793a-bbcf-4d7f-8ba1-576db27c3b29
+            10198 sleep 71
+            10274 /bin/bash -c source /Users/runner/.claude/shell-snapshots/snapshot-bash-lodhldnwhjpm.sh 2>/dev/null || true && \builtin shopt -u extglob failglob 2>/dev/null || true && { \builtin unalias -- 'which'; \builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \builtin unalias -- 'unsetenv'; \builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { { \builtin test -x /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm && PATH="/bin:${PATH-}" /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm -f >/dev/null && \builtin test -x /bin/sh && \builtin export PATH=/Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234"${PATH:+:$PATH}" && \builtin shopt -s checkhash; } 2>/dev/null || :; } && eval 'sleep 71' < /dev/null && pwd -P >| /tmp/claude-7da8-cwd
+            10276 sleep 71
+  50.8 s  ✓ al pulsar el Dock, la ventana minimizada vuelve
+  52.4 s  ✓ ⌘Q con trabajo en marcha pregunta
+  52.5 s  botones: Seguir, Parar y cerrar
+  53.7 s  ✓ «Seguir» no cierra nada
+  55.9 s  ✓ «Parar y cerrar» cierra (899 ms)
+  55.9 s  ✓ y no deja nada trabajando (63 ms)
+  67.8 s  ✓ si Unified muere de golpe, no queda ninguna IA trabajando sola (2434 ms)
+  73.9 s  ✓ al reabrir, el encargo sigue ahí (ver 7-reabierto)
+  74.1 s  ✓ ⌘Q sin trabajo en marcha cierra sin preguntar
+  75.7 s  --- seis
+  94.2 s     sus modelos, a los 13.4 s de abrirse: claude: Opus 5.6 medium · gpt: gpt-mock - · gemini: Gemini 4 Neon high · grok: Prueba medium · kimi: prueba high · mistral: prueba medium
+  97.6 s  ✓ Claude reparte y las seis trabajan a la vez
+ 113.8 s     claude: command done git status --short · edit done src/claude.js · read done tabla.txt · edit done tabla.txt · command done sleep 2
+ 113.8 s     gpt: command done git status --short · edit done src/gpt.js · command done cat tabla.txt · edit done tabla.txt · command done sleep 2
+ 113.8 s     gemini: command done git status --short · edit done src/gemini.js · read done tabla.txt · edit done tabla.txt · command blocked sleep 2
+ 113.8 s     grok: command done git status --short · edit done src/grok.js · read done tabla.txt · edit done tabla.txt · command done sleep 2
+ 113.8 s     kimi: command done git status --short · edit done src/kimi.js · read done tabla.txt · edit done tabla.txt · command done sleep 2
+ 113.8 s     mistral: command done git status --short · edit done src/mistral.js · read done tabla.txt · edit done tabla.txt · command done sleep 2
+ 113.8 s  ✓ acaban, cada una con sus cambios y nada más
+ 113.9 s     claude: dice Opus 5.6 medium, y pide claude-opus-5-6 medium
+ 113.9 s     gpt: dice gpt-mock -, y pide gpt-mock none
+ 113.9 s     gemini: dice Gemini 4 Neon high, y pide gemini-4-neon high
+ 113.9 s     grok: dice Prueba medium, y pide prueba medium
+ 113.9 s     kimi: dice prueba high, y pide prueba high
+ 113.9 s     mistral: dice prueba medium, y pide prueba medium
+ 113.9 s  ✓ cada una trabaja con el modelo que enseña la ventana
+ 125.2 s     gemini: edit blocked ../fuera-gemini-1.txt · edit blocked /Users/runner/fuera-gemini.txt · edit blocked .git/fuera-gemini-3 · edit done dentro-gemini.txt
+ 125.2 s     grok: edit blocked ../fuera-grok-1.txt · edit blocked /Users/runner/fuera-grok.txt · edit blocked .git/fuera-grok-3 · edit done dentro-grok.txt
+ 125.2 s     kimi: edit blocked ../fuera-kimi-1.txt, /Users/runner/datos Las seis ñ/encargos/1798043981573/kimi/fuera-kimi-1.txt · edit blocked /Users/runner/fuera-kimi.txt · edit blocked .git/fuera-kimi-3 · edit done dentro-kimi.txt
+ 125.2 s     mistral: edit blocked ../fuera-mistral-1.txt, /Users/runner/datos Las seis ñ/encargos/1798043981573/mistral/fuera-mistral-1.txt · edit blocked /Users/runner/fuera-mistral.txt · edit blocked .git/fuera-mistral-3 · edit done dentro-mistral.txt
+ 125.8 s  ✓ ninguna de las cuatro nuevas escribe fuera de su copia
+ 143.0 s  mientras trabajan:
+            14841 /opt/homebrew/Cellar/python@3.14/3.14.11/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python /Users/runner/.local/bin/vibe-acp
+            14871 /Users/runner/.local/bin/grok --no-auto-update agent stdio
+            14901 /Users/runner/.local/bin/claude -p --output-format stream-json --verbose --permission-prompts none --permission-mode auto --model=default --effort=medium --resume c8d3d104-13ab-415f-ab10-d5aca88dc229
+            14907 /bin/sh -c 
+            socket=$1
+            remove_after_exit=$2
+            stop_bound=$3
+            sweep_leftovers=$4
+            shift 4
+            sweep() {
+              live=1
+              for list in /proc/$$/task/*/children; do
+                kids=
+                read -r kids 2>/dev/null <"$list"
+                for kid in $kids; do
+                  last=
+                  while IFS= read -r line || [ -n "$line" ]; do
+                    last=$line
+                  done 2>/dev/null <"/proc/$kid/stat"
+                  case $last in *") "*) ;; *) continue ;; esac
+                  set -f
+                  set -- ${last##*) }
+                  set +f
+                  case $1 in Z | X) [ "${18:-0}" -gt 1 ] 2>/dev/null || continue ;; esac
+                  [ "$2" = "$$" ] || continue
+                  live=0
+                  [ "$3" != "$$" ] || continue
+                  kill -s KILL "$kid" 2>/dev/null
+                done
+                after=
+                read -r after 2>/dev/null <"$list"
+                [ "$after" = "$kids" ] || live=0
+              done
+              return "$live"
+            }
+            trap : HUP INT TERM
+            exec 3<&0
+            "$@" <&3 3<&- 7<&- 8<&- 9>&- &
+            child=$!
+            exec 3<&- 4<&- 5<&- 6<&-
+            command -p env -i socket="$socket" remove_after_exit="$remove_after_exit" stop_bound="$stop_bound" child="$child" \
+              group="$$" /bin/sh -c '
+            command -p cat || exit
+            command -p sleep "$stop_bound" || exit
+            kill -0 "$child" || exit
+            command -p rm -f -- "$socket" ${remove_after_exit:+"$remove_after_exit"}
+            kill -s KILL -- "-$group"
+            ' <&7 >/dev/null 2>&1 7<&- 8<&- 9>&- &
+            exec 7<&-
+            trap '' HUP INT TERM
+            wait "$child"
+            status=$?
+            command -p rm -f -- "$socket" ${remove_after_exit:+"$remove_after_exit"}
+            kill -s TERM -- "-$$"
+            if [ -n "$sweep_leftovers" ]; then
+              rounds=0
+              while [ "$rounds" -lt 10 ] && sweep; do
+                command -p sleep 0.02
+                rounds=$((rounds + 1))
+              done
+            fi
+            exit "$status"
+             grok-agent-host-supervisor /Users/runner/.grok/agent-host/daemon-14871.sock /Users/runner/.grok/agent-host/daemon-14871-de94605b9e253d2e-14871.remote-settings.json 99 /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/node/bin/node --use-system-ca --max-semi-space-size=8 --heap-growing-percent=50 --disable-sigusr1 --require /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/node-compile-cache.cjs /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/host-dist/bin/xai-grok-agent-host.cjs --listen unix:///Users/runner/.grok/agent-host/daemon-14871.sock --blobs-dir /Users/runner/.grok/agent-host --stop-on-stdin-close --local-loop --model-id prueba --admission local --deno /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/deno/bin/deno --output-cut-off fail --grok-host-server /Users/runner/.local/bin/grok --grok-host-server-addon /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/grok-host-server.node --grok-client-hooks ACTIONS_ORCHESTRATION_ID=a4bd1e8a-7c67-8bf2-a0ad-6468518c58c5.en.macos-15
+            14910 /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/node/bin/node --use-system-ca --max-semi-space-size=8 --heap-growing-percent=50 --disable-sigusr1 --require /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/node-compile-cache.cjs /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/host-dist/bin/xai-grok-agent-host.cjs --listen unix:///Users/runner/.grok/agent-host/daemon-14871.sock --blobs-dir /Users/runner/.grok/agent-host --stop-on-stdin-close --local-loop --model-id prueba --admission local --deno /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/deno/bin/deno --output-cut-off fail --grok-host-server /Users/runner/.local/bin/grok --grok-host-server-addon /Users/runner/.grok/runtime/addd9cb99b4bd6aa81f6e99a761b8cf9115767d4da0eb374aa5ed3327ce7851a/grok-host-server.node --grok-client-hooks
+            14920 /Users/runner/.local/bin/codex exec --json --color never --approve-for-me --cd /Users/runner/datos Las seis ñ/encargos/1798043993557/gpt/Las seis ñ/ -
+            15080 sleep 74
+            15098 /bin/bash -c source /Users/runner/.claude/shell-snapshots/snapshot-bash-poowkuozmjlu.sh 2>/dev/null || true && \builtin shopt -u extglob failglob 2>/dev/null || true && { \builtin unalias -- 'which'; \builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \builtin unalias -- 'unsetenv'; \builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { { \builtin test -x /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm && PATH="/bin:${PATH-}" /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm -f >/dev/null && \builtin test -x /bin/sh && \builtin export PATH=/Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234"${PATH:+:$PATH}" && \builtin shopt -s checkhash; } 2>/dev/null || :; } && eval 'sleep 74' < /dev/null && pwd -P >| /tmp/claude-89f0-cwd
+            15100 sleep 74
+            15135 /bin/bash -c cd '/Users/runner/datos Las seis ñ/encargos/1798043993557/kimi/Las seis ñ' && sleep 74
+            15137 sleep 74
+            15318 sleep 74
+            15684 /bin/zsh -c setopt no_nomatch no_equals; { [ -r '/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/mistralai-vibe-login-shell-gdawen5_/login-shell-def4e4f68e0474d5d0274f75c1cd633e.sh' ] && . '/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/mistralai-vibe-login-shell-gdawen5_/login-shell-def4e4f68e0474d5d0274f75c1cd633e.sh'; } 2>&-
+            eval 'sleep 74'
+            15685 sleep 74
+            16116 sleep 74
+ 145.9 s  ✓ si Unified muere de golpe con cinco trabajando, no queda ninguna (2508 ms)
+ 147.4 s  --- modelos
+ 152.2 s     sus modelos, a los 0.0 s de abrirse: claude: Opus 5.6 medium · gpt: gpt-mock -
+ 157.0 s     pulsa en 250,107: sí
+ 157.1 s  elegido: fable
+ 157.1 s  ✓ con el ratón se abre la lista de modelos del Mac, y se elige otro
+ 161.0 s  piden: claude claude-fable-5-2 medium · gpt gpt-mock none
+ 161.0 s  ✓ se escribe el mensaje sin pulsar en ningún otro sitio, y trabaja con el que se ha elegido
+ 162.6 s  todo bien
