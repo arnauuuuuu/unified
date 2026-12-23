@@ -1,0 +1,232 @@
+{
+ "id": "1798046752633",
+ "project": "/Users/runner/Proyectos/Otra",
+ "title": "[[json: {\"summary\": \"Esperar.\", \"tasks\": [{\"agent\": \"claude\",…",
+ "claude": {
+  "status": "failed",
+  "since": 1798046753555,
+  "order": {
+   "type": "tasks",
+   "request": "[[json: {\"summary\": \"Esperar.\", \"tasks\": [{\"agent\": \"claude\", \"title\": \"Uno\", \"instructions\": \"«shell: sleep 71»\"}, {\"agent\": \"gpt\", \"title\": \"Dos\", \"instructions\": \"«shell: sleep 71»\"}]}]]",
+   "mine": [
+    {
+     "agent": "claude",
+     "title": "Uno",
+     "instructions": "[[shell: sleep 71]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "gpt",
+     "title": "Dos",
+     "instructions": "[[shell: sleep 71]]"
+    }
+   ]
+  },
+  "failure": {
+   "kind": "stopped",
+   "message": "Lo has parado tú."
+  },
+  "changes": [],
+  "workspace": {
+   "dir": "/Users/runner/datos Otra/encargos/1798046752633/claude/Otra",
+   "base": "dcf815838dc89e2ec2a6f4bc964be855bb4a10a6",
+   "head": "dcf815838dc89e2ec2a6f4bc964be855bb4a10a6"
+  },
+  "session": "c1e1fbab-09a6-4230-b271-5d7cbcd1312e",
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "gpt": {
+  "status": "failed",
+  "since": 1798046753556,
+  "order": {
+   "type": "tasks",
+   "request": "[[json: {\"summary\": \"Esperar.\", \"tasks\": [{\"agent\": \"claude\", \"title\": \"Uno\", \"instructions\": \"«shell: sleep 71»\"}, {\"agent\": \"gpt\", \"title\": \"Dos\", \"instructions\": \"«shell: sleep 71»\"}]}]]",
+   "mine": [
+    {
+     "agent": "gpt",
+     "title": "Dos",
+     "instructions": "[[shell: sleep 71]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "claude",
+     "title": "Uno",
+     "instructions": "[[shell: sleep 71]]"
+    }
+   ]
+  },
+  "failure": {
+   "kind": "stopped",
+   "message": "Lo has parado tú."
+  },
+  "changes": [],
+  "workspace": {
+   "dir": "/Users/runner/datos Otra/encargos/1798046752633/gpt/Otra",
+   "base": "70b5fc2207fdf9138f6d4a62816b4580083803ef",
+   "head": "70b5fc2207fdf9138f6d4a62816b4580083803ef"
+  },
+  "session": "01a2a3f0-2670-7860-88a1-b2f24e93f56b",
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "gemini": {
+  "status": "idle",
+  "since": 0,
+  "order": null,
+  "failure": null,
+  "changes": [],
+  "workspace": null,
+  "session": null,
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "grok": {
+  "status": "idle",
+  "since": 0,
+  "order": null,
+  "failure": null,
+  "changes": [],
+  "workspace": null,
+  "session": null,
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "kimi": {
+  "status": "idle",
+  "since": 0,
+  "order": null,
+  "failure": null,
+  "changes": [],
+  "workspace": null,
+  "session": null,
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "mistral": {
+  "status": "idle",
+  "since": 0,
+  "order": null,
+  "failure": null,
+  "changes": [],
+  "workspace": null,
+  "session": null,
+  "model": null,
+  "effort": null,
+  "report": null,
+  "discarded": false,
+  "heard": 0
+ },
+ "plan": null,
+ "entries": [
+  {
+   "id": 1,
+   "lane": null,
+   "at": 1798046752633,
+   "type": "request",
+   "text": "[[json: {\"summary\": \"Esperar.\", \"tasks\": [{\"agent\": \"claude\", \"title\": \"Uno\", \"instructions\": \"«shell: sleep 71»\"}, {\"agent\": \"gpt\", \"title\": \"Dos\", \"instructions\": \"«shell: sleep 71»\"}]}]]",
+   "to": [
+    "claude",
+    "gpt"
+   ]
+  },
+  {
+   "id": 2,
+   "lane": null,
+   "at": 1798046753555,
+   "type": "notice",
+   "text": "Esperar."
+  },
+  {
+   "id": 3,
+   "lane": "claude",
+   "at": 1798046753555,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "claude",
+     "title": "Uno",
+     "instructions": "[[shell: sleep 71]]"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "lane": "gpt",
+   "at": 1798046753556,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "gpt",
+     "title": "Dos",
+     "instructions": "[[shell: sleep 71]]"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "lane": "claude",
+   "at": 1798046754383,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 6,
+   "lane": "claude",
+   "at": 1798046754388,
+   "type": "action",
+   "kind": "command",
+   "label": "sleep 71",
+   "state": "failed"
+  },
+  {
+   "id": 7,
+   "lane": "gpt",
+   "at": 1798046754842,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 8,
+   "lane": "gpt",
+   "at": 1798046755024,
+   "type": "action",
+   "kind": "command",
+   "label": "sleep 71",
+   "state": "failed"
+  },
+  {
+   "id": 9,
+   "lane": "gpt",
+   "at": 1798046764776,
+   "type": "failure",
+   "kind": "stopped",
+   "message": "Lo has parado tú."
+  },
+  {
+   "id": 10,
+   "lane": "claude",
+   "at": 1798046764954,
+   "type": "failure",
+   "kind": "stopped",
+   "message": "Lo has parado tú."
+  }
+ ]
+}
