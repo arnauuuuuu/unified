@@ -15,7 +15,7 @@ TAURI_SIGNING_PRIVATE_KEY=${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}
 
 version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 public=$(jq -r .plugins.updater.pubkey app/tauri.conf.json | base64 --decode | tail -n1)
-command -v minisign > /dev/null || sudo apt-get install -yq minisign > /dev/null
+command -v minisign > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq minisign; } > /dev/null
 
 for file in "$@"; do
   npx --yes "$TAURI" signer sign --password "" --app-version "$version" "$file" > /dev/null ||
