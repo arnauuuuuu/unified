@@ -9,7 +9,7 @@
 
 Si ya tienes una versión anterior, instálala encima: tus ajustes y tus encargos se quedan como están.
 
-**El de Windows todavía no se ha probado en un Windows de verdad.** Los demás sí, cada uno en su sistema.
+Los cuatro están probados, cada uno en su sistema, con los seis programas trabajando a la vez. Las respuestas de las IA eran simuladas: con cuentas de verdad no se han probado.
 
 ## Cómo se instala
 
@@ -33,4 +33,4 @@ A partir de ahí te guía la propia ventana.
 
 ## La versión anterior
 
-Por si la 0.3.0 te da problemas, la 0.2.0 está probada en los dos sistemas: [Windows](https://github.com/arnauuuuuu/unified/raw/descargas/Unified_0.2.0_x64-setup.exe) y [Mac](https://github.com/arnauuuuuu/unified/raw/descargas/Unified_0.2.0_universal.dmg).
+Por si la 0.3.0 te da problemas, aquí sigue la 0.2.0: [Windows](https://github.com/arnauuuuuu/unified/raw/descargas/Unified_0.2.0_x64-setup.exe) y [Mac](https://github.com/arnauuuuuu/unified/raw/descargas/Unified_0.2.0_universal.dmg).
