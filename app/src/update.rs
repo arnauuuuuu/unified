@@ -3,7 +3,7 @@
 //! Solo se instala lo que lleva nuestra firma. La clave pública va en `tauri.conf.json`; la
 //! privada es un secreto del repositorio, y con ella firma `instaladores.yml`.
 
-use std::{sync::Mutex, time::Duration};
+use std::{io::ErrorKind, sync::Mutex, time::Duration};
 
 use anyhow::Result;
 use serde::Serialize;
@@ -110,6 +110,11 @@ pub async fn install_update(
     install.await.unwrap_or_else(|crash| Err(crash.into())).map_err(|problem| match problem {
         Error::PackageInstallFailed => {
             "No se ha podido instalar. Puede que falte la contraseña, o que tu sistema esté instalando otra cosa."
+                .to_owned()
+        }
+        Error::Io(problem) if cfg!(target_os = "macos") && problem.kind() == ErrorKind::PermissionDenied => {
+            "macOS no ha dejado cambiar la app. Si te ha pedido la contraseña, hace falta; si no, da permiso a \
+             Unified en Ajustes del Sistema → Privacidad y seguridad → Gestión de apps."
                 .to_owned()
         }
         _ => format!("No se ha podido instalar: {problem}"),

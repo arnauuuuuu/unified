@@ -32,6 +32,11 @@ const jobs = () => { try { return fs.readdirSync(`${data}/encargos`).map((id) =>
     await launch(GOOD); const was = hash(); ui('key code 53'); await sleep(700); ok(hash() !== was, 'con Escape se deja para luego (ver u3-luego)'); shot('u3-luego');
     spawnSync('pbcopy', { input: 'Monta una tienda' }); ui('keystroke "v" using command down'); await sleep(400); await until('se envía', async () => { ui('set frontmost to true', 'key code 36'); await sleep(900); return jobs().length; }, 40000); await until('acaban', () => status() === 'done done', 40000); await sleep(500); shot('u4-encargo'); ok(true, 'un encargo hecho antes de actualizar'); await quit();
 
+    // Si el Mac no deja cambiarla: es de otro usuario, pide la contraseña y se cancela.
+    run('sudo', 'chown', '-R', 'root:wheel', APP); await launch(GOOD); await press('u10'); const agent = () => spawnSync('pgrep', ['-x', 'SecurityAgent'], { encoding: 'utf8' }).stdout.trim(); await until('pide la contraseña', agent, 15000).catch((e) => log(`   ${e.message}`)); await sleep(2500); shot('u10-contrasena');
+    log(`   ${soft('osascript', '-e', 'tell application "System Events" to key code 53') || 'Escape'}`); await sleep(2500); shot('u10-escape'); if (agent()) { log('   sigue abierta: la cierro'); spawnSync('sudo', ['pkill', '-x', 'SecurityAgent']); await sleep(3000); }
+    shot('u10-explicado'); ok(version() === VIEJA && pids().length === 1, 'si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)'); run('sudo', 'chown', '-R', `${soft('id', '-un')}:staff`, APP); await quit().catch(async () => { ui('key code 53'); await sleep(500); await quit(); });
+
     // Con otra ventana abierta detrás, que es lo normal: al volver, Unified tiene que quedar delante de ella.
     run('open', '-a', 'TextEdit', `${dir}/hola.txt`); await sleep(3000);
     await launch(GOOD); const old = pids()[0], t = Date.now(); shot('u5-aviso'); await press('u6'); let n = 0, seen = '';

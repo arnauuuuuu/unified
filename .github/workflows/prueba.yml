@@ -174,6 +174,19 @@ jobs:
           } 2>&1 | tee /tmp/p/r/instalado.txt
       - name: Actualizarse, de la vieja a la nueva
         run: node .prueba/actualiza-mac.js "$BIEN" "$TOCADA" 2>&1 | tee /tmp/p/r/actualiza.txt
+      # El del último ensayo de publicar, que se hace en un Mac con Intel: también tiene que valer en uno con chip de Apple.
+      - name: El instalador que saldría publicado, abierto aquí
+        if: always()
+        run: |
+          {
+            curl -fsSL -o /tmp/p/publicado.dmg "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/prueba-resultados-ensayo/Unified-mac.dmg"; shasum -a 256 /tmp/p/publicado.dmg
+            hdiutil attach -quiet -mountpoint /tmp/dmg2 /tmp/p/publicado.dmg; mkdir -p /tmp/p/publicada; cp -R /tmp/dmg2/Unified.app /tmp/p/publicada/; hdiutil detach -quiet /tmp/dmg2
+            app=/tmp/p/publicada/Unified.app; plutil -extract CFBundleShortVersionString raw $app/Contents/Info.plist; lipo -archs $app/Contents/MacOS/unified
+            codesign --verify --deep --strict --verbose=2 $app; codesign -dvv $app 2>&1 | grep -i 'signature\|^identifier'
+            open -n $app --env UNIFIED_HOME=/tmp/p/datos-publicada; sleep 9; pid=$(pgrep -f "$app/Contents/MacOS/unified" || true); echo "proceso: $pid"; screencapture -x /tmp/p/r/publicada.png
+            if [ -z "$pid" ]; then echo "✗ no se abre"; exit 1; fi
+            vmmap "$pid" 2>/dev/null | grep 'Code Type' || true; ls /tmp/p/datos-publicada; kill "$pid"; sleep 2; echo "✓ se abre"
+          } 2>&1 | tee /tmp/p/r/publicada.txt
       - name: Lo que ha pasado al actualizarse, sin esperar al resto
         if: always()
         run: |
