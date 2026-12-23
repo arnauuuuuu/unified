@@ -1,0 +1,51 @@
+   3.2 s  macOS 26.7.3 · instalada: 0.3.99 · System Integrity Protection status: disabled.
+  27.6 s     pulsado con el teclado
+  34.2 s  ✓ un paquete cambiado por el camino no se instala (ver u2-tocada)
+  47.2 s  ✓ con Escape se deja para luego (ver u3-luego)
+  56.5 s  ✓ un encargo hecho antes de actualizar
+63:68: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+  76.7 s     pulsado con el teclado
+  77.0 s     a los 6.1 s: versión y procesos: 0.4.0 -
+ 161.4 s  ✓ instalada: 0.4.0
+ 161.5 s  ✗ se cierra y se vuelve a abrir sola: 90.5 s en total
+117:130: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+40:85: execution error: System Events got an error: Can’t get process 1 whose frontmost = true. Invalid index. (-1719)
+ 167.7 s     ventanas: (Command failed: osascript -e tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop") to return {count windows,) · delante: (Command failed: osascript -e tell application "System Events" to get name of first process whose frontmost is true)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+ 176.9 s  ✗ Error: Command failed: osascript -e tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop") -e count windows -e end tell
+104:120: execution error: System Events got an error: Can’t get process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:942:11)
+    at execFileSync (node:child_process:978:15)
+    at run (/Users/runner/work/unified/unified/.prueba/actualiza-mac.js:6:31)
+    at tell (/Users/runner/work/unified/unified/.prueba/actualiza-mac.js:7:28)
+    at ui (/Users/runner/work/unified/unified/.prueba/actualiza-mac.js:9:64)
+    at /Users/runner/work/unified/unified/.prueba/actualiza-mac.js:47:8
+ 177.4 s     a la vista: Finder, TextEdit
+ 194.1 s     pulsado con el teclado
+ 199.5 s  ✓ abierta desde el instalador, explica cómo arreglarlo (ver u11-desde-el-instalador)
+ 220.7 s     pulsado con el teclado
+72:84: execution error: System Events got an error: Can’t get window 1 of process "SecurityAgent". Invalid index. (-1719)
+ 227.5 s     ventanas del diálogo:  · dentro: (Command failed: osascript -e tell application "System Events" to tell process "SecurityAgent" to get {role, name} of every UI element of window 1)
+68:123: execution error: System Events got an error: Can’t get window 1 of process "SecurityAgent". Invalid index. (-1719)
+ 229.3 s     el botón: (Command failed: osascript -e tell application "System Events" to tell process "SecurityAgent" to click (first button of window 1 whose name is "Cancel"))
+ 234.8 s     Escape: hecho
+ 240.2 s     cerrando a quien la pide: hecho
+ 248.0 s  ✓ si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)
+ 249.4 s  ✓ y se cierra con normalidad
+ 249.6 s  se queda instalada la 0.4.0
+con fallos: 2
