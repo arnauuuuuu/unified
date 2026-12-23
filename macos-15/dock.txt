@@ -1,0 +1,67 @@
+15.8.3
+arm64
+/Applications/Unified.app
+== suelta-ahora
+   abierta · procesos: 1212 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   cambio de golpe: 0 0
+   cambiada y vuelta a abrir · procesos: 1263 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   delante: unified
+   cerrada · procesos: 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   abierta otra vez, desde el Dock si está fijada · procesos: 1385 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+== suelta-cerrando
+   abierta · procesos: 1548 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   cambio de golpe: 0 0
+   cambiada y vuelta a abrir · procesos: 1791 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   delante: unified
+   cerrada · procesos: 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   abierta otra vez, desde el Dock si está fijada · procesos: 1937 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+== fijada-ahora
+   abierta · procesos: 2086 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   cambio de golpe: 0 0
+   cambiada y vuelta a abrir · procesos: 2140 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   delante: unified
+   cerrada · procesos: 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   abierta otra vez, desde el Dock si está fijada · procesos: 2292 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+== fijada-cerrando
+   abierta · procesos: 2484 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   cambio de golpe: 0 0
+   cambiada y vuelta a abrir · procesos: 2651 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   delante: unified
+   cerrada · procesos: 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+   abierta otra vez, desde el Dock si está fijada · procesos: 2841 
+251:256: execution error: System Events got an error: AppleEvent handler failed. (-10000)
+(
+        {
+        GUID = 2142007550;
+        "tile-data" =         {
+            book = {length = 572, bytes = 0x626f6f6b 3c020000 00000510 40000000 ... 04000000 00000000 };
+            "bundle-identifier" = "dev.unified.desktop";
+            "dock-extra" = 0;
+            "file-data" =             {
+                "_CFURLString" = "file:///Applications/Unified.app/";
+                "_CFURLStringType" = 15;
+            };
+            "file-label" = Unified;
+            "file-mod-date" = 55310174754970;
+            "file-type" = 41;
+            "is-beta" = 0;
+            "parent-mod-date" = 47269995976858;
+        };
+        "tile-type" = "file-tile";
+    }
+)
