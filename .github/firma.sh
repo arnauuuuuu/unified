@@ -14,7 +14,8 @@ TAURI_SIGNING_PRIVATE_KEY=${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}
   fail "Falta el secreto TAURI_SIGNING_PRIVATE_KEY. Se crea una vez, con .github/clave.ps1."
 
 version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-public=$(jq -r .plugins.updater.pubkey app/tauri.conf.json | base64 --decode | tail -n1)
+public=$(jq -r .plugins.updater.pubkey app/tauri.conf.json | base64 --decode 2> /dev/null | tail -n1) ||
+  fail "En app/tauri.conf.json falta la clave pública: es lo que hay en clave-de-firma.key.pub, al lado de la privada."
 command -v minisign > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq minisign; } > /dev/null
 
 for file in "$@"; do
