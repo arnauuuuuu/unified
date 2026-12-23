@@ -92,6 +92,12 @@ jobs:
         run: |
           "set BIEN=$env:BIEN", "set TOCADA=$env:TOCADA" | Set-Content -Encoding ascii C:\p\direcciones.cmd
           & .prueba\persona.ps1 C:\p\actualiza.cmd 8 otra; exit $LASTEXITCODE
+      - name: Que la nueva quede delante de las demás ventanas
+        if: always()
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .prueba\delante.ps1 $env:BIEN | Tee-Object C:\p\delante.txt; $codigo = $LASTEXITCODE
+          Get-Content C:\p\delante.txt | Set-Content -Encoding utf8 C:\p\r\delante.txt; exit $codigo
       - name: Lo que ha pasado al actualizarse, sin esperar al resto
         if: always()
         run: |
