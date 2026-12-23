@@ -1,0 +1,32 @@
+   1.2 s  macOS 15.8.3 · instalada: 0.3.99 · System Integrity Protection status: disabled.
+  20.8 s     pulsado con el teclado
+  25.6 s  ✓ un paquete cambiado por el camino no se instala (ver u2-tocada)
+  34.6 s  ✓ con Escape se deja para luego (ver u3-luego)
+  37.7 s  ✓ un encargo hecho antes de actualizar
+  55.3 s     pulsado con el teclado
+  55.6 s     a los 7.2 s: versión y procesos: 0.4.0 3663
+  55.9 s  ✓ instalada: 0.4.0
+  56.0 s  ✓ se cierra y se vuelve a abrir sola: 7.7 s en total
+  62.1 s     ventanas: 1, true · delante: unified
+  62.5 s  ✓ hay una sola ventana
+  62.7 s  ✓ y queda delante
+  63.0 s  ✓ en el Dock hay un solo icono de Unified (antes: true; ahora: true)
+  63.3 s  ✓ la app nueva está entera: /Applications/Unified.app: satisfies its Designated Requirement
+  63.4 s     drwxr-xr-x  3 runner  staff  96 Dec 23 17:22 /Applications/Unified.app · x86_64 arm64 · atributos: ninguno
+  63.4 s     en Aplicaciones: Unified.app · temporales: ninguno
+Wall Clock adjustment detected - results might be strange while using --end
+  78.8 s  ✓ el encargo de antes sigue ahí
+  80.7 s  ✓ y se cierra con normalidad
+  82.4 s     en el Dock, con Unified cerrada: false
+  90.4 s     en el Dock, al abrirla otra vez: true
+  90.4 s  ✓ al abrirla otra vez (ver u9-despues) no avisa de nada
+ 103.6 s     pulsado con el teclado
+ 108.9 s  ✓ abierta desde el instalador, explica cómo arreglarlo (ver u11-desde-el-instalador)
+ 120.7 s     pulsado con el teclado
+ 124.5 s     ventanas del diálogo: Untitled · dentro: AXImage, AXStaticText, AXStaticText, AXStaticText, AXTextField, AXTextField, AXButton, AXButton, missing value, Unified, Unified wants to make changes., Enter your password to allow this., missing value, missing value, Cancel, OK
+ 124.8 s     el botón: button Cancel of window Untitled of application process SecurityAgent
+ 130.1 s     se ha quitado con el botón
+ 131.7 s  ✓ si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)
+ 132.8 s  ✓ y se cierra con normalidad
+ 132.9 s  se queda instalada la 0.4.0
+todo bien

@@ -1,0 +1,28 @@
+
+██████████████████░░
+██████████████████░░
+████  ██████  ████░░
+████    ██    ████░░
+████          ████░░
+████  ██  ██  ████░░
+██      ██      ██░░
+██████████████████░░
+██████████████████░░
+
+Starting Mistral Vibe installation...
+
+[0;34m[INFO][0m Detected macOS platform
+[0;34m[INFO][0m uv is not installed
+[0;34m[INFO][0m Installing uv 0.11.26 using the official Astral installer...
+downloading uv 0.11.26 x86_64-apple-darwin
+installing to /Users/runner/.local/bin
+  uv
+  uvx
+everything's installed!
+
+To add $HOME/.local/bin to your PATH, either restart your shell or run:
+
+    source $HOME/.local/bin/env (sh, bash, zsh)
+    source $HOME/.local/bin/env.fish (fish)
+[0;32m[SUCCESS][0m uv installed successfully
+[0;34m[INFO][0m Installing mistral-vibe from GitHub repository using uv...
