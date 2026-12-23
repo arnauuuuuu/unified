@@ -1,0 +1,57 @@
+26.7.3
+x86_64
+/Applications/Unified.app
+== suelta-ahora
+   abierta · procesos: 1446 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   cambio de golpe: 0 0
+   cambiada y vuelta a abrir · procesos: 1584 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   delante: unified
+   cerrada · procesos: 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   abierta otra vez, desde el Dock si está fijada · procesos: 1718 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+== suelta-cerrando
+   abierta · procesos: 1939 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   cambio de golpe: 0 0
+   cambiada y vuelta a abrir · procesos: 2100 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   delante: unified
+   cerrada · procesos: 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   abierta otra vez, desde el Dock si está fijada · procesos: 2290 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+== fijada-ahora
+   abierta · procesos: 2513 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   cambio de golpe: 0 0
+   cambiada y vuelta a abrir · procesos: 2737 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   delante: unified
+   cerrada · procesos: 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   abierta otra vez, desde el Dock si está fijada · procesos: 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+== fijada-cerrando
+   abierta · procesos: 3248 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   cambio de golpe: 0 0
+   cambiada y vuelta a abrir · procesos: 3472 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   delante: unified
+   cerrada · procesos: 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+   abierta otra vez, desde el Dock si está fijada · procesos: 
+74:307: execution error: System Events got an error: Can’t get list 1 of process "Dock". Invalid index. (-1719)
+(
+        {
+        "tile-data" =         {
+            "file-data" =             {
+                "_CFURLString" = "/Applications/Unified.app";
+                "_CFURLStringType" = 0;
+            };
+        };
+    }
+)
