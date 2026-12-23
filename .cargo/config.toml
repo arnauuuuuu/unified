@@ -1,0 +1,3 @@
+[env]
+# En Windows, para que Unified no necesite tener instalado Visual C++. Lo lee `tauri-build`.
+STATIC_VCRUNTIME = "true"

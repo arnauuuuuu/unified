@@ -86,7 +86,7 @@ function App() {
   }, []);
 
   // Al volver de la terminal, puede que ya esté instalado, con la sesión iniciada o con otro modelo.
-  const allReady = tools && !tools.git_problem && team.every((agent) => tools[agent].state === "ready");
+  const allReady = tools && !tools.git_problem && team.every((agent) => tools[agent].state === "ready" && !tools[agent].sandbox_blocked);
   useEffect(() => {
     if (!tools) return;
     const onFocus = allReady ? api.askModels : detectTools;

@@ -28,6 +28,8 @@ use unified_core::{
 };
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    avoid_blank_window();
     let app = tauri::Builder::default()
         // Tiene que ir el primero. Si Unified ya está abierto, enseña esa ventana y aquí se acaba.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
@@ -103,6 +105,17 @@ fn main() {
         RunEvent::Reopen { .. } => show_window(app),
         _ => {}
     });
+}
+
+/// Con los controladores de NVIDIA la ventana puede salir en blanco o ni abrirse. Así se arregla
+/// según Tauri: <https://v2.tauri.app/develop/debug/linux-graphics/>
+#[cfg(target_os = "linux")]
+fn avoid_blank_window() {
+    const FIX: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if Path::new("/proc/driver/nvidia/version").exists() && std::env::var_os(FIX).is_none() {
+        // SAFETY: todavía no hay más hilos, así que nadie está leyendo las variables.
+        unsafe { std::env::set_var(FIX, "1") };
+    }
 }
 
 fn open_engine(app: AppHandle) -> Result<Engine> {

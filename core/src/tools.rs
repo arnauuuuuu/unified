@@ -40,6 +40,8 @@ pub struct Tool {
     pub version: Option<String>,
     /// Va con una clave de API, que se paga por uso, y no con el plan del usuario.
     pub api_key: bool,
+    /// Linux no le deja crear la zona protegida en la que trabaja: todo lo que intente le fallará.
+    pub sandbox_blocked: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -92,12 +94,17 @@ async fn find(agent: Agent, settings: &Settings, path: &OsStr) -> Tool {
         Agent::Mistral => None,
     };
     let status = async { Some(ask(&program, status_args?, path).await.unwrap_or_default()) };
-    let (version, status) = tokio::join!(ask(&program, &["--version"], path), status);
+    let sandbox = async {
+        let needed = agent == Agent::Gpt && cfg!(target_os = "linux");
+        if needed { ask(&program, &["sandbox", "--", "true"], path).await } else { None }
+    };
+    let (version, status, sandbox) = tokio::join!(ask(&program, &["--version"], path), status, sandbox);
     let version = version.and_then(|text| version_in(&text));
     let Some(status) = status else { return Tool { version, ..found } };
     // Ante la duda se da por buena: si no lo está, el propio programa lo dirá al usarlo.
     let state = if logged_out(&status) { ToolState::LoggedOut } else { ToolState::Ready };
-    Tool { state, version, api_key: uses_api_key(agent, &status), ..found }
+    let sandbox_blocked = sandbox.is_some_and(|text| sandbox_blocked(&text));
+    Tool { state, version, api_key: uses_api_key(agent, &status), sandbox_blocked, ..found }
 }
 
 /// "2.1.355 (Claude Code)", "codex-cli 0.179.0", "grok 2.0.25 (d45bc0d81417) [unified]"…
@@ -114,6 +121,11 @@ fn logged_out(status: &str) -> bool {
         "No providers configured",
     ];
     words.iter().any(|words| status.contains(words))
+}
+
+/// Es lo normal en Ubuntu 24.04. Se queja `bwrap`, que es con lo que Codex crea la zona.
+fn sandbox_blocked(text: &str) -> bool {
+    text.lines().any(|line| line.starts_with("bwrap: "))
 }
 
 fn uses_api_key(agent: Agent, status: &str) -> bool {
@@ -239,5 +251,14 @@ mod tests {
             assert!(!logged_out(text), "{text}");
             assert_eq!(uses_api_key(agent, text), api_key, "{text}");
         }
+    }
+
+    /// La primera, en un Ubuntu 24.04 recién instalado. Donde sí puede, no dice nada.
+    #[test]
+    fn sabe_cuando_linux_no_deja_trabajar_a_gpt() {
+        assert!(sandbox_blocked("bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\n"));
+        assert!(sandbox_blocked("bwrap: No permissions to create new namespace, likely because…"));
+        assert!(!sandbox_blocked(""));
+        assert!(!sandbox_blocked("error: unrecognized subcommand 'sandbox'"));
     }
 }
