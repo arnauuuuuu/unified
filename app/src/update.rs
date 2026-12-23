@@ -139,10 +139,15 @@ pub async fn install_update(
 fn reopen(app: &AppHandle) -> std::io::Result<()> {
     use std::{os::unix::process::CommandExt, process::Command};
     use tauri::Manager;
+    // Insiste: macOS a veces tarda en enterarse de que se ha cerrado, y hasta entonces no la abre.
+    const REOPEN: &str = r#"
+        while kill -0 "$0" 2>/dev/null; do sleep 0.1; done
+        for wait in 1 2 3 4 5; do open "$1" && break; sleep "$wait"; done
+    "#;
     let program = tauri::process::current_binary(&app.env())?;
     let bundle = program.ancestors().nth(3).unwrap_or(&program);
     Command::new("/bin/sh")
-        .args(["-c", r#"while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; open "$1""#])
+        .args(["-c", REOPEN])
         .arg(std::process::id().to_string())
         .arg(bundle)
         // En otro grupo: al cerrarse una app, macOS cierra también lo que quede del suyo.
