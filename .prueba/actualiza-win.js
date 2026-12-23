@@ -20,8 +20,11 @@ fs.writeFileSync(path.join(dir, 'hola.txt'), 'hola\r\n'); for (const a of [['ini
 fs.writeFileSync(path.join(data, 'ajustes.json'), JSON.stringify({ last_project: dir, confirm_plan: false, claude: { program: path.join(bin, 'claude.cmd') }, gpt: { program: path.join(bin, 'codex.cmd') } }));
 
 let port = 9400;
+// El navegador que Unified lleva dentro tarda un poco en cerrarse detrás de ella.
+const web = () => ps(`(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -like '*dev.unified.desktop*' } | ForEach-Object { "$($_.ProcessId)<$($_.ParentProcessId)" }) -join ' '`);
 const launch = async (updates) => {
-  const child = spawn(APP, [], { env: { ...process.env, UNIFIED_UPDATES: updates, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }, stdio: 'ignore' }), app = await connect([port], R);
+  for (const end = Date.now() + 20000; web() && Date.now() < end; ) await sleep(250);
+  const child = spawn(APP, [], { env: { ...process.env, UNIFIED_UPDATES: updates, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port}` }, stdio: 'ignore' }), app = await connect([port, port - 1], R).catch((e) => { log(`   sin ventana. Navegador de dentro: ${web() || 'nada'}`); throw e; });
   app.child = child; app.dialog = () => app.run(`return document.querySelector('dialog[open]')?.innerText ?? ''`);
   app.says = (text, ms) => app.until(`return (document.querySelector('dialog[open]')?.innerText ?? '').includes(${JSON.stringify(text)})`, `«${text}»`, ms).catch(async (e) => { await app.shot('error').catch(() => {}); throw new Error(`${e.message}. En pantalla: ${(await app.run('return document.body.innerText').catch(() => '?')).slice(0, 700)}`); });
   app.press = (text) => app.click('dialog[open] button', text); return app;

@@ -1,14 +1,14 @@
 # Crea un usuario corriente, sin permisos de administrador, y ejecuta un guion como el. Sin acentos, que PowerShell 5 no los lee bien sin BOM.
-# uso: persona.ps1 guion.cmd [minutos]      deja C:\p\salida-guion.txt y, al acabar, C:\p\fin-guion.txt
-param([string]$Guion, [int]$Minutos = 5)
+# uso: persona.ps1 guion.cmd [minutos] [nombre]      deja C:\p\salida-guion.txt y, al acabar, C:\p\fin-guion.txt
+param([string]$Guion, [int]$Minutos = 5, [string]$Nombre = 'persona')
 $C = 'C:\p'; New-Item -ItemType Directory -Force $C, "$C\r" | Out-Null
-$n = [IO.Path]::GetFileNameWithoutExtension($Guion); $guardada = "$env:RUNNER_TEMP\persona.txt"
+$n = [IO.Path]::GetFileNameWithoutExtension($Guion); $guardada = "$env:RUNNER_TEMP\$Nombre.txt"
 if (-not (Test-Path $guardada)) {
   $clave = 'Px!' + [guid]::NewGuid().ToString('N').Substring(0, 14); Set-Content $guardada $clave
-  New-LocalUser persona -Password (ConvertTo-SecureString $clave -AsPlainText -Force) | Out-Null; Add-LocalGroupMember -Group Users -Member persona
+  New-LocalUser $Nombre -Password (ConvertTo-SecureString $clave -AsPlainText -Force) | Out-Null; Add-LocalGroupMember -Group Users -Member $Nombre
 }
-icacls $C /grant 'persona:(OI)(CI)F' | Out-Null
-$cred = New-Object Management.Automation.PSCredential('persona', (ConvertTo-SecureString (Get-Content $guardada) -AsPlainText -Force))
+icacls $C /grant "${Nombre}:(OI)(CI)F" | Out-Null
+$cred = New-Object Management.Automation.PSCredential($Nombre, (ConvertTo-SecureString (Get-Content $guardada) -AsPlainText -Force))
 Remove-Item "$C\fin-$n.txt" -ErrorAction SilentlyContinue
 Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/d', '/c', "`"$Guion > $C\salida-$n.txt 2>&1 & echo listo> $C\fin-$n.txt`"" -Credential $cred -LoadUserProfile -WorkingDirectory $C -WindowStyle Hidden
 $fin = (Get-Date).AddMinutes($Minutos)

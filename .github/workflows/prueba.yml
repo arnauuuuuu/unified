@@ -88,16 +88,10 @@ jobs:
           d="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git rev-parse HEAD)"; echo "BIEN=$d/bien/latest.json" >> "$GITHUB_ENV"; echo "TOCADA=$d/tocada/latest.json" >> "$GITHUB_ENV"
           curl -sI "$d/bien/latest.json" | head -3
       - name: Actualizarse, de la vieja a la nueva
-        shell: cmd
+        shell: powershell
         run: |
-          start /wait "" C:\p\0.3.99.exe /S
-          echo codigo %ERRORLEVEL%
-          node C:\p\prueba\actualiza-win.js %BIEN% %TOCADA% > C:\p\r\actualiza.txt 2>&1
-          set r=%ERRORLEVEL%
-          chcp 65001 > nul
-          type C:\p\r\actualiza.txt
-          start /wait "" "%LOCALAPPDATA%\Unified\uninstall.exe" /S
-          exit /b %r%
+          "set BIEN=$env:BIEN", "set TOCADA=$env:TOCADA" | Set-Content -Encoding ascii C:\p\direcciones.cmd
+          & .prueba\persona.ps1 C:\p\actualiza.cmd 8 otra; exit $LASTEXITCODE
       - name: Lo que ha pasado al actualizarse, sin esperar al resto
         if: always()
         run: |
