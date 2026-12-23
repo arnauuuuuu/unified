@@ -60,7 +60,20 @@ async fn look(app: &AppHandle) -> Result<Option<Update>> {
     if let Ok(url) = std::env::var("UNIFIED_UPDATES") {
         updater = updater.endpoints(vec![url.parse()?])?;
     }
+    #[cfg(windows)]
+    {
+        updater = updater.on_before_exit(yield_foreground);
+    }
     Ok(updater.build()?.check().await?)
+}
+
+/// Al cerrarse Unified, Windows pone delante otra ventana, y lo que se abra después sale detrás.
+/// Si Unified estaba delante, deja que el instalador y la Unified nueva también se pongan.
+#[cfg(windows)]
+fn yield_foreground() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+    // SAFETY: solo recibe un número.
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
 }
 
 /// Descarga la versión encontrada y la instala. Con `stop`, aunque haya IA trabajando.
