@@ -1,0 +1,31 @@
+   0.5 s  macOS 15.8.3 · instalada: 0.3.99 · System Integrity Protection status: disabled.
+  10.0 s     pulsado con el teclado
+  14.2 s  ✓ un paquete cambiado por el camino no se instala (ver u2-tocada)
+  21.8 s  ✓ con Escape se deja para luego (ver u3-luego)
+  24.2 s  ✓ un encargo hecho antes de actualizar
+  36.5 s     pulsado con el teclado
+  36.8 s     a los 2.7 s: versión y procesos: 0.4.0 3667
+  36.9 s  ✓ instalada: 0.4.0
+  37.0 s  ✓ se cierra y se vuelve a abrir sola: 2.9 s en total
+  42.4 s     ventanas: 1, true · delante: unified
+  42.5 s  ✓ hay una sola ventana
+  42.6 s  ✓ y queda delante
+  42.8 s  ✓ en el Dock hay un solo icono de Unified (antes: true; ahora: true)
+  43.3 s  ✓ la app nueva está entera: /Applications/Unified.app: satisfies its Designated Requirement
+  43.4 s     drwxr-xr-x  3 runner  staff  96 Dec 23 18:13 /Applications/Unified.app · x86_64 arm64 · atributos: ninguno
+  43.4 s     en Aplicaciones: Unified.app · temporales: ninguno
+  45.5 s  ✓ el encargo de antes sigue ahí
+  46.6 s  ✓ y se cierra con normalidad
+  48.2 s     en el Dock, con Unified cerrada: false
+  53.8 s     en el Dock, al abrirla otra vez: true
+  53.8 s  ✓ al abrirla otra vez (ver u9-despues) no avisa de nada
+  65.3 s     pulsado con el teclado
+  70.4 s  ✓ abierta desde el instalador, explica cómo arreglarlo (ver u11-desde-el-instalador)
+  79.3 s     pulsado con el teclado
+  82.7 s     ventanas del diálogo: Untitled · dentro: AXImage, AXStaticText, AXStaticText, AXStaticText, AXTextField, AXTextField, AXButton, AXButton, missing value, Unified, Unified wants to make changes., Enter your password to allow this., missing value, missing value, Cancel, OK
+  82.8 s     el botón: button Cancel of window Untitled of application process SecurityAgent
+  88.0 s     se ha quitado con el botón
+  89.6 s  ✓ si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)
+  90.5 s  ✓ y se cierra con normalidad
+  90.6 s  se queda instalada la 0.4.0
+todo bien
