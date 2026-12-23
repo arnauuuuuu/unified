@@ -27,14 +27,18 @@ Descarga el instalador de tu sistema de la [rama de descargas](https://github.co
 
 - **Windows 10 y 11:** el `.exe`. No pide permisos de administrador. Como no está firmado, Windows avisa de que lo ha protegido: pulsa «Más información» y «Ejecutar de todas formas».
 - **Mac** (macOS 13 o posterior, con chip de Apple o Intel): el `.dmg`. Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: cierra el aviso sin tirarla a la papelera, ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
-- **Linux** (de 64 bits, x86): el `.deb` en Ubuntu, desde 24.04, y en Debian, desde 12; el `.rpm` en Fedora. Abre una terminal en la carpeta donde lo hayas descargado y ejecuta la orden que te toque. Después, Unified está en el menú de aplicaciones.
+- **Linux** (de 64 bits, x86): el `.deb` en Ubuntu, desde 24.04, y en Debian, desde 12; el `.rpm` en Fedora. Descárgalo, abre la terminal y pega la orden que te toque. Después, Unified está en el menú de aplicaciones.
+
+Ubuntu y Debian:
 
 ```bash
-sudo apt install ./Unified_0.3.0_amd64.deb
+sudo apt install "$(xdg-user-dir DOWNLOAD)"/Unified_0.3.0_amd64.deb
 ```
 
+Fedora:
+
 ```bash
-sudo dnf install ./Unified-0.3.0-1.x86_64.rpm
+sudo dnf install "$(xdg-user-dir DOWNLOAD)"/Unified-0.3.0-1.x86_64.rpm
 ```
 
 Unified necesita [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`; en Linux se instala con ella) y el programa oficial de cada IA que quieras usar, con la sesión iniciada. Si falta algo, la propia ventana te lleva paso a paso: qué abrir, qué comando copiar y qué te va a preguntar cada programa.
@@ -101,9 +105,11 @@ Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la v
 
 ## Estado
 
-La versión 0.3.0 enseña con qué modelo trabaja cada IA, deja cambiarlo ahí mismo y explica paso a paso cómo instalar cada programa y cómo entrar. Está probada en Linux, con las seis a la vez. La 0.2.0, también en Windows (Server 2025, con la misma base que Windows 11) y en un Mac con chip de Apple (macOS 26).
+La versión 0.3.0 enseña con qué modelo trabaja cada IA, deja cambiarlo ahí mismo, explica paso a paso cómo instalar cada programa y cómo entrar, y funciona también en Linux.
 
-Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.356, Codex 0.179.0, Antigravity CLI 1.6.2, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.8. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10 y Mac con Intel.
+Está probada con las seis a la vez en un Mac con chip de Apple (macOS 26), en Ubuntu 26.04 y 24.04, en Debian 13 y 12 y en Fedora 44. En Windows se ha probado la 0.2.0 (Server 2025, con la misma base que Windows 11); la 0.3.0, todavía no.
+
+Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.8. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10, Mac con Intel y tarjetas NVIDIA en Linux.
 
 Lo que conviene saber:
 
@@ -139,7 +145,7 @@ cargo test --workspace
 
 Para añadir otra IA cuyo programa hable ACP, empieza por `Agent` en `core/src/agent.rs`: el compilador te lleva por casi todo lo demás. En la ventana, su nombre, cómo se instala y su color están en `ui/text.js` y `ui/app.css`.
 
-Para publicar una versión, cambia `version` en `Cargo.toml`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows, Mac y Linux y, si salen todos, los publica en [Releases](https://github.com/arnauuuuuu/unified/releases). Mientras el repositorio sea privado, cada vez gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 10 de Windows, 3 de Mac y otros tantos de Linux, entre 0,30 y 0,45 dólares de los que incluye tu plan.
+Para publicar una versión, cambia `version` en `Cargo.toml`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows, Mac y Linux y, si salen todos, los publica en [Releases](https://github.com/arnauuuuuu/unified/releases). Mientras el repositorio sea privado, cada vez gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 10 de Windows, 3 de Mac y 5 de Linux, entre 0,30 y 0,45 dólares de los que incluye tu plan.
 
 También puedes hacerlos en tu ordenador, que no gasta nada. Con [Node.js](https://nodejs.org) a mano, cada sistema hace el suyo; el de Linux vale en sistemas iguales o más nuevos que el tuyo:
 

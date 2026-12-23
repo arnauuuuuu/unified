@@ -12,14 +12,13 @@ jobs:
   windows:
     if: contains(github.event.head_commit.message, '[windows]')
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
       MENSAJE: ${{ github.event.head_commit.message }}
-      MISMO: ${{ contains(github.event.head_commit.message, '[mismo instalador]') }}
     steps:
       - uses: actions/checkout@v7
       - name: Preparar
@@ -29,16 +28,13 @@ jobs:
           Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item ui\text.js C:\p\prueba\
           Get-ChildItem .prueba\*.cmd | ForEach-Object { Get-Content $_.FullName | Set-Content -Encoding ascii "C:\p\$($_.Name)" }   # con los finales de linea de Windows, que cmd los necesita
           if ($env:MENSAJE -match '\[fases: ([a-z ]+)\]') { "set FASES=$($Matches[1])" | Set-Content -Encoding ascii C:\p\opciones.cmd }
-      - name: Pruebas
-        if: env.MISMO != 'true'
-        run: time cargo test -p unified-core --no-fail-fast 2>&1 | tee /c/p/r/pruebas.txt
-      - name: Instalador
-        if: always() && env.MISMO != 'true'
-        working-directory: app
-        run: time npx --yes @tauri-apps/cli@2 build 2>&1 | tee /c/p/r/instalador.txt; git -C .. status --short | tee -a /c/p/r/instalador.txt; cp ../target/release/bundle/nsis/*.exe /c/p/instalador.exe
-      - name: Instalador de la vez anterior
-        if: env.MISMO == 'true'
-        run: git fetch -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows && git show FETCH_HEAD:instalador.exe > /c/p/instalador.exe && ls -la /c/p
+      - name: Pruebas del motor, compiladas con lo mismo que el instalador
+        run: |
+          mkdir -p /c/home/user/unified/core/tests && cp core/tests/ia-de-prueba.sh /c/home/user/unified/core/tests/ && cd /c/p   # donde las buscan: se han compilado en otro sitio
+          mal=0; for t in unidades engine mirror; do time ./prueba/pruebas/$t.exe 2>&1 | tee -a r/pruebas.txt || mal=1; done; exit $mal
+      - name: El instalador publicado, el mismo que se descarga
+        if: always()
+        run: git fetch -q --depth 1 "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" descargas && git show FETCH_HEAD:Unified_0.3.0_x64-setup.exe > /c/p/instalador.exe && sha256sum /c/p/instalador.exe | tee /c/p/r/instalador.txt
       - name: Programas de las IA, como usuario corriente
         if: always()
         shell: powershell
@@ -49,7 +45,7 @@ jobs:
         shell: powershell
         run: |
           & .prueba\persona.ps1 C:\p\recorrido.cmd 18; $codigo = $LASTEXITCODE
-          Copy-Item C:\p\salida-*.txt, C:\p\instalador.exe C:\p\r\ -ErrorAction SilentlyContinue; Compress-Archive C:\p\mock-log C:\p\r\mock-log.zip -ErrorAction SilentlyContinue
+          Copy-Item C:\p\salida-*.txt C:\p\r\ -ErrorAction SilentlyContinue; Compress-Archive C:\p\mock-log C:\p\r\mock-log.zip -ErrorAction SilentlyContinue
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.SystemInformation]::VirtualScreen; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $m.Save('C:\p\r\escritorio-final.png')
           exit $codigo
       - name: Resultados

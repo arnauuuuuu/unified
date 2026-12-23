@@ -1,6 +1,6 @@
 // Recorre Unified ya instalada en Windows, con los programas de verdad y las IA simuladas.
 const { spawn, spawnSync, execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), assert = require('assert');
-const { connect, sleep } = require('./cdp.js'); const six = require('./seis.js');
+const { connect, sleep } = require(process.env.MANDO || './cdp.js'); const six = require('./seis.js');
 const R = process.env.RESULTADOS, HOME = process.env.USERPROFILE, APP = process.env.UNIFIED_EXE;
 const t0 = Date.now(); const log = (m) => console.log(`${String(((Date.now() - t0) / 1000).toFixed(1)).padStart(6)} s  ${m}`); const ok = (m) => log(`✓ ${m}`);
 const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim();
@@ -12,7 +12,7 @@ const IAS = /^(claude|codex|agy|antigravity|grok|agent|agent-host|gork|kimi|vibe
 const gone = async (what, re = IAS, ms = 9000) => { const t = Date.now(); let left; while ((left = procs(re)).length && Date.now() - t < ms) await sleep(200); if (left.length) throw new Error(`${what}: queda\n            ${show(left)}`); ok(`${what} (${Date.now() - t} ms)`); };
 
 const mock = spawn('python', ['mock.py', '8787'], { cwd: path.join(__dirname, 'mock'), env: { ...process.env, PYTHONUTF8: '1', MOCK_LOG: path.join(R, '..', 'mock-log') }, stdio: 'ignore' });
-let port = 9300;
+let port = Number(process.env.PUERTO ?? 9300);
 const clipboard = () => ps('[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw');
 const windows = () => ps(`[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.ProcessName + ' «' + $_.MainWindowTitle + '»' }) -join ' · '`);
 const keys = (text, title = 'Elige la carpeta del proyecto') => ps(`Add-Type -AssemblyName System.Windows.Forms; $null = (New-Object -ComObject WScript.Shell).AppActivate('${title}'); Start-Sleep -Milliseconds 300; [Windows.Forms.SendKeys]::SendWait('${text}')`);
@@ -47,7 +47,7 @@ foreach ($n in 1..4) {
 const pick = (dir) => { const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PICK.replace('{dir}', dir), 'utf16le').toString('base64')], { encoding: 'utf8' }); log(`diálogo:\n            ${r.stdout.trim().replace(/\r?\n/g, '\n            ')}`); if (r.status) throw new Error(`diálogo: ${r.stderr.replace(/<[^>]+>|_x000D__x000A_/g, ' ').slice(0, 900)}`); };
 const SESSIONS = six.SESSIONS;
 // Sin las carpetas del usuario en el PATH, como cuando los programas se acaban de instalar: los tiene que encontrar ella.
-const PATH = Object.keys(process.env).find((k) => /^path$/i.test(k)), BARE = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, k === PATH ? v.split(';').filter((d) => !d.toLowerCase().startsWith(HOME.toLowerCase())).join(';') : v]));
+const PATH = Object.keys(process.env).find((k) => /^path$/i.test(k)), BARE = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, k === PATH ? v.split(path.delimiter).filter((d) => !d.toLowerCase().startsWith(HOME.toLowerCase())).join(path.delimiter) : v]));
 // El navegador que Unified lleva dentro tarda un poco en cerrarse detrás de ella.
 const WEB = /^msedgewebview2\.exe .*dev\.unified\.desktop/i, port_of = (p) => p.CommandLine?.match(/--remote-debugging-port=(\d+)/)?.[1];
 async function rested() { const t = Date.now(); let left; while ((left = procs(WEB)).length && Date.now() - t < 20000) await sleep(250); if (left.length || Date.now() - t > 3000) log(`   el navegador de dentro, a los ${Date.now() - t} ms: ${left.length ? show(left) : 'cerrado'}`); }
@@ -179,7 +179,7 @@ phases.npm = async () => {
   const bin = path.join(process.env.APPDATA, 'npm'), t = Date.now();
   const out = spawnSync('npm install -g --no-fund --no-audit @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.355', { shell: true, encoding: 'utf8', env: { ...process.env, npm_config_prefix: bin }, timeout: 150000 });
   log(`npm: código ${out.status}, ${((Date.now() - t) / 1000).toFixed(0)} s · ${fs.existsSync(bin) ? fs.readdirSync(bin).join(', ') : ''} ${out.status ? out.stderr.slice(-600) : ''}`);
-  const p = shop('Con npm'); const app = await launch(p.data, { ...SESSIONS, [PATH]: `${bin};${BARE[PATH]}` });
+  const p = shop('Con npm'); const app = await launch(p.data, { ...SESSIONS, [PATH]: `${bin}${path.delimiter}${BARE[PATH]}` });
   try {
     await app.both('Listo, con clave de API', 60000); const tools = await app.run(`return window.__TAURI__.core.invoke('detect_tools')`);
     log(`programas: ${tools.claude.program} (${tools.claude.version}) · ${tools.gpt.program} (${tools.gpt.version})`); assert([tools.claude, tools.gpt].every((x) => x.program.toLowerCase().startsWith(bin.toLowerCase())), 'no usa los de npm');
@@ -221,6 +221,7 @@ function keep(p, name) { try { for (const id of fs.readdirSync(path.join(p.data,
 (async () => {
   let failed = 0; const already = procs(IAS); before = new Set(already.map((p) => p.ProcessId)); log(`antes de empezar: ${show(already) || 'nada'}`);
   const only = process.env.FASES?.trim().split(' ');
+  if (only && !only.includes('bienvenida')) six.signIn(HOME);   // es ella la que entra, al acabar
   let row = 0; for (const [name, phase] of Object.entries(phases).filter(([name]) => !only || only.includes(name))) { if (row === 3) { log('tres fases seguidas con fallos: lo dejo'); break; } log(`--- ${name}`); try { await phase(); row = 0; } catch (e) { failed++; row++; log(`✗ ${name}: ${e.stack}`); desktop(`error-${name}-escritorio`); } }
   mock.kill(); log(failed ? `${failed} fases con fallos` : 'todo bien'); process.exit(failed ? 1 : 0);
 })();
