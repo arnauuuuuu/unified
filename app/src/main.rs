@@ -45,7 +45,10 @@ fn main() {
             match open_engine(handle.clone()) {
                 Ok(engine) => {
                     app.manage(engine);
-                    WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+                    let config = &app.config().app.windows[0];
+                    let _window = WebviewWindowBuilder::from_config(app, config)?.build()?;
+                    #[cfg(target_os = "linux")]
+                    reload_after_crash(&_window)?;
                 }
                 Err(e) => fatal(&handle, &format!("{e:#}")),
             }
@@ -123,6 +126,28 @@ fn avoid_blank_window() {
         // SAFETY: todavía no hay más hilos, así que nadie está leyendo las variables.
         unsafe { std::env::set_var(FIX, "1") };
     }
+}
+
+/// Con algunos controladores gráficos se cae el proceso que dibuja la ventana, y se quedaría en
+/// blanco. Se vuelve a cargar, que es lo que hace Tauri en Mac; las IA siguen a lo suyo.
+#[cfg(target_os = "linux")]
+fn reload_after_crash(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use std::{
+        cell::Cell,
+        time::{Duration, Instant},
+    };
+    use webkit2gtk::WebViewExt;
+
+    window.with_webview(|webview| {
+        let last = Cell::new(None::<Instant>);
+        webview.inner().connect_web_process_terminated(move |page, _| {
+            let last = last.replace(Some(Instant::now()));
+            // Si se cae nada más cargarla, insistir no lo arregla.
+            if last.is_none_or(|last| last.elapsed() > Duration::from_secs(5)) {
+                page.reload();
+            }
+        });
+    })
 }
 
 fn open_engine(app: AppHandle) -> Result<Engine> {
