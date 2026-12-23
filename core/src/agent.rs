@@ -20,7 +20,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{acp, claude, codex, process::Process};
+use crate::{acp, claude, codex, models::Level, process::Process};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -148,7 +148,9 @@ pub struct Run {
     pub access: Access,
     /// Conversación que se retoma. `None` empieza una nueva.
     pub session: Option<String>,
+    /// `None`: el que tenga puesto su programa.
     pub model: Option<String>,
+    pub effort: Option<String>,
     /// Si se indica, la respuesta final es JSON con esta forma.
     pub schema: Option<Value>,
 }
@@ -162,6 +164,8 @@ pub enum Update {
     Notice(String),
     /// Aviso pasajero: cada uno sustituye al anterior.
     Retrying(String),
+    /// Con qué trabaja su programa si no se le dice nada, por si el usuario lo ha cambiado allí.
+    Own(String, Level),
 }
 
 /// Algo que hace la IA además de escribir: leer, editar, ejecutar…

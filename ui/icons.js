@@ -6,6 +6,7 @@ export const Icon = {
   plus: icon("M8 3v10M3 8h10"),
   chevrons: icon("M5 6.5l3-3 3 3M5 9.5l3 3 3-3"),
   chevron: icon("M6 4l4 4-4 4"),
+  down: icon("M4.5 6.5L8 10l3.5-3.5"),
   sliders: icon("M2.5 5h6M11.5 5h2M10 3.5v3M2.5 11h2M7.5 11h6M6 9.5v3"),
   trash: icon("M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"),
   stop: icon("M4.5 4.5h7v7h-7z"),

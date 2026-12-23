@@ -38,6 +38,8 @@ pub struct AgentSettings {
     pub strengths: String,
     /// `None`: el modelo que tenga configurado su programa.
     pub model: Option<String>,
+    /// Cuánto razona. `None`: lo de serie en ese modelo.
+    pub effort: Option<String>,
     /// Ruta del programa, si no está donde se espera.
     pub program: Option<PathBuf>,
 }

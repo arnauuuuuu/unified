@@ -6,6 +6,7 @@ export const onEngine = (handler) => window.__TAURI__.event.listen("engine", (ev
 export const api = {
   start: () => invoke("start"),
   detectTools: () => invoke("detect_tools"),
+  askModels: () => invoke("ask_models"),
   saveSettings: (settings) => invoke("save_settings", { settings }),
   openProject: (path = null) => invoke("open_project", { path }),
   job: (id) => invoke("job", { id }),

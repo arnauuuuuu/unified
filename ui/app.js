@@ -5,7 +5,7 @@ import { Icon, Mark } from "./icons.js";
 import { Lane } from "./lane.js";
 import { AGENTS, NAME, involved, isLocked, isMany, jobState, lanesOf, names, number, statusText } from "./text.js";
 
-const EMPTY = { settings: null, tools: null, project: null, projects: [], jobs: [], current: null, entries: {} };
+const EMPTY = { settings: null, tools: null, models: {}, project: null, projects: [], jobs: [], current: null, entries: {} };
 
 /** Las que eligió la última vez, para proponerlas en el siguiente encargo. */
 const LAST_PICKED = "elegidas";
@@ -36,6 +36,10 @@ function reduce(state, event) {
       const gone = state.current === event.job_id;
       return { ...state, jobs, current: gone ? null : state.current, entries: gone ? {} : state.entries };
     }
+    case "models":
+      return { ...state, models: { ...state.models, [event.agent]: event.models } };
+    case "tool":
+      return { ...state, tools: { ...state.tools, [event.agent]: event.tool } };
     default:
       return state;
   }
@@ -50,7 +54,7 @@ function App() {
   const [removing, setRemoving] = useState([]);
   const [choices, setChoices] = useState({});
   const [zoom, setZoom] = useState(null);
-  const { settings, tools, project, jobs, current } = state;
+  const { settings, tools, models, project, jobs, current } = state;
   const team = settings?.team ?? [];
   const info = jobs.find((job) => job.id === current);
   // Lo que se elige va con cada encargo; el que aún no existe, con su proyecto.
@@ -66,23 +70,28 @@ function App() {
       setError(String(problem));
     }
   };
-  const detectTools = () => attempt(async () => patch({ tools: await api.detectTools() }));
+  const detectTools = () =>
+    attempt(async () => {
+      patch({ tools: await api.detectTools() });
+      await api.askModels();
+    });
 
   useEffect(() => {
     onEngine((event) => setState((old) => reduce(old, event)));
     attempt(async () => {
-      const { settings, project, projects } = await api.start();
-      patch({ settings, project, projects, jobs: project?.jobs ?? [] });
+      const { settings, models, project, projects } = await api.start();
+      patch({ settings, models, project, projects, jobs: project?.jobs ?? [] });
     });
     detectTools();
   }, []);
 
-  // Al volver de la terminal, puede que ya esté instalado o con la sesión iniciada.
+  // Al volver de la terminal, puede que ya esté instalado, con la sesión iniciada o con otro modelo.
   const allReady = tools && !tools.git_problem && team.every((agent) => tools[agent].state === "ready");
   useEffect(() => {
-    if (!tools || allReady) return;
-    addEventListener("focus", detectTools);
-    return () => removeEventListener("focus", detectTools);
+    if (!tools) return;
+    const onFocus = allReady ? api.askModels : detectTools;
+    addEventListener("focus", onFocus);
+    return () => removeEventListener("focus", onFocus);
   }, [tools]);
 
   useEffect(() => {
@@ -131,6 +140,7 @@ function App() {
 
   const act = {
     detectTools,
+    tune: (agent, change) => attempt(() => store({ ...settings, [agent]: { ...settings[agent], ...change } })),
     openSettings: () => setDialog("settings"),
     stop: (agent) => attempt(() => api.stop(current, agent)),
     review: (author, reviewer) => attempt(() => api.review(current, author, reviewer)),
@@ -179,10 +189,14 @@ function App() {
       },
     });
 
+  const store = async (settings) => {
+    await api.saveSettings({ ...settings, last_project: project?.path ?? null });
+    patch({ settings });
+  };
+
   const saveSettings = (settings) =>
     attempt(async () => {
-      await api.saveSettings({ ...settings, last_project: project?.path ?? null });
-      patch({ settings });
+      await store(settings);
       // Si ha añadido alguna, es para usarla: que salga marcada.
       if (String(settings.team) !== String(team)) (localStorage.removeItem(LAST_PICKED), setChoices({}));
       detectTools();
@@ -211,7 +225,8 @@ function App() {
     info=${info}
     entries=${info ? Object.values(state.entries) : []}
     tool=${tools?.[agent]}
-    strengths=${settings[agent].strengths}
+    models=${models[agent]}
+    settings=${settings[agent]}
     proposal=${info?.plan && draftPlan}
     conflicts=${conflicts[`${current}/${agent}`]}
     zoomed=${shown.length < lanes.length}
@@ -240,11 +255,12 @@ function App() {
               onAll=${() => attempt(() => api.useAll(current))}
               onStart=${() => attempt(() => api.startPlan(current, draftPlan))}
             />`
-          : html`<${Composer} key=${current ?? project.path} ...${{ project, info, tools, settings, choice, choose, attempt, select }} />`}
+          : html`<${Composer} key=${current ?? project.path} ...${{ project, info, tools, settings, choice, choose, attempt, select }}
+              onHelp=${lanes.length > 2 && setZoom} />`}
     </main>
     ${error && html`<${Toast} text=${error} onClose=${() => setError(null)} />`}
     ${dialog === "settings" &&
-    html`<${Settings} ...${{ settings, tools }} onSave=${saveSettings} onClose=${() => setDialog(null)} />`}
+    html`<${Settings} ...${{ settings, tools, models }} onSave=${saveSettings} onClose=${() => setDialog(null)} />`}
     ${dialog?.confirm &&
     html`<${Confirm} title=${dialog.confirm} ...${dialog} onClose=${() => setDialog(null)} />`}
     ${dialog?.diff &&
@@ -343,7 +359,7 @@ function PlanBar({ plan, empty, onDrop, onAll, onStart }) {
 
 const drafts = new Map();
 
-function Composer({ project, info, tools, settings, choice, choose, attempt, select }) {
+function Composer({ project, info, tools, settings, choice, choose, attempt, select, onHelp }) {
   const key = info?.id ?? project.path;
   const [text, setText] = useState(drafts.get(key) ?? "");
   const [sending, setSending] = useState(false);
@@ -364,7 +380,8 @@ function Composer({ project, info, tools, settings, choice, choose, attempt, sel
   const why = !picked.length
     ? "Elige al menos una."
     : missing
-      ? `Falta instalar el programa de ${NAME[missing]}.`
+      ? html`Falta instalar el programa de ${NAME[missing]}:${" "}
+          ${onHelp ? html`<button type="button" class="link" onClick=${() => onHelp(missing)}>ver los pasos</button>.` : "los pasos están arriba."}`
       : busy
         ? picked.length > 1
           ? "Espera a que acaben, o escribe solo a la que esté libre."
@@ -416,7 +433,7 @@ function Composer({ project, info, tools, settings, choice, choose, attempt, sel
       />
       <div class="controls">
         <${isMany(team) ? PickMany : PickTwo} ...${{ team, picked, split, choose }} />
-        <p class="hint">${why ?? hint}</p>
+        <p class="hint ${why ? "why" : ""}">${why ?? hint}</p>
         <button class="primary" disabled=${!ready}>Enviar</button>
       </div>
     </form>

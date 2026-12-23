@@ -29,6 +29,9 @@ pub fn args(run: &Run, schema: Option<&Path>) -> Vec<OsString> {
     if let Some(model) = &run.model {
         args.push(format!("--model={model}").into());
     }
+    if let Some(effort) = &run.effort {
+        args.extend(["--config".into(), format!("model_reasoning_effort={effort}").into()]);
+    }
     if let Some(schema) = schema {
         args.extend(["--output-schema".into(), schema.into()]);
     }
@@ -220,6 +223,7 @@ mod tests {
             access: Access::Work,
             session: None,
             model: None,
+            effort: None,
             schema: None,
         };
         let mut events = Events::new(&run);

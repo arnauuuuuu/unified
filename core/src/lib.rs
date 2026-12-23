@@ -15,6 +15,7 @@ pub mod job;
 pub mod local;
 mod looks;
 pub mod mirror;
+pub mod models;
 mod process;
 mod prompts;
 pub mod settings;

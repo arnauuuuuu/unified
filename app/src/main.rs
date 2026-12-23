@@ -59,6 +59,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             start,
             detect_tools,
+            ask_models,
             local_models,
             save_settings,
             open_project,
@@ -225,12 +226,19 @@ async fn start(engine: State<'_, Engine>) -> Answer<Value> {
     let settings = engine.settings();
     let project = settings.last_project.clone().filter(|path| path.is_dir());
     let project = project.map(|path| view_project(&engine, path));
-    Ok(json!({ "settings": settings, "project": project, "projects": engine.projects() }))
+    let (models, projects) = (engine.models(), engine.projects());
+    Ok(json!({ "settings": settings, "models": models, "project": project, "projects": projects }))
 }
 
 #[tauri::command]
 async fn detect_tools(engine: State<'_, Engine>) -> Answer<Tools> {
     Ok(engine.detect_tools().await)
+}
+
+#[tauri::command]
+async fn ask_models(engine: State<'_, Engine>) -> Answer<()> {
+    engine.ask_models();
+    Ok(())
 }
 
 /// Los modelos de IA local que hay en `url`; sin ella, en este ordenador.

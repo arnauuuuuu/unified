@@ -16,6 +16,7 @@ use unified_core::{
     job::{Content, Entry, Job, Plan, Status},
     local::{self, Local},
     mirror::Apply,
+    models::Models,
     settings::Settings,
     tools::ToolState,
 };
@@ -60,6 +61,7 @@ impl Scene {
         let engine =
             Engine::open(dir.join("datos"), move |event| events.lock().unwrap().push(event)).unwrap();
         engine.detect_tools().await;
+        engine.ask_models();
         engine
     }
 
@@ -93,6 +95,26 @@ impl Scene {
 
     async fn idle(&self, id: &str) -> Job {
         self.wait(id, |job| Agent::ALL.iter().all(|a| job.info.lanes[*a].status != Status::Working)).await
+    }
+
+    /// Pone en marcha a estas, y cambia lo que haga falta en sus ajustes.
+    async fn set_team(&self, team: &[Agent], change: impl Fn(&mut Settings)) {
+        let mut settings = Settings { team: team.into(), ..self.engine.settings() };
+        change(&mut settings);
+        self.engine.save_settings(settings).unwrap();
+        self.engine.detect_tools().await;
+        self.engine.ask_models();
+    }
+
+    async fn models(&self, agent: Agent) -> Models {
+        for _ in 0..1500 {
+            let models = self.engine.models()[agent].clone();
+            if models.own.is_some() {
+                return models;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("no se sabe qué modelos tiene {}", agent.name());
     }
 
     /// Lo que ha recibido una IA: argumentos y mensajes.
@@ -400,6 +422,114 @@ async fn a_las_que_no_se_usan_no_se_les_pregunta_nada() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn se_sabe_con_que_modelo_trabaja_cada_una_y_se_le_puede_poner_otro() {
+    let scene = Scene::new().await;
+    scene.set_team(THREE, |_| {}).await;
+    let mut found = vec![];
+    for agent in THREE {
+        let models = scene.models(*agent).await;
+        let list = models.list.iter().map(|one| format!("{} {:?} {:?}", one.name, one.effort, one.efforts));
+        found.push(format!("{}: {}", models.own.unwrap().id, list.collect::<Vec<_>>().join(", ")));
+    }
+    let opus = r#"Opus 5.6 Some("medium") ["low", "medium", "high"]"#;
+    let haiku = opus.replace("Opus 5.6", "Haiku 5.5");
+    let expected = [
+        format!("default: {opus}, {haiku}"),
+        r#"gpt-6: GPT-6 Some("low") ["low", "high"]"#.into(),
+        r#"listo: Listo 1 Some("low") ["low", "high"], Rápido 1 None []"#.into(),
+    ];
+    assert_eq!(found, expected);
+    let told = |event: &Event| matches!(event, Event::Models { agent: Agent::Kimi, .. });
+    assert!(scene.events.lock().unwrap().iter().any(told));
+
+    // Sin elegir nada, no se le dice nada a nadie: cada una con lo que tenga puesto.
+    let id = scene.send(None, THREE, "Hola");
+    scene.idle(&id).await;
+    assert!(!scene.log("claude").contains("--model") && !scene.log("claude").contains("--effort"));
+    assert!(!scene.log("gpt").contains("--model") && !scene.log("gpt").contains("effort"));
+    assert!(scene.log("kimi").contains("modelo=listo razona=low"));
+
+    let choose = |model: Option<&str>, effort: Option<&str>| {
+        let (model, effort) = (model.map(String::from), effort.map(String::from));
+        move |settings: &mut Settings| {
+            for agent in THREE {
+                let chosen = &mut settings.agents[*agent];
+                chosen.model = model.clone().map(|model| match agent {
+                    Agent::Claude => "haiku".into(),
+                    Agent::Gpt => "gpt-6".into(),
+                    _ => model,
+                });
+                chosen.effort = effort.clone();
+            }
+        }
+    };
+    scene.set_team(THREE, choose(Some("listo"), Some("high"))).await;
+    scene.send(Some(&id), THREE, "Con otro");
+    scene.idle(&id).await;
+    assert!(scene.log("claude").contains("--model=haiku --effort=high"), "{}", scene.log("claude"));
+    assert!(scene.log("gpt").contains("--model=gpt-6 --config model_reasoning_effort=high"));
+    assert!(scene.log("kimi").contains("modelo=listo razona=high"), "{}", scene.log("kimi"));
+
+    // Los programas recuerdan lo último que se les puso: para volver a lo de siempre, se les dice.
+    scene.set_team(THREE, choose(None, None)).await;
+    scene.send(Some(&id), THREE, "Como antes");
+    scene.idle(&id).await;
+    let last = |who: &str| scene.log(who).rsplit_once("== ").unwrap().1.to_owned();
+    assert!(last("claude").contains("--model=default --effort=medium"), "{}", last("claude"));
+    assert!(last("gpt").contains("--model=gpt-6 --config model_reasoning_effort=low"), "{}", last("gpt"));
+    assert!(last("kimi").contains("modelo=listo razona=low"), "{}", last("kimi"));
+
+    // Ya no hace falta preguntarle a Kimi, ni al volver a abrir Unified.
+    let asked = |dir: &Path| fs::read_to_string(dir.join("kimi.llamadas")).unwrap().matches("acp").count();
+    assert_eq!(asked(&scene.dir), 4, "una vez por los modelos y tres mensajes");
+    let known = serde_json::to_value(scene.engine.models()).unwrap();
+    let Scene { _temp, engine, dir, .. } = scene;
+    engine.shutdown().await;
+    drop(engine);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let again = Scene::open(&dir, Arc::default()).await;
+    assert_eq!(serde_json::to_value(again.models()).unwrap(), known);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(asked(&dir), 4);
+}
+
+/// No hay otra manera de saber si Mistral tiene la sesión iniciada.
+#[tokio::test(flavor = "multi_thread")]
+async fn al_preguntar_por_sus_modelos_se_sabe_si_mistral_ha_entrado() {
+    let scene = Scene::new().await;
+    let state = || scene.engine.tools().agents.mistral.state;
+    let wait = async |wanted: ToolState| {
+        for _ in 0..1500 {
+            if state() == wanted {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("sigue en {:?}", state());
+    };
+    let out = scene.dir.join("mistral-sin-sesion");
+    fs::write(&out, "").unwrap();
+    scene.set_team(&[Agent::Claude, Agent::Mistral], |_| {}).await;
+    wait(ToolState::LoggedOut).await;
+    let told = |event: &Event| matches!(event, Event::Tool { agent: Agent::Mistral, tool } if tool.state == ToolState::LoggedOut);
+    assert!(scene.events.lock().unwrap().iter().any(told));
+
+    // Se vuelve a mirar cada vez que el usuario vuelve a la ventana, sin decir entretanto otra cosa.
+    assert_eq!(scene.engine.detect_tools().await.agents.mistral.state, ToolState::LoggedOut);
+    fs::remove_file(&out).unwrap();
+    scene.engine.ask_models();
+    wait(ToolState::Ready).await;
+    assert_eq!(scene.engine.detect_tools().await.agents.mistral.state, ToolState::Ready);
+
+    // Si se queda sin ella más tarde, se sabe al usarla.
+    fs::write(&out, "").unwrap();
+    let id = scene.send(None, &[Agent::Mistral], "Hola");
+    let job = scene.idle(&id).await;
+    assert_eq!(job.info.lanes.mistral.failure.unwrap().kind, FailureKind::LoggedOut);
+    assert_eq!(state(), ToolState::LoggedOut);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn parar_mata_tambien_lo_que_haya_lanzado_y_guarda_lo_hecho() {
     let scene = Scene::new().await;
     let id = scene.send(
@@ -617,6 +747,7 @@ async fn lo_que_se_ve_en_pantalla_coincide_con_lo_guardado() {
         match event {
             Event::Entry { entry, .. } => drop(shown.insert(entry.id, serde_json::to_value(entry).unwrap())),
             Event::Job { job } => info = Some(serde_json::to_value(job).unwrap()),
+            Event::Models { .. } | Event::Tool { .. } => {}
             Event::Removed { .. } => unreachable!(),
         }
     }

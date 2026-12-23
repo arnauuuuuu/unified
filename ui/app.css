@@ -548,6 +548,51 @@ main {
   font-weight: 700;
   letter-spacing: -0.01em;
 }
+/* Con qué modelo trabaja y cuánto razona: se lee como texto, y al pulsarlo se elige otro. */
+.lane .model {
+  display: flex;
+  min-width: 0;
+  margin-left: -6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lane .pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 1px 4px;
+  border-radius: 6px;
+}
+.lane .pick:first-child {
+  flex-shrink: 1;
+}
+.lane .pick:hover:not(:has(:disabled)) {
+  background: var(--raised);
+  color: var(--text);
+}
+.lane .pick:has(:focus-visible) {
+  outline: 2px solid var(--text);
+}
+.lane .pick .label {
+  display: none;
+}
+.lane .pick .shown {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane .pick .icon {
+  width: 13px;
+  height: 13px;
+}
+.lane .pick select {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  opacity: 0;
+}
 .state,
 .clock {
   color: var(--muted);
@@ -791,7 +836,10 @@ details[open] > .line code {
   line-height: 1.38;
 }
 .setup {
-  max-width: 52ch;
+  max-width: 56ch;
+}
+.block ~ .setup {
+  margin-top: 18px;
 }
 .setup h3 {
   font-size: 19px;
@@ -802,15 +850,27 @@ details[open] > .line code {
 .setup > * + * {
   margin-top: 10px;
 }
-.command span {
+.steps {
+  padding-left: 20px;
+}
+.steps li + li {
+  margin-top: 8px;
+}
+.steps li::marker {
+  color: var(--muted);
+  font-weight: 650;
+}
+.command {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 4px;
+  margin-top: 5px;
   padding: 7px 11px;
   border-radius: 8px;
   background: var(--raised);
-  color: var(--text);
+}
+.failure .command {
+  background: var(--surface);
 }
 .command code {
   flex: 1;
@@ -887,6 +947,15 @@ details[open] > .line code {
 }
 :is(.n3, .n4, .n5, .n6) .lane > header h2 {
   font-size: 16px;
+}
+/* Sin sitio al lado del nombre, el modelo va debajo. */
+:is(.n3, .n4, .n5, .n6) .lane > header {
+  flex-wrap: wrap;
+}
+:is(.n3, .n4, .n5, .n6) .lane .model {
+  flex-basis: 100%;
+  order: 1;
+  margin: -4px 0 0 -4px;
 }
 :is(.n3, .n4, .n5, .n6) .flow {
   padding: 4px 16px 0 18px;
@@ -1142,6 +1211,18 @@ dialog form label :is(input, textarea, select) {
   margin-top: 3px;
   color: var(--text);
 }
+dialog .pick :is(.shown, .icon) {
+  display: none;
+}
+dialog form .model {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 9px;
+  margin: 9px 0;
+}
+dialog form .model label {
+  margin: 0;
+}
 dialog form label.inline {
   display: flex;
   align-items: center;
@@ -1279,7 +1360,14 @@ dialog form .buttons.end {
     display: none;
   }
   .controls {
+    flex-wrap: wrap;
     justify-content: space-between;
+  }
+  /* Por qué no se puede enviar hay que decirlo siempre. */
+  .hint.why {
+    display: block;
+    flex-basis: 100%;
+    order: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

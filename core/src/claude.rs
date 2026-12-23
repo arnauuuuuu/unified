@@ -28,6 +28,9 @@ pub fn args(run: &Run, auto: bool) -> Vec<OsString> {
     if let Some(model) = &run.model {
         args.push(format!("--model={model}").into());
     }
+    if let Some(effort) = &run.effort {
+        args.push(format!("--effort={effort}").into());
+    }
     if let Some(schema) = &run.schema {
         args.extend(["--json-schema".into(), schema.to_string().into()]);
     }
@@ -235,6 +238,7 @@ mod tests {
             access,
             session: None,
             model: None,
+            effort: None,
             schema: None,
         };
         Events::new(&run, true)
