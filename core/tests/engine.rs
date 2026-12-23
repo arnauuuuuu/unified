@@ -752,7 +752,7 @@ async fn al_reabrir_tras_un_corte_esta_todo_y_se_sabe_que_quedo_a_medias() {
     let saved = fs::read(&file).unwrap();
     let Scene { _temp, engine, dir, project, .. } = scene;
     engine.shutdown().await;
-    assert!(!engine.busy());
+    assert_eq!(engine.working(), 0);
     drop(engine);
     fs::write(&file, saved).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;

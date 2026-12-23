@@ -1,7 +1,9 @@
 // Órdenes al motor. Cada una es una función de `app/src/main.rs`.
 const { invoke } = window.__TAURI__.core;
 
-export const onEngine = (handler) => window.__TAURI__.event.listen("engine", (event) => handler(event.payload));
+const on = (name) => (handler) => window.__TAURI__.event.listen(name, (event) => handler(event.payload));
+export const onEngine = on("engine");
+export const onUpdate = on("update");
 
 export const api = {
   start: () => invoke("start"),
@@ -27,4 +29,7 @@ export const api = {
   remove: (id) => invoke("remove", { id }),
   openLink: (url) => invoke("open_link", { url }),
   openFolder: (id, agent) => invoke("open_folder", { id, agent }),
+  findUpdate: () => invoke("find_update"),
+  installUpdate: (stop) => invoke("install_update", { stop }),
+  cancelUpdate: () => invoke("cancel_update"),
 };

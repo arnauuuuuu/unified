@@ -172,6 +172,7 @@ button:disabled {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
+dialog:focus,
 .flow:focus,
 .files:focus {
   outline: none;
@@ -355,7 +356,7 @@ aside [aria-current="true"] {
 }
 
 .new,
-.settings {
+.foot button {
   justify-content: flex-start;
   padding-inline: 10px;
   border-color: transparent;
@@ -396,13 +397,27 @@ aside nav {
   color: var(--muted);
   font-size: 12px;
 }
+.foot button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+/* Al salir tapa el final del texto, así que lleva el mismo fondo que el encargo. */
 .job .remove {
+  --row: 7%;
   position: absolute;
   right: 4px;
   bottom: 4px;
   padding: 4px;
+  background: color-mix(in srgb, var(--text) var(--row), var(--canvas));
   color: var(--muted);
   opacity: 0;
+}
+.job [aria-current="true"] + .remove {
+  --row: 10%;
+}
+.job .remove:hover {
+  color: var(--text);
 }
 .job:hover .remove,
 .job .remove:focus-visible {
@@ -1271,6 +1286,21 @@ dialog form label.inline :is(input, select) {
 }
 dialog form .buttons.end {
   margin-top: 18px;
+}
+
+.muted {
+  color: var(--muted);
+}
+.notes {
+  max-height: 40vh;
+  padding: 10px 14px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--raised);
+}
+progress {
+  width: 100%;
+  accent-color: var(--text);
 }
 
 /* --- Cambios --- */
