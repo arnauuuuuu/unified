@@ -23,23 +23,25 @@ Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia
 
 ## Instalarla
 
-Descarga el instalador de tu sistema de la [rama de descargas](https://github.com/arnauuuuuu/unified/tree/descargas):
+Descarga el instalador de tu sistema:
 
-- **Windows 10 y 11:** el `.exe`. No pide permisos de administrador. Como no está firmado, Windows avisa de que lo ha protegido: pulsa «Más información» y «Ejecutar de todas formas».
-- **Mac** (macOS 13 o posterior, con chip de Apple o Intel): el `.dmg`. Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: cierra el aviso sin tirarla a la papelera, ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
-- **Linux** (de 64 bits, x86): el `.deb` en Ubuntu, desde 24.04, y en Debian, desde 12; el `.rpm` en Fedora. Descárgalo, abre la terminal y pega la orden que te toque. Después, Unified está en el menú de aplicaciones.
+- **Windows 10 y 11:** [Unified-windows.exe](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-windows.exe). No pide permisos de administrador. Como no lleva un certificado de los que Windows conoce, avisa de que ha protegido tu PC: pulsa «Más información» y «Ejecutar de todas formas».
+- **Mac** (macOS 13 o posterior, con chip de Apple o Intel): [Unified-mac.dmg](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-mac.dmg). Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: cierra el aviso sin tirarla a la papelera, ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
+- **Linux** (de 64 bits, x86): [Unified-linux.deb](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-linux.deb) en Ubuntu, desde 24.04, y en Debian, desde 12; [Unified-linux.rpm](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-linux.rpm) en Fedora. Descárgalo, abre la terminal y pega la orden que te toque. Después, Unified está en el menú de aplicaciones.
 
 Ubuntu y Debian:
 
 ```bash
-sudo apt install "$(xdg-user-dir DOWNLOAD)"/Unified_0.3.0_amd64.deb
+sudo apt install "$(xdg-user-dir DOWNLOAD)"/Unified-linux.deb
 ```
 
 Fedora:
 
 ```bash
-sudo dnf install "$(xdg-user-dir DOWNLOAD)"/Unified-0.3.0-1.x86_64.rpm
+sudo dnf install "$(xdg-user-dir DOWNLOAD)"/Unified-linux.rpm
 ```
+
+Esto es solo la primera vez. Cuando haya [una versión nueva](NOVEDADES.md), Unified te lo dice al abrirse: pulsas «Actualizar», la instala y se vuelve a abrir. En Linux, tu sistema te pide la contraseña.
 
 Unified necesita [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`; en Linux se instala con ella) y el programa oficial de cada IA que quieras usar, con la sesión iniciada. Si falta algo, la propia ventana te lleva paso a paso: qué abrir, qué comando copiar y qué te va a preguntar cada programa.
 
@@ -83,6 +85,8 @@ Leer sí pueden, también fuera de su copia, según lo que deje el programa de c
 
 **El uso.** Cada una gasta del límite de tu plan, igual que en la terminal. Cuantas más trabajen, más gastas, porque cada una lee el proyecto por su cuenta. Si una va con clave de API, que se paga aparte, la ventana lo avisa.
 
+**Las versiones nuevas.** Al abrirse, y cada seis horas si la dejas abierta, Unified pregunta a GitHub si hay otra. Es lo único que consulta por su cuenta en internet; lo demás lo hacen los programas de cada IA. Solo instala versiones con la firma de este repositorio.
+
 **Cuántas hacen falta.** Lo dice quien propone el reparto, después de mirar el proyecto. Si prefieres no gastar uso ni en eso, puede decirlo antes una IA pequeña en tu ordenador.
 
 ## Ajustes
@@ -117,7 +121,7 @@ Lo que conviene saber:
 - Lo que una IA cambie en archivos que git ignora, como `.env`, se queda en su copia. Se le pide que te diga qué tienes que poner tú.
 - `node_modules` y `.venv` son los mismos en tu proyecto y en las copias: si una IA instala o quita paquetes, también cambian en el tuyo.
 - Si tu proyecto tiene submódulos de git, en las copias están vacíos.
-- Está pensado para que lo uses tú, con tus cuentas. Si algún día lo distribuyes, Anthropic no permite ofrecer el inicio de sesión de claude.ai en productos de terceros: habría que ir con claves de API ([condiciones](https://code.claude.com/docs/en/legal-and-compliance)).
+- Unified no es de ninguna de estas empresas ni tiene relación con ellas. Usa sus programas tal como los publican, y cada persona entra en ellos con su propia cuenta. Si quieres distribuir algo hecho con este código, mira antes qué pide cada una. [Anthropic](https://code.claude.com/docs/en/legal-and-compliance), por ejemplo, pide aceptar sus condiciones comerciales a quien publica un producto que use Claude Code.
 
 ## Para seguir desarrollándolo
 
@@ -145,9 +149,21 @@ cargo test --workspace
 
 Para añadir otra IA cuyo programa hable ACP, empieza por `Agent` en `core/src/agent.rs`: el compilador te lleva por casi todo lo demás. En la ventana, su nombre, cómo se instala y su color están en `ui/text.js` y `ui/app.css`.
 
-Para publicar una versión, cambia `version` en `Cargo.toml`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows, Mac y Linux y, si salen todos, los publica en [Releases](https://github.com/arnauuuuuu/unified/releases). Mientras el repositorio sea privado, cada vez gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 10 de Windows, 3 de Mac y 5 de Linux, entre 0,30 y 0,45 dólares de los que incluye tu plan.
+### Publicar una versión
 
-También puedes hacerlos en tu ordenador, que no gasta nada. Con [Node.js](https://nodejs.org) a mano, cada sistema hace el suyo; el de Linux vale en sistemas iguales o más nuevos que el tuyo:
+Cambia `version` en `Cargo.toml`, cuenta qué trae en `NOVEDADES.md`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows, Mac y Linux, los firma y, si salen todos, los publica en [Releases](https://github.com/arnauuuuuu/unified/releases). A quien ya tenga Unified le sale el aviso la próxima vez que la abra. En un repositorio público, GitHub [no cobra](https://docs.github.com/en/billing/concepts/product-billing/github-actions) por esto.
+
+Para firmar hace falta una clave, que se crea una sola vez. En Windows, abre PowerShell, pega esto y sigue lo que te dice:
+
+```powershell
+irm https://raw.githubusercontent.com/arnauuuuuu/unified/main/.github/clave.ps1 | iex
+```
+
+La clave privada queda en tus Documentos y en un secreto del repositorio; la pública va en `app/tauri.conf.json`. No la pierdas: quien ya tenga Unified solo acepta versiones firmadas con ella, y con otra tendría que volver a instalarla a mano.
+
+### Hacer los instaladores en tu ordenador
+
+Con [Node.js](https://nodejs.org) a mano, cada sistema hace el suyo; el de Linux vale en sistemas iguales o más nuevos que el tuyo:
 
 ```bash
 cd app
