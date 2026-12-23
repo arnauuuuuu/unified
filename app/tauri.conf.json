@@ -32,5 +32,12 @@
       "deb": { "depends": ["git", "curl", "xdg-utils"], "recommends": ["bubblewrap"] },
       "rpm": { "depends": ["git", "curl", "xdg-utils"], "recommends": ["bubblewrap"] }
     }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/arnauuuuuu/unified/releases/latest/download/latest.json"],
+      "pubkey": "FALTA",
+      "requireSignedVersion": true
+    }
   }
 }

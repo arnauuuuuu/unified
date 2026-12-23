@@ -4,11 +4,15 @@ import { Confirm, Diff, Settings } from "./dialogs.js";
 import { Icon, Mark } from "./icons.js";
 import { Lane } from "./lane.js";
 import { AGENTS, NAME, involved, isLocked, isMany, jobState, lanesOf, names, number, statusText } from "./text.js";
+import { About, Update } from "./update.js";
 
-const EMPTY = { settings: null, tools: null, models: {}, project: null, projects: [], jobs: [], current: null, entries: {} };
+const EMPTY = { version: null, settings: null, tools: null, models: {}, project: null, projects: [], jobs: [], current: null, entries: {} };
 
 /** Las que eligió la última vez, para proponerlas en el siguiente encargo. */
 const LAST_PICKED = "elegidas";
+/** La versión con la que se abrió la última vez, para saber si se acaba de actualizar. */
+const LAST_VERSION = "version";
+const SIX_HOURS = 6 * 60 * 60 * 1000;
 
 /** Para quién es el próximo mensaje mientras el usuario no elija: quienes ya están en ello. */
 function firstPicked(info, team) {
@@ -54,7 +58,9 @@ function App() {
   const [removing, setRemoving] = useState([]);
   const [choices, setChoices] = useState({});
   const [zoom, setZoom] = useState(null);
-  const { settings, tools, models, project, jobs, current } = state;
+  const [release, setRelease] = useState(null);
+  const [news, setNews] = useState(null);
+  const { version, settings, tools, models, project, jobs, current } = state;
   const team = settings?.team ?? [];
   const info = jobs.find((job) => job.id === current);
   // Lo que se elige va con cada encargo; el que aún no existe, con su proyecto.
@@ -75,14 +81,28 @@ function App() {
       patch({ tools: await api.detectTools() });
       await api.askModels();
     });
+  const findUpdate = async () => {
+    const found = await api.findUpdate();
+    setRelease(found);
+    return found;
+  };
 
   useEffect(() => {
     onEngine((event) => setState((old) => reduce(old, event)));
     attempt(async () => {
-      const { settings, models, project, projects } = await api.start();
-      patch({ settings, models, project, projects, jobs: project?.jobs ?? [] });
+      const { version, settings, models, project, projects } = await api.start();
+      patch({ version, settings, models, project, projects, jobs: project?.jobs ?? [] });
+      const before = localStorage.getItem(LAST_VERSION);
+      if (before && before !== version) setNews(`Unified ya está en la ${version}.`);
+      localStorage.setItem(LAST_VERSION, version);
     });
     detectTools();
+    // Se ofrece al abrir, pero no a quien ya está escribiendo: para eso queda en la barra lateral.
+    let typing = false;
+    addEventListener("keydown", () => (typing = true), { once: true });
+    findUpdate().then((release) => release && !typing && setDialog((now) => now ?? { release }), () => {});
+    const timer = setInterval(() => findUpdate().catch(() => {}), SIX_HOURS);
+    return () => clearInterval(timer);
   }, []);
 
   // Al volver de la terminal, puede que ya esté instalado, con la sesión iniciada o con otro modelo.
@@ -185,6 +205,7 @@ function App() {
         if (current === job.id) select(null);
         setRemoving((ids) => [...ids, job.id]);
         await attempt(() => api.remove(job.id));
+        keepDraft(job.id, "");
         setRemoving((ids) => ids.filter((id) => id !== job.id));
       },
     });
@@ -235,7 +256,8 @@ function App() {
   />`;
 
   return html`
-    <${Sidebar} ...${{ state, team, removing, select, openProject, removeJob, openSettings: act.openSettings }} />
+    <${Sidebar} ...${{ state, team, removing, release, select, openProject, removeJob, openSettings: act.openSettings }}
+      openUpdate=${() => setDialog({ release })} />
     <main>
       <div class="lanes n${shown.length}">
         <div class="grid">${shown.map(lane)}</div>
@@ -258,9 +280,13 @@ function App() {
           : html`<${Composer} key=${current ?? project.path} ...${{ project, info, tools, settings, choice, choose, attempt, select }}
               onHelp=${lanes.length > 2 && setZoom} />`}
     </main>
-    ${error && html`<${Toast} text=${error} onClose=${() => setError(null)} />`}
+    ${error
+      ? html`<${Toast} text=${error} onClose=${() => setError(null)} />`
+      : news && html`<${Toast} text=${news} onClose=${() => setNews(null)} />`}
     ${dialog === "settings" &&
-    html`<${Settings} ...${{ settings, tools, models }} onSave=${saveSettings} onClose=${() => setDialog(null)} />`}
+    html`<${Settings} ...${{ settings, tools, models }} onSave=${saveSettings} onClose=${() => setDialog((now) => (now === "settings" ? null : now))}
+      about=${html`<${About} ...${{ version, release }} onFind=${findUpdate} onUpdate=${() => setDialog({ release })} />`} />`}
+    ${dialog?.release && html`<${Update} release=${dialog.release} version=${version} onClose=${() => setDialog(null)} />`}
     ${dialog?.confirm &&
     html`<${Confirm} title=${dialog.confirm} ...${dialog} onClose=${() => setDialog(null)} />`}
     ${dialog?.diff &&
@@ -283,7 +309,7 @@ function DiffActions({ agent, info, act, onOpen, onDone }) {
   `;
 }
 
-function Sidebar({ state, team, removing, select, openProject, removeJob, openSettings }) {
+function Sidebar({ state, team, removing, release, select, openProject, removeJob, openSettings, openUpdate }) {
   const { project, projects, jobs, current } = state;
   const menu = useRef();
   const choose = (path) => ((menu.current.open = false), openProject(path));
@@ -308,7 +334,10 @@ function Sidebar({ state, team, removing, select, openProject, removeJob, openSe
       <nav aria-label="Encargos">
         ${jobs.map((job) => html`<${JobRow} key=${job.id} job=${job} lanes=${lanesOf(job, team)} active=${job.id === current} removing=${removing.includes(job.id)} onSelect=${() => select(job.id)} onRemove=${() => removeJob(job)} />`)}
       </nav>
-      <button class="quiet settings" onClick=${openSettings}>${Icon.sliders}Ajustes</button>
+      <div class="foot">
+        ${release && html`<button class="quiet" onClick=${openUpdate}>${Icon.download}Actualizar a la ${release.version}</button>`}
+        <button class="quiet" onClick=${openSettings}>${Icon.sliders}Ajustes</button>
+      </div>
     </aside>
   `;
 }
@@ -357,14 +386,20 @@ function PlanBar({ plan, empty, onDrop, onAll, onStart }) {
   `;
 }
 
-const drafts = new Map();
+/** Lo que se deja a medio escribir, por encargo o proyecto. Sigue ahí aunque se cierre Unified. */
+const DRAFTS = "borradores";
+const drafts = new Map(JSON.parse(localStorage.getItem(DRAFTS) ?? "[]"));
+const keepDraft = (key, text) => {
+  text ? drafts.set(key, text) : drafts.delete(key);
+  localStorage.setItem(DRAFTS, JSON.stringify([...drafts]));
+};
 
 function Composer({ project, info, tools, settings, choice, choose, attempt, select, onHelp }) {
   const key = info?.id ?? project.path;
   const [text, setText] = useState(drafts.get(key) ?? "");
   const [sending, setSending] = useState(false);
   const area = useRef();
-  useEffect(() => void drafts.set(key, text), [text]);
+  useEffect(() => keepDraft(key, text), [text]);
   useEffect(() => {
     const el = area.current;
     el.style.height = "auto";
@@ -400,7 +435,7 @@ function Composer({ project, info, tools, settings, choice, choose, attempt, sel
     choose(isMany(team) && split && picked.length > 1 ? { split } : choice, id);
     if (!info) {
       if (isMany(team)) localStorage.setItem(LAST_PICKED, picked.join(" "));
-      drafts.delete(key);
+      keepDraft(key, "");
       choose({}, key);
       select(id);
     }

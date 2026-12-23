@@ -4,6 +4,7 @@
 #[cfg(target_os = "macos")]
 mod mac;
 mod markdown;
+mod update;
 
 use std::path::{Path, PathBuf};
 
@@ -35,6 +36,8 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Updates::default())
         .setup(|app| {
             #[cfg(target_os = "macos")]
             mac::set_menu(app)?;
@@ -52,10 +55,11 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
-                && window.try_state::<Engine>().is_some_and(|engine| engine.busy())
+                && let Some(engine) = window.try_state::<Engine>()
+                && engine.working() > 0
             {
                 api.prevent_close();
-                confirm_close(window);
+                confirm_close(window, engine.working());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -82,6 +86,9 @@ fn main() {
             remove,
             open_link,
             open_folder,
+            update::find_update,
+            update::install_update,
+            update::cancel_update,
         ])
         .build(tauri::generate_context!())
         .expect("no se ha podido abrir la ventana");
@@ -90,7 +97,7 @@ fn main() {
         // Antes de salir se para a las IA. Sin bloquear la ventana, que la necesitan para avisar.
         RunEvent::ExitRequested { api, .. } => {
             if let Some(engine) = app.try_state::<Engine>()
-                && engine.busy()
+                && engine.working() > 0
             {
                 api.prevent_exit();
                 let (app, engine) = (app.clone(), engine.inner().clone());
@@ -157,11 +164,15 @@ fn fatal(app: &AppHandle, message: &str) {
     dialog.show(move |_| app.exit(1));
 }
 
-fn confirm_close(window: &Window) {
+fn confirm_close(window: &Window, working: usize) {
     let app = window.app_handle().clone();
+    let message = match working {
+        1 => "Hay una IA trabajando. Si cierras, se para; lo que lleve hecho se conserva.",
+        _ => "Hay varias IA trabajando. Si cierras, se paran; lo que lleven hecho se conserva.",
+    };
     window
         .dialog()
-        .message("Hay una IA trabajando. Si cierras, se para; lo que lleve hecho se conserva.")
+        .message(message)
         .title("¿Cerrar Unified?")
         .parent(window)
         .buttons(MessageDialogButtons::OkCancelCustom("Parar y cerrar".into(), "Seguir".into()))
@@ -235,12 +246,19 @@ fn view_project(engine: &Engine, path: PathBuf) -> Project {
 }
 
 #[tauri::command]
-async fn start(engine: State<'_, Engine>) -> Answer<Value> {
+async fn start(app: AppHandle, engine: State<'_, Engine>) -> Answer<Value> {
     let settings = engine.settings();
     let project = settings.last_project.clone().filter(|path| path.is_dir());
     let project = project.map(|path| view_project(&engine, path));
     let (models, projects) = (engine.models(), engine.projects());
-    Ok(json!({ "settings": settings, "models": models, "project": project, "projects": projects }))
+    let version = &app.package_info().version;
+    Ok(json!({
+        "version": version,
+        "settings": settings,
+        "models": models,
+        "project": project,
+        "projects": projects,
+    }))
 }
 
 #[tauri::command]

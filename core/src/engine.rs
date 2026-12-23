@@ -153,8 +153,9 @@ impl Engine {
         self.state().job(id).cloned()
     }
 
-    pub fn busy(&self) -> bool {
-        !self.state().running.is_empty()
+    /// Cuántas IA están trabajando ahora mismo, en el proyecto que sea.
+    pub fn working(&self) -> usize {
+        self.state().running.len()
     }
 
     /// Cambios de una IA que aún no están en el proyecto, o los de una entrega anterior.

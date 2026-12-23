@@ -12,6 +12,7 @@ export const Icon = {
   stop: icon("M4.5 4.5h7v7h-7z"),
   close: icon("M4 4l8 8M12 4l-8 8"),
   right: icon("M3 8h10M9.5 4.5L13 8l-3.5 3.5"),
+  download: icon("M8 3v7M4.8 7L8 10.2 11.2 7M3.5 13h9"),
   left: icon("M13 8H3M6.5 4.5L3 8l3.5 3.5"),
   expand: icon("M9.5 3H13v3.5M13 3L9 7M6.5 13H3V9.5M3 13l4-4"),
   shrink: icon("M12.5 6.5H9.5V3.5M9.5 6.5l4-4M3.5 9.5h3v3M6.5 9.5l-4 4"),
