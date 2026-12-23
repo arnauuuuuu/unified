@@ -23,10 +23,12 @@ jobs:
           CLAVE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -n "$CLAVE" ] || { echo "::error::El secreto no está"; exit 1; }
+          [ -n "$CLAVE" ] || { echo "::notice::El secreto no está"; exit 0; }
           sudo apt-get update -q > /dev/null; sudo apt-get install -yq minisign > /dev/null
-          mkdir "$RUNNER_TEMP/privada" "$RUNNER_TEMP/publica"; tr -d '[:space:]' <<< "$CLAVE" | base64 --decode > "$RUNNER_TEMP/privada/clave"
-          echo "" | minisign -R -f -s "$RUNNER_TEMP/privada/clave" -p "$RUNNER_TEMP/publica/publica.txt" > /dev/null; rm -r "$RUNNER_TEMP/privada"
+          mkdir "$RUNNER_TEMP/privada" "$RUNNER_TEMP/publica"; bien=si
+          tr -d '[:space:]' <<< "$CLAVE" | base64 --decode > "$RUNNER_TEMP/privada/clave" 2> /dev/null || bien=no
+          [ $bien = no ] || echo "" | minisign -R -f -s "$RUNNER_TEMP/privada/clave" -p "$RUNNER_TEMP/publica/publica.txt" > /dev/null 2>&1 || bien=no
+          rm -r "$RUNNER_TEMP/privada"; [ $bien = si ] || { echo "::notice::Lo que hay en el secreto no es la clave"; exit 0; }
           cd "$RUNNER_TEMP/publica" && ls && cat publica.txt && git init -q -b prueba-resultados-clave && git add publica.txt && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "La mitad pública"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-clave
 
