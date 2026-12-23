@@ -117,6 +117,11 @@ pub async fn install_update(
              Unified en Ajustes del Sistema → Privacidad y seguridad → Gestión de apps."
                 .to_owned()
         }
+        // La han abierto desde el instalador, o desde Descargas sin moverla.
+        Error::Io(problem) if cfg!(target_os = "macos") && problem.kind() == ErrorKind::ReadOnlyFilesystem => {
+            "macOS no deja cambiar la app donde está ahora. Arrástrala a Aplicaciones, ábrela desde ahí y prueba otra vez."
+                .to_owned()
+        }
         _ => format!("No se ha podido instalar: {problem}"),
     })?;
     engine.shutdown().await;
