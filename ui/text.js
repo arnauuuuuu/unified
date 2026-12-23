@@ -148,6 +148,8 @@ export const isLevel = (effort) => !SWITCH[effort];
 
 const windows = navigator.userAgent.includes("Windows");
 export const TERMINAL = windows ? "PowerShell" : "la terminal";
+/** Al actualizar: en Windows se instala solo para el usuario, y no hace falta. */
+export const ASKS_PASSWORD = !windows;
 export const OPEN_TERMINAL = windows
   ? "Abre PowerShell: pulsa la tecla de Windows, escribe «powershell» y pulsa Intro."
   : navigator.userAgent.includes("Mac")

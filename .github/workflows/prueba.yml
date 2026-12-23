@@ -127,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sistema: ${{ fromJSON(contains(github.event.head_commit.message, '[solo intel]') && '["macos-26-intel"]' || '["macos-latest", "macos-26-intel"]') }}
+        sistema: ${{ fromJSON(contains(github.event.head_commit.message, '[solo intel]') && '["macos-26-intel"]' || contains(github.event.head_commit.message, '[solo arm]') && '["macos-latest"]' || '["macos-latest", "macos-26-intel"]') }}
     runs-on: ${{ matrix.sistema }}
     timeout-minutes: 75
     defaults:

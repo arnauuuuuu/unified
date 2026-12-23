@@ -1,6 +1,7 @@
 import { html, useEffect, useState } from "./vendor/preact.js";
 import { api, onUpdate } from "./api.js";
 import { Dialog } from "./dialogs.js";
+import { ASKS_PASSWORD } from "./text.js";
 
 /** Por si no se puede actualizar sola. */
 const DOWNLOADS = "https://github.com/arnauuuuuu/unified/releases/latest";
@@ -48,7 +49,7 @@ export function Update({ release, version, onClose }) {
         <progress max=${total ?? null} value=${total ? done : null} aria-label="Descarga" />`}
       ${at === "installing" &&
       html`<p>Instalando la ${release.version}. Unified se cierra y se vuelve a abrir solo.</p>
-        <p class="muted">Si tu sistema te pide la contraseña, es para esto.</p>
+        ${ASKS_PASSWORD && html`<p class="muted">Si tu sistema te pide la contraseña, es para esto.</p>`}
         <progress aria-label="Instalación" />`}
       ${at === "failed" &&
       html`<p>${why}</p>
