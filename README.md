@@ -23,6 +23,8 @@ Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia
 
 ## Instalarla
 
+> La 0.4.0 está a punto de publicarse y, hasta entonces, los enlaces de aquí abajo no funcionan. Mientras tanto, la 0.3.0 está en la [rama de descargas](https://github.com/arnauuuuuu/unified/tree/descargas).
+
 Descarga el instalador de tu sistema:
 
 - **Windows 10 y 11:** [Unified-windows.exe](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-windows.exe). No pide permisos de administrador. Como no lleva un certificado de los que Windows conoce, avisa de que ha protegido tu PC: pulsa «Más información» y «Ejecutar de todas formas».
@@ -111,9 +113,9 @@ Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la v
 
 La versión 0.4.0 avisa cuando hay otra y se actualiza sola.
 
-Está probada con las seis a la vez, y también actualizándose, en Windows (Server 2025, con la misma base que Windows 11), en Mac con chip de Apple y con Intel (macOS 26), en Ubuntu 26.04 y 24.04, en Debian 13 y 12 y en Fedora 44.
+Está probada con las seis a la vez, y también actualizándose, en Windows (Server 2025, con la misma base que Windows 11), en Mac con chip de Apple y con Intel (macOS 26 y 15), en Ubuntu 26.04 y 24.04, en Debian 13 y 12 y en Fedora 44.
 
-Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.11.0 y Mistral Vibe 3.2.9. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10 y tarjetas NVIDIA en Linux.
+Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.11.0 y Mistral Vibe 3.2.9. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10, tarjetas NVIDIA en Linux y actualizarse en un Mac con la protección de integridad del sistema puesta, que es lo normal: los de las pruebas la llevan quitada.
 
 Lo que conviene saber:
 
