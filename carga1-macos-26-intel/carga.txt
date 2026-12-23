@@ -1,0 +1,83 @@
+   4.6 s  macOS 26.7.3 · x86_64 · 4 núcleos · instalada: 0.3.99
+  69.0 s     pulsado con el teclado
+ 114.1 s  1: ✗ NO vuelve · versión 0.4.0 · carga 126.6 · se cierra 1798043541.73 · vuelve no
+    dice: 2026-12-23 16:31:38.410 unified[2188:10759] NSSpellServer dataFromGeneratingCandidatesForSelectedRange timed out, index is 0
+_LSOpenURLsWithCompletionHandler() failed with error -600.
+ 114.6 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 125.5 s      registro: 401 líneas
+ 146.2 s     pulsado con el teclado
+ 147.7 s  2: ✓ vuelve · versión 0.4.0 · carga 91.3 · se cierra 1798043618.90 · vuelve 1798043619.53
+ 169.0 s     pulsado con el teclado
+ 169.6 s  3: ✓ vuelve · versión 0.4.0 · carga 85.8 · se cierra 1798043641.58 · vuelve 1798043642.01
+ 195.8 s     pulsado con el teclado
+ 241.0 s  4: ✗ NO vuelve · versión 0.4.0 · carga 55.2 · se cierra 1798043668.51 · vuelve no
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 241.3 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 249.5 s      registro: 401 líneas
+ 356.9 s     pulsado con el teclado
+ 402.9 s  5: ✗ NO vuelve · versión 0.4.0 · carga 316.3 · se cierra 1798043830.07 · vuelve no
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -609.
+ 405.9 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 456.8 s      registro: 2 líneas
+ 545.9 s     pulsado con el teclado
+ 591.3 s  6: ✗ NO vuelve · versión 0.4.0 · carga 386.4 · se cierra 1798044018.45 · vuelve no
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 593.0 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 615.3 s      registro: 2 líneas
+ 696.6 s     pulsado con el teclado
+ 741.6 s  7: ✗ NO vuelve · versión 0.4.0 · carga 419.2 · se cierra 1798044169.97 · vuelve no
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 745.1 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 761.9 s      registro: 2 líneas
+ 841.0 s     pulsado con el teclado
+ 886.7 s  8: ✗ NO vuelve · versión 0.4.0 · carga 460.3 · se cierra 1798044314.56 · vuelve no
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 889.7 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+ 908.0 s      registro: 2 líneas
+ 908.0 s  ACTUALIZÁNDOSE: vuelve 2 de 8
+1263.2 s      al cerrarse:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+    ahora:
+      (nada)
+      (LaunchServices no la tiene por abierta)
+1285.2 s      registro: 401 líneas
+1391.8 s  SOLO ABRIR, como está: vuelve 39 de 40 · carga 492.0 · tarda 4.2 5.7 4.7 6.9 5.5 5.3 7.6 5.1 6.9 4.8 6.2 5.2 4.1 6.8 7.5 8.6 5.5 3.8 6.2 4.4 4.4 5.0 7.3 6.5 7.8 4.8 7.8 5.4 6.5 5.8 6.3 6.4 10.1 5.2 4.0 6.2 8.1 7.7 5.4
+1391.8 s     39 veces: open: 0
+1391.8 s     1 veces: _LSOpenURLsWithCompletionHandler() failed with error -600.
+open: 1
+1833.9 s  SOLO ABRIR, insistiendo: vuelve 40 de 40 · carga 538.6 · tarda 5.0 8.0 4.1 6.1 6.5 6.9 5.7 5.0 5.9 3.9 5.4 5.9 7.0 5.9 5.2 4.7 4.3 6.6 5.8 5.4 6.1 7.3 6.0 5.9 6.1 5.2 5.1 5.7 6.9 6.5 5.6 7.1 7.9 5.1 8.0 8.0 5.2 8.3 9.9 4.8
+1833.9 s     37 veces: a la 1
+1833.9 s     3 veces: _LSOpenURLsWithCompletionHandler() failed with error -600.
+a la 2
+1834.2 s  LISTO

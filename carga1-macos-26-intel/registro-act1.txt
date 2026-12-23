@@ -1,0 +1,400 @@
+	osservice<com.apple.nsurlsessiond(501)>:438
+	osservice<com.apple.homed(501)>:569
+	xpcservice<com.apple.controls.screenshot([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 133088021}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.controls.screenshot[extension][client]}:570
+	osservice<com.apple.softwareupdated(200)>:253
+	xpcservice<com.apple.TextInputUI.xpc.CursorUIViewService(no host)(501)>{vt hash: 0}{definition:com.apple.TextInputUI.xpc.CursorUIViewService[standard][user]}:541:541
+	osservice<com.apple.lockdownmoded(501)>:764
+	xpcservice<com.apple.weather.WeatherIntents([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 0}{definition:com.apple.weather.WeatherIntents[extension][client]}:782
+	xpcservice<com.apple.Safari.SafariLinkExtension([osservice<com.apple.linkd(501)>:439])(501)>{vt hash: 12951721}{definition:com.apple.Safari.SafariLinkExtension[extension][client]}:983
+	osservice<com.apple.systemstatusd>:243
+	osservice<com.apple.filesystems.fskitd>:162
+	osservice<com.apple.wallpaper.agent(501)>:442
+	xpcservice<com.apple.StocksKitService([osservice<com.apple.Spotlight(501)>:1313])(501)>{vt hash: 0}{definition:com.apple.StocksKitService[standard][client]}:1321:1321
+	xpcservice<com.apple.extensionkitservice([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 0}{definition:com.apple.extensionkitservice[standard][client]}:559:559
+	osservice<com.apple.cmio.uvcassistantextension(262)>:269
+	osservice<com.apple.bluetoothuserd(501)>:812
+	xpcservice<com.apple.ax.KonaTTSSupport.KonaSynthesizer([osservice<com.apple.accessibility.axassetsd(501)>:502])(501)>{vt hash: 0}{definition:com.apple.ax.KonaTTSSupport.KonaSynthesizer[extension][client]}:684
+	osservice<com.apple.AccessibilityUIServer(501)>:532
+	osservice<com.apple.modelcatalogd>:257
+	osservice<com.apple.pluginkit.pkd(501)>:466
+	xpcservice<com.apple.journal.widgets.secure([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 102731333}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.journal.widgets.secure[extension][client]}:612
+	osservice<com.apple.identityservicesd(501)>:479
+	osservice<com.apple.AssetCacheLocatorService(235)>:624
+	osservice<com.apple.uikitsystemapp(501)>:495
+	osservice<com.apple.voicebankingd(501)>:781
+	xpcservice<com.apple.controls.display([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 133171504}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.controls.display[extension][client]}:573
+	osservice<com.apple.controlcenter(501)>:426
+	osservice<com.apple.frauddefensed(501)>:567
+	osservice<com.apple.cloudd(501)>:432
+	osservice<com.apple.airportd>:183
+	xpcservice<com.apple.stocks.widget([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 88354660}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.stocks.widget[extension][client]}:605
+	osservice<com.apple.airportd>:183
+	osservice<com.apple.accessibility.heard(501)>:499
+	osservice<com.apple.donotdisturbd(501)>:464
+	osservice<com.apple.backgroundtaskmanagement.agent(501)>:1115
+	osservice<com.apple.WindowServer(88)>:166
+	osservice<com.apple.Spotlight(501)>:2229
+	osservice<com.apple.ModelCatalogAgent(501)>:1073
+	xpcservice<com.apple.speech.MacinTalkFramework.MacinTalkAUSP([osservice<com.apple.accessibility.axassetsd(501)>:502])(501)>{vt hash: 0}{definition:com.apple.speech.MacinTalkFramework.MacinTalkAUSP[extension][client]}:681
+	osservice<com.apple.Finder(501)>:429
+	osservice<com.apple.amsaccountsd(501)>:526
+	osservice<com.apple.accessibility.axassetsd(501)>:502
+	xpcservice<com.apple.ScreenTimeWidgetApplication.ScreenTimeWidgetIntentsExtension([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 0}{definition:com.apple.ScreenTimeWidgetApplication.ScreenTimeWidgetIntentsExtension[extension][client]}:640
+	osservice<com.apple.gamepolicyd>:2158
+	osservice<com.apple.FileCoordination>:440
+	osservice<com.apple.talagent(501)>:422
+	xpcservice<com.apple.MobileSMS.MessagesActionExtension([osservice<com.apple.linkd(501)>:439])(501)>{vt hash: 240390563}{definition:com.apple.MobileSMS.MessagesActionExtension[extension][client]}:999
+	osservice<com.apple.networkserviceproxy(501)>:577
+	osservice<com.apple.wifi.WiFiAgent(501)>:925
+	osservice<com.apple.SystemUIServer.agent(501)>:428
+	osservice<com.apple.CommCenter(501)>:484
+	xpcservice<com.apple.texttospeech.SiriAUSP([osservice<com.apple.accessibility.axassetsd(501)>:502])(501)>{vt hash: 0}{definition:com.apple.texttospeech.SiriAUSP[extension][client]}:682
+	xpcservice<com.apple.extensionkitservice([osservice<com.apple.linkd(501)>:439])(501)>{vt hash: 0}{definition:com.apple.extensionkitservice[standard][client]}:981:981
+	xpcservice<com.apple.news.widgetintents([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 0}{definition:com.apple.news.widgetintents[extension][client]}:637
+	osservice<com.apple.AirPlayUIAgent(501)>:519
+	xpcservice<com.apple.mobiletimer-framework.MobileTimerIntents([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 0}{definition:com.apple.mobiletimer-framework.MobileTimerIntents[extension][client]}:627
+	osservice<com.apple.Safari.SafeBrowsing.Service(501)>:2228
+	osservice<com.apple.cache_delete(501)>:491
+	xpcservice<com.apple.Batteries.BatteriesAvocadoWidgetExtension([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 224486580}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.Batteries.BatteriesAvocadoWidgetExtension[extension][client]}:634
+	osservice<com.apple.triald(501)>:580
+	xpcservice<com.apple.news.widget([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 21824380}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.news.widget[extension][client]}:620
+	osservice<com.apple.modelmanagerd(301)>:875
+	osservice<com.apple.AppSSOAgent(501)>:568
+	xpcservice<com.apple.wallpaper.extension.aerials([osservice<com.apple.wallpaper.agent(501)>:442])(501)>{vt hash: 27957940}{definition:com.apple.wallpaper.extension.aerials[extension][client]}:470
+	anon<FolderActionsDispatcher>(501):2239
+	xpcservice<com.apple.weather.widget([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 80458965}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.weather.widget[extension][client]}:564
+	xpcservice<com.apple.wallpaper.extension.image([osservice<com.apple.wallpaper.agent(501)>:442])(501)>{vt hash: 27957940}{definition:com.apple.wallpaper.extension.image[extension][client]}:482
+	osservice<com.apple.askpermissiond(501)>:514
+	osservice<com.apple.cmio.ContinuityCaptureAgent(501)>:456
+	app<application.com.apple.TextEdit.1152921500311907962.1152921500311907967(501)>:2059
+	xpcservice<com.apple.geod(no host)(205)>{vt hash: 0}{definition:com.apple.geod[standard][user]}:259:259
+	osservice<com.apple.powerd>:104
+	xpcservice<com.apple.extensionkitservice([osservice<com.apple.filesystems.fskitd>:162])>{vt hash: 0}{definition:com.apple.extensionkitservice[standard][client]}:186:186
+	osservice<com.apple.trustd.agent(501)>:436
+	osservice<com.apple.amsondevicestoraged(501)>:1108
+	app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188
+	xpcservice<com.apple.journal.widgets([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 102731333}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.journal.widgets[extension][client]}:636
+	osservice<com.apple.suggestd(501)>:453
+	osservice<com.apple.amsengagementd(501)>:598
+	osservice<com.apple.replayd(501)>:471
+	osservice<com.apple.TextInputMenuAgent(501)>:524
+	osservice<com.apple.universalaccessd(501)>:416
+	osservice<com.apple.cmio.videodriverkithostextension(262)>:251
+	osservice<com.apple.cmio.registerassistantservice>:159
+	osservice<com.apple.webprivacyd(501)>:2207
+	xpcservice<com.apple.podcasts.widget([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 103917511}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.podcasts.widget[extension][client]}:625
+	xpcservice<com.apple.iCal.CalendarWidgetExtension([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 26433730}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.iCal.CalendarWidgetExtension[extension][client]}:566
+	osservice<com.apple.rapportd(501)>:437
+	osservice<com.apple.filesystems.fskitd>:162
+	xpcservice<com.apple.geod(no host)(501)>{vt hash: 0}{definition:com.apple.geod[standard][user]}:555:555
+	osservice<com.apple.appleaccountd(501)>:584
+	osservice<com.apple.sociallayerd(501)>:452
+	xpcservice<com.apple.speech.localspeechrecognition([osservice<com.apple.corespeechd(501)>:500])(501)>{vt hash: 0}{definition:com.apple.speech.localspeechrecognition[standard][client]}:599:599
+	osservice<com.apple.cache_delete(501)>:491
+	osservice<com.apple.coreservices.launchservicesd>:133
+	osservice<com.apple.UsageTrackingAgent(501)>:1069
+	xpcservice<com.apple.Home.HomeEnergyWidgets([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 28583586}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.Home.HomeEnergyWidgets[extension][client]}:632
+	osservice<com.apple.remindd(501)>:525
+	osservice<com.apple.sharingd(501)>:516
+	]>
+2026-12-23 16:32:09.973 Sd runningboardd[165:0] (E3B7F93F-3F2F-3877-876C-D06750B064FE) RBSStateCaptureSet Segment 8
+<RBAssertion| identifier:165-133-748 target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] explanation:"foregroundApp:2188" active originator:[osservice<com.apple.coreservices.launchservicesd>:133] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom prevSus runningReason:20248 legRes:0 doms:com.apple.launchservicesd:RoleUserInteractiveNonFocal invOnConds:(null)> processState:<RBProcessState| role:UserInteractiveNonFocal> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.launchservicesd" name:"RoleUserInteractiveNonFocal" sourceEnvironment:"(null)">
+	]><RBConnectionClient| 2207 name:osservice<com.apple.webprivacyd(501)> entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBConnectionClient| 2059 name:app<application.com.apple.TextEdit.1152921500311907962.1152921500311907967(501)> entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager|  inheritances:[
+	<RBSInheritance| environment:(none) name:com.apple.launchservices.userfacing origID:165-133-740 0>
+	]>><RBAssertion| identifier:165-440-744 target:[app<application.com.apple.TextEdit.1152921500311907962.1152921500311907967(501)>:2059] explanation:"File Coordination Claim CF7D0E01-698C-44CC-BFEC-6510AF385DA0" active originator:[osservice<com.apple.FileCoordination>:440] transientState:<RBAssertionTransientState| policies:[
+	LaunchTAL=Invalidate
+	NonUserInteractive=Invalidate
+	Background=Invalidate
+	
+	] tags:[
+	FinishTask> intransientState:<RBAssertionIntransientState| strt:Delayed-Relative end:WarnOnly nvld:30.00 warn:5.00 prevSus runningReason:0 legRes:4 doms:(null) invOnConds:{
+    therm = 860;
+}> processState:<RBProcessState| role:NonUserInteractive> suspended: attributes:[
+	<RBSLegacyAttribute| requestedReason:FinishTask reason:FinishTask flags:( PreventTaskSuspend PreventTaskThrottleDown )>,
+	<RBSAcquisitionCompletionAttribute| policy:AfterValidation>
+	]><RBConnectionClient| 257 name:osservice<com.apple.modelcatalogd> entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBAssertion| identifier:165-2188-756 target:[xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208:2208] explanation:"Jetsam Boost" active originator:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom runningReason:0 legRes:0 doms:com.apple.webkit:BoostedJetsam invOnConds:(null)> processState:<RBProcessState| role:None> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.webkit" name:"BoostedJetsam" sourceEnvironment:"(null)">
+	]><RBConnectionClient| 243 name:osservice<com.apple.systemstatusd> entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor,
+			com.apple.runningboard.process-state
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBAssertion| identifier:165-133-749 target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] explanation:"frontmost:2188" active originator:[osservice<com.apple.coreservices.launchservicesd>:133] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom prevSus runningReason:20247 legRes:0 doms:com.apple.launchservicesd:RoleUserInteractiveFocal invOnConds:(null)> processState:<RBProcessState| role:UserInteractiveFocal> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.launchservicesd" name:"RoleUserInteractiveFocal" sourceEnvironment:"(null)">
+	]><RBAssertion| identifier:165-2188-758 target:[xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210:2210] explanation:"Jetsam Boost" active originator:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom runningReason:0 legRes:0 doms:com.apple.webkit:BoostedJetsam invOnConds:(null)> processState:<RBProcessState| role:None> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.webkit" name:"BoostedJetsam" sourceEnvironment:"(null)">
+	]><RBAssertion| identifier:165-2188-759 target:[xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210:2210] explanation:"NetworkProcess Foreground Assertion" active originator:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] transientState:<RBAssertionTransientState| policies:[
+	
+	] tags:[
+	SupportsBackgroundAudio> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00suspdreldom prevSus runningReason:13 legRes:0 doms:com.apple.webkit:Foreground invOnConds:(null)> processState:<RBProcessState| role:UserInteractiveFocal> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.webkit" name:"Foreground" sourceEnvironment:"(null)">
+	]><RBAssertion| identifier:165-166-786 target:[osservice<com.apple.controlcenter(501)>:426] explanation:"AppDrawing" active originator:[osservice<com.apple.WindowServer(88)>:166] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom runningReason:0 legRes:0 doms:com.apple.appnap:AppDrawing invOnConds:(null)> processState:<RBProcessState| role:None> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.appnap" name:"AppDrawing" sourceEnvironment:"(null)">,
+	<RBSAcquisitionCompletionAttribute| policy:AfterApplication>
+	]><RBProcessMonitorObserver| qos:17 qos:<RBSProcessStateDescriptor| values:11> configs:{
+		1="M2158-1"
+		2="M2158-2"
+	}><RBAssertion| identifier:165-166-751 target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] explanation:"FUSBFrontmostProcess" active originator:[osservice<com.apple.WindowServer(88)>:166] transientState:<RBAssertionTransientState| policies:[
+	
+	] tags:[
+	SupportsBackgroundAudio> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dreldom prevSus runningReason:10000 legRes:0 doms:com.apple.fuseboard:Frontmost invOnConds:(null)> processState:<RBProcessState| role:UserInteractiveFocal> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.fuseboard" name:"Frontmost" sourceEnvironment:"(null)">,
+	<RBSAcquisitionCompletionAttribute| policy:AfterApplication>
+	]><RBAssertion| identifier:165-166-754 target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] explanation:"AppVisible" active originator:[osservice<com.apple.WindowServer(88)>:166] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom prevSus runningReason:20242 legRes:0 doms:com.apple.appnap:AppVisible invOnConds:(null)> processState:<RBProcessState| role:Background> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.appnap" name:"AppVisible" sourceEnvironment:"(null)">,
+	<RBSAcquisitionCompletionAttribute| policy:AfterApplication>
+	]><RBConnectionClient| 619 name:xpcservice<com.apple.clock.WorldClockWidget([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 175396476}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.clock.WorldClockWidget[extension][client]} entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBAssertion| identifier:165-133-765 target:[app<application.com.apple.systemevents.1152921500312102922.1152921500312102927(501)>:2226] explanation:"uielement:2226" active originator:[osservice<com.apple.coreservices.launchservicesd>:133] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom prevSus runningReason:20246 legRes:0 doms:com.apple.launchservicesd:RoleUserInteractive invOnConds:(null)> processState:<RBProcessState| role:UserInteractive> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.launchservicesd" name:"RoleUserInteractive" sourceEnvironment:"(null)">
+	]><RBAssertion| identifier:165-166-753 target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] explanation:"AppDrawing" active originator:[osservice<com.apple.WindowServer(88)>:166] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom runningReason:0 legRes:0 doms:com.apple.appnap:AppDrawing invOnConds:(null)> processState:<RBProcessState| role:None> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.appnap" name:"AppDrawing" sourceEnvironment:"(null)">,
+	<RBSAcquisitionCompletionAttribute| policy:AfterApplication>
+	]><RBConnectionClient| 2188 name:app<application.dev.unified.desktop.12887876067.12887876098(501)> entitlements:<RBEntitlements| [
+			
+			]> inheritanceManager:<RBClientInheritanceManager|  inheritances:[
+	<RBSInheritance| environment:(none) name:com.apple.frontboard.visibility origID:165-166-755 0>,
+	<RBSInheritance| environment:(none) name:com.apple.frontboard.visibility origID:165-166-751 0>,
+	<RBSInheritance| environment:(none) name:com.apple.launchservices.userfacing origID:165-133-748 0>,
+	<RBSInheritance| environment:(none) name:com.apple.launchservices.userfacing origID:165-133-749 0>,
+	<RBSInheritance| environment:(none) name:com.apple.launchservices.userfacing origID:165-133-749 0>
+	]>><RBAssertion| identifier:165-166-755 target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] explanation:"FUSBProcessWindowState: visible" active originator:[osservice<com.apple.WindowServer(88)>:166] transientState:<RBAssertionTransientState| policies:[
+	
+	] tags:[
+	SupportsBackgroundAudio> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dreldom prevSus runningReason:10000 legRes:0 doms:com.apple.fuseboard:Visible invOnConds:(null)> processState:<RBProcessState| role:UserInteractiveNonFocal> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.fuseboard" name:"Visible" sourceEnvironment:"(null)">,
+	<RBSAcquisitionCompletionAttribute| policy:AfterApplication>
+	]><RBAssertion| identifier:165-166-752 target:[osservice<com.apple.WindowManager.agent(501)>:423] explanation:"AppDrawing" active originator:[osservice<com.apple.WindowServer(88)>:166] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom runningReason:0 legRes:0 doms:com.apple.appnap:AppDrawing invOnConds:(null)> processState:<RBProcessState| role:None> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.appnap" name:"AppDrawing" sourceEnvironment:"(null)">,
+	<RBSAcquisitionCompletionAttribute| policy:AfterApplication>
+	]><RBAssertion| identifier:165-2188-757 target:[xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208:2208] explanation:"GPUProcess Foreground Assertion" active originator:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] transientState:<RBAssertionTransientState| policies:[
+	
+	] tags:[
+	SupportsBackgroundAudio> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00suspdreldom prevSus runningReason:13 legRes:0 doms:com.apple.webkit:Foreground invOnConds:(null)> processState:<RBProcessState| role:UserInteractiveFocal> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.webkit" name:"Foreground" sourceEnvironment:"(null)">
+	]><RBConnectionClient| 618 name:xpcservice<com.apple.findmy.FindMyWidgetItems([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 69606713}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.findmy.FindMyWidgetItems[extension][client]} entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBConnectionClient| 612 name:xpcservice<com.apple.journal.widgets.secure([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 102731333}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.journal.widgets.secure[extension][client]} entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBConnectionClient| 466 name:osservice<com.apple.pluginkit.pkd(501)> entitlements:<RBEntitlements| [
+			com.apple.runningboard.launch_extensions,
+			com.apple.runningboard.statecapture,
+			com.apple.assertiond.app-state-monitor,
+			com.apple.runningboard.process-state,
+			com.apple.runningboard.launchprocess
+			]> inheritanceManager:<RBClientInheritanceManager| >>
+2026-12-23 16:32:09.974 Sd runningboardd[165:0] (E3B7F93F-3F2F-3877-876C-D06750B064FE) RBSStateCaptureSet Segment 10
+<RBConnectionClient| 2237 name:osservice<com.apple.keyboardservicesd(501)> entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBAssertion| identifier:165-166-770 target:[osservice<com.apple.Dock.agent(501)>:425] explanation:"AppDrawing" active originator:[osservice<com.apple.WindowServer(88)>:166] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom runningReason:0 legRes:0 doms:com.apple.appnap:AppDrawing invOnConds:(null)> processState:<RBProcessState| role:None> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.appnap" name:"AppDrawing" sourceEnvironment:"(null)">,
+	<RBSAcquisitionCompletionAttribute| policy:AfterApplication>
+	]><RBConnectionClient| 2228 name:osservice<com.apple.Safari.SafeBrowsing.Service(501)> entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBAssertion| identifier:165-133-772 target:[anon<FolderActionsDispatcher>(501):2239] explanation:"backgroundApp:2239" active originator:[osservice<com.apple.coreservices.launchservicesd>:133] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom prevSus runningReason:20249 legRes:0 doms:com.apple.launchservicesd:RoleNonUserInteractive invOnConds:(null)> processState:<RBProcessState| role:NonUserInteractive> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.launchservicesd" name:"RoleNonUserInteractive" sourceEnvironment:"(null)">
+	]><RBConnectionClient| 631 name:xpcservice<com.apple.news.tag([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 158608853}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.news.tag[extension][client]} entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor,
+			com.apple.private.applemediaservices
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBConnectionClient| 632 name:xpcservice<com.apple.Home.HomeEnergyWidgets([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 28583586}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.Home.HomeEnergyWidgets[extension][client]} entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor,
+			com.apple.runningboard.launchprocess,
+			com.apple.private.security.container-required
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBAssertion| identifier:165-2188-761 target:[xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211:2211](WebProcess2211) explanation:"WebProcess Foreground Assertion" active originator:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] transientState:<RBAssertionTransientState| policies:[
+	
+	] tags:[
+	SupportsBackgroundAudio> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00suspdreldom prevSus runningReason:13 legRes:0 doms:com.apple.webkit:Foreground invOnConds:(null)> processState:<RBProcessState| role:UserInteractiveFocal> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.webkit" name:"Foreground" sourceEnvironment:"(null)">
+	]><RBConnectionClient| 2239 name:anon<FolderActionsDispatcher>(501) entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >><RBAssertion| identifier:165-2188-760 target:[xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211:2211](WebProcess2211) explanation:"Jetsam Boost" active originator:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] transientState:<RBAssertionTransientState| policies:[
+	
+	]> intransientState:<RBAssertionIntransientState| strt:Unspecified end:WarnOnly nvld:0.00 warn:0.00dom runningReason:0 legRes:0 doms:com.apple.webkit:BoostedJetsam invOnConds:(null)> processState:<RBProcessState| role:None> suspended: attributes:[
+	<RBSDomainAttribute| domain:"com.apple.webkit" name:"BoostedJetsam" sourceEnvironment:"(null)">
+	]><RBConnectionClient| 634 name:xpcservice<com.apple.Batteries.BatteriesAvocadoWidgetExtension([osservice<com.apple.chronod(501)>:476])(501)>{vt hash: 224486580}[uuid:62C60D7A-5AFB-49D6-B754-3630FBF4CF87]{definition:com.apple.Batteries.BatteriesAvocadoWidgetExtension[extension][client]} entitlements:<RBEntitlements| [
+			com.apple.assertiond.app-state-monitor
+			]> inheritanceManager:<RBClientInheritanceManager| >>
+2026-12-23 16:32:16.713 I  launchservicesd[133:3233] [com.apple.launchservices:cas] Making App:"Finder" asn:0x0-12012 pid:429 refs=9 @ 0x7fc49f217990 into menu bar owning process, oldOwner=App:"Unified" asn:0x0-39039 pid:2188 refs=7 @ 0x7fc49f144c30
+2026-12-23 16:32:16.720 Df runningboardd[165:2acc] [com.apple.runningboard:ttl] Invalidating assertion 165-166-755 (target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]) from originator [osservice<com.apple.WindowServer(88)>:166]
+2026-12-23 16:32:16.720 Df runningboardd[165:2acc] [com.apple.runningboard:process] XPC connection invalidated: [app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]
+2026-12-23 16:32:16.720 Df runningboardd[165:2acc] [com.apple.runningboard:ttl] Invalidating assertion 165-166-751 (target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]) from originator [osservice<com.apple.WindowServer(88)>:166]
+2026-12-23 16:32:17.069 Df runningboardd[165:2acc] [com.apple.runningboard:assertion] Removed last relative-start-date-defining assertion for process app<application.dev.unified.desktop.12887876067.12887876098(501)>
+2026-12-23 16:32:17.069 I  runningboardd[165:2acc] [com.apple.runningboard:assertion] app<application.dev.unified.desktop.12887876067.12887876098(501)> is now targeted by 5 assertions
+2026-12-23 16:32:17.069 I  runningboardd[165:2acc] [com.apple.runningboard:assertion] app<application.dev.unified.desktop.12887876067.12887876098(501)> is now targeted by 4 assertions
+2026-12-23 16:32:17.070 Df runningboardd[165:26d4] [com.apple.runningboard:ttl] Invalidating assertion 165-166-754 (target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]) from originator [osservice<com.apple.WindowServer(88)>:166]
+2026-12-23 16:32:17.071 Df runningboardd[165:26d4] [com.apple.runningboard:ttl] Invalidating assertion 165-133-749 (target:[app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]) from originator [osservice<com.apple.coreservices.launchservicesd>:133]
+2026-12-23 16:32:17.071 I  launchservicesd[133:3233] [com.apple.launchservices:cas] DEATH: Received pid death for 2210, found application App:"Unified Networking" asn:0x0-3a03a pid:2210 refs=6 @ 0x7fc49f157430 in session "LSSession:id=100001 @ 0x7fc49f207470 Apps:35 ", which was not a LS launched process, so removing it.
+2026-12-23 16:32:17.071 I  launchservicesd[133:3233] [com.apple.launchservices:cas] ADDING: App:"Unified Networking" asn:0x0-3a03a pid:2210 refs=6 @ 0x7fc49f157430 exitStatus=0
+2026-12-23 16:32:17.071 I  launchservicesd[133:3233] [com.apple.launchservices:cas] ADDING { "ApplicationType"="UIElement", "CFBundleExecutablePath"="/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking", "CFBundleIdentifier"="com.apple.WebKit.Networking", "CFBundleShortVersionString"="21624", "CFBundleVersion"="21624.5.1.11.3", "DeathTime"=now-ish 2026/12/23 16:32:17, "LSBundlePath"="/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Version
+2026-12-23 16:32:17.072 I  launchservicesd[133:3233] [com.apple.launchservices:cas] DEATH: HandlePossibleExitOfProcess(LSApplication:0x0-0x3a03a pid=2210 "Unified Networking"(quitting) , checking if this application has any remaining children, related apps, coalition processes or loaded jobs.
+2026-12-23 16:32:17.072 I  launchservicesd[133:3233] [com.apple.launchservices:cas] DEATH: removing application LSApplication:0x0-0x3a03a pid=2210 "Unified Networking"(quitting)  from the application list because it is no longer being tracked.
+2026-12-23 16:32:17.072 I  launchservicesd[133:3233] [com.apple.launchservices:cas] DEATH: Unregister, removing LSApplication:0x0-0x3a03a pid=2210 "Unified Networking"(quitting)  from the application list.
+2026-12-23 16:32:17.073 I  launchservicesd[133:3233] [com.apple.launchservices:cas] DEATH: Unregister, destroying LSApplication:0x0-0x3a03a pid=2210 "Unified Networking"(quitting)  from the application list.
+2026-12-23 16:32:17.073 I  launchservicesd[133:3233] [com.apple.launchservices:cas] DEATH: Removing app App:"Unified Networking" asn:0x0-3a03a pid:2210 refs=6 @ 0x7fc49f157430 from sRunningBoardDeathNotificationsSetRef.
+2026-12-23 16:32:17.073 I  launchservicesd[133:3233] [com.apple.launchservices:cas] Sending exit status and unregister application, app=App:"Unified Networking" asn:0x0-3a03a pid:2210 refs=5 @ 0x7fc49f157430, exitStatus=0
+2026-12-23 16:32:17.076 Df runningboardd[165:2875] [com.apple.runningboard:monitor] Calculated state for app<application.dev.unified.desktop.12887876067.12887876098(501)>: none (role: UserInteractiveFocal) (endowments: <private>)
+2026-12-23 16:32:17.080 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: HandlePossibleExitOfProcess(LSApplication:0x0-0x3c03c pid=2211 "Contenido web de Unified", checking if this application has any remaining children, related apps, coalition processes or loaded jobs.
+2026-12-23 16:32:17.080 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: app LSApplication:0x0-0x3c03c pid=2211 "Contenido web de Unified" is still running, so leave it.
+2026-12-23 16:32:17.080 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: Application was in a coalition 940, not the leader LSASN:{hi=0x0;lo=0x3c03c}/LSApplication:0x0-0x3c03c pid=2211 "Contenido web de Unified" so also checking on status of the leader LSASN:{hi=0x0;lo=0x39039}/<private>
+2026-12-23 16:32:17.080 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: HandlePossibleExitOfProcess(LSApplication:0x0-0x39039 pid=2188 "Unified", checking if this application has any remaining children, related apps, coalition processes or loaded jobs.
+2026-12-23 16:32:17.080 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: app LSApplication:0x0-0x39039 pid=2188 "Unified" is still running, so leave it.
+2026-12-23 16:32:17.080 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: Received pid death for 2211, found application App:"Contenido web de Unified" asn:0x0-3c03c pid:2211 refs=7 @ 0x7fc49e73cd40 in session "LSSession:id=100001 @ 0x7fc49f207470 Apps:34 ", which was not a LS launched process, so removing it.
+2026-12-23 16:32:17.080 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] ADDING: App:"Contenido web de Unified" asn:0x0-3c03c pid:2211 refs=7 @ 0x7fc49e73cd40 exitStatus=0
+2026-12-23 16:32:17.080 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] ADDING { "ApplicationType"="UIElement", "CFBundleExecutablePath"="com.apple.WebKit.WebContent", "CFBundleIdentifier"="com.apple.WebKit.WebContent", "CFBundleShortVersionString"="21624", "CFBundleVersion"="21624.5.1.11.3", "DeathTime"=now-ish 2026/12/23 16:32:17, "LSDisplayName"="Contenido web de Unified", "LSExitStatus"=0, "pid"=2211 } to sDeadApplicationInformation for 2211
+2026-12-23 16:32:17.083 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: HandlePossibleExitOfProcess(LSApplication:0x0-0x3c03c pid=2211 "Contenido web de Unified"(quitting) , checking if this application has any remaining children, related apps, coalition processes or loaded jobs.
+2026-12-23 16:32:17.083 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: removing application LSApplication:0x0-0x3c03c pid=2211 "Contenido web de Unified"(quitting)  from the application list because it is no longer being tracked.
+2026-12-23 16:32:17.083 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: HandlePossibleExitOfProcess(LSApplication:0x0-0x3a03a pid=2210 "Unified Networking"(quitting) !! (UNDERRETAINED/1), checking if this application has any remaining children, related apps, coalition processes or loaded jobs.
+2026-12-23 16:32:17.083 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: Unregistering, parentApp LSApplication:0x0-0x3a03a pid=2210 "Unified Networking"(quitting) !! (UNDERRETAINED/1) still has children or coalition procesess.
+2026-12-23 16:32:17.083 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] virtual LSApplication::~LSApplication(), application [ 0x0-0x3a03a]  pid=2210 "Unified Networking" @ 0x7fc49f157440 being deleted, refs=1
+2026-12-23 16:32:17.084 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: Unregister, removing LSApplication:0x0-0x3c03c pid=2211 "Contenido web de Unified"(quitting)  from the application list.
+2026-12-23 16:32:17.084 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: Unregister, destroying LSApplication:0x0-0x3c03c pid=2211 "Contenido web de Unified"(quitting)  from the application list.
+2026-12-23 16:32:17.084 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] DEATH: Removing app App:"Contenido web de Unified" asn:0x0-3c03c pid:2211 refs=6 @ 0x7fc49e73cd40 from sRunningBoardDeathNotificationsSetRef.
+2026-12-23 16:32:17.084 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] Sending exit status and unregister application, app=App:"Contenido web de Unified" asn:0x0-3c03c pid:2211 refs=5 @ 0x7fc49e73cd40, exitStatus=0
+2026-12-23 16:32:17.084 I  launchservicesd[133:2aaf] [com.apple.launchservices:cas] virtual LSApplication::~LSApplication(), application [ 0x0-0x3c03c]  pid=2211 "Contenido web de Unified" @ 0x7fc49e73cd50 being deleted, refs=1
+2026-12-23 16:32:17.133 Df runningboardd[165:2875] [com.apple.runningboard:ttl] [xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210:2210] termination reported by launchd (0, 0, 0)
+2026-12-23 16:32:17.133 Df runningboardd[165:2875] [com.apple.runningboard:process] Removing process: [xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210:2210]
+2026-12-23 16:32:17.133 I  runningboardd[165:2875] [com.apple.runningboard:job] Cleaning out [xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210:2210] from job manager
+2026-12-23 16:32:17.133 Df runningboardd[165:2875] [com.apple.runningboard:general] removeJobWithInstance called for identity without existing job [xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210:2210]
+2026-12-23 16:32:17.133 Df runningboardd[165:2875] [com.apple.runningboard:process] Removing assertions for terminated process: [xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210:2210]
+2026-12-23 16:32:17.133 Df runningboardd[165:2875] [com.apple.runningboard:assertion] Removed last relative-start-date-defining assertion for process xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210
+2026-12-23 16:32:17.133 I  runningboardd[165:2875] [com.apple.runningboard:assertion] xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210 is now targeted by 1 assertions
+2026-12-23 16:32:17.133 I  runningboardd[165:2875] [com.apple.runningboard:assertion] xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210 is now targeted by 0 assertions
+2026-12-23 16:32:17.133 I  runningboardd[165:2875] [com.apple.runningboard:process] Ended tracking state for process identity xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210
+2026-12-23 16:32:17.134 Df runningboardd[165:26d4] [com.apple.runningboard:monitor] Calculated state for xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210: none (role: None) (endowments: (null))
+2026-12-23 16:32:17.134 Df runningboardd[165:3268] [com.apple.runningboard:monitor] Calculated state for xpcservice<com.apple.WebKit.Networking([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:B2FFF426-01CC-4490-BFE0-157C1EA8D067]{definition:com.apple.WebKit.Networking[standard][client]}:2210: none (role: None) (endowments: (null))
+2026-12-23 16:32:17.179 I  runningboardd[165:2acc] [com.apple.runningboard:assertion] app<application.dev.unified.desktop.12887876067.12887876098(501)> is now targeted by 3 assertions
+2026-12-23 16:32:17.179 I  runningboardd[165:2acc] [com.apple.runningboard:assertion] app<application.dev.unified.desktop.12887876067.12887876098(501)> is now targeted by 2 assertions
+2026-12-23 16:32:17.182 Df runningboardd[165:3268] [com.apple.runningboard:monitor] Calculated state for app<application.dev.unified.desktop.12887876067.12887876098(501)>: none (role: UserInteractiveNonFocal) (endowments: <private>)
+2026-12-23 16:32:17.191 Df launchd[1:25ce] [gui/501 [100001]:] service inactive: application.dev.unified.desktop.12887876067.12887876098
+2026-12-23 16:32:17.191 I  launchservicesd[133:3427] [com.apple.launchservices:cas] DEATH: Received pid death for 2208, found application App:"Unified Graphics and Media" asn:0x0-3b03b pid:2208 refs=5 @ 0x7fc49f1575b0 in session "LSSession:id=100001 @ 0x7fc49f207470 Apps:33 ", which was not a LS launched process, so removing it.
+2026-12-23 16:32:17.191 I  launchservicesd[133:3427] [com.apple.launchservices:cas] ADDING: App:"Unified Graphics and Media" asn:0x0-3b03b pid:2208 refs=5 @ 0x7fc49f1575b0 exitStatus=0
+2026-12-23 16:32:17.191 I  launchservicesd[133:3427] [com.apple.launchservices:cas] ADDING { "ApplicationType"="UIElement", "CFBundleExecutablePath"="/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU", "CFBundleIdentifier"="com.apple.WebKit.GPU", "CFBundleShortVersionString"="21624", "CFBundleVersion"="21624.5.1.11.3", "DeathTime"=now-ish 2026/12/23 16:32:17, "LSBundlePath"="/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.a
+2026-12-23 16:32:17.192 I  launchservicesd[133:3427] [com.apple.launchservices:cas] DEATH: HandlePossibleExitOfProcess(LSApplication:0x0-0x3b03b pid=2208 "Unified Graphics and Media"(quitting) , checking if this application has any remaining children, related apps, coalition processes or loaded jobs.
+2026-12-23 16:32:17.192 I  launchservicesd[133:3427] [com.apple.launchservices:cas] DEATH: removing application LSApplication:0x0-0x3b03b pid=2208 "Unified Graphics and Media"(quitting)  from the application list because it is no longer being tracked.
+2026-12-23 16:32:17.192 I  launchservicesd[133:3427] [com.apple.launchservices:cas] DEATH: Unregister, removing LSApplication:0x0-0x3b03b pid=2208 "Unified Graphics and Media"(quitting)  from the application list.
+2026-12-23 16:32:17.194 I  launchservicesd[133:3427] [com.apple.launchservices:cas] DEATH: Unregister, destroying LSApplication:0x0-0x3b03b pid=2208 "Unified Graphics and Media"(quitting)  from the application list.
+2026-12-23 16:32:17.194 I  launchservicesd[133:3427] [com.apple.launchservices:cas] DEATH: Removing app App:"Unified Graphics and Media" asn:0x0-3b03b pid:2208 refs=5 @ 0x7fc49f1575b0 from sRunningBoardDeathNotificationsSetRef.
+2026-12-23 16:32:17.194 I  launchservicesd[133:3427] [com.apple.launchservices:cas] Sending exit status and unregister application, app=App:"Unified Graphics and Media" asn:0x0-3b03b pid:2208 refs=4 @ 0x7fc49f1575b0, exitStatus=0
+2026-12-23 16:32:17.194 I  launchservicesd[133:3427] [com.apple.launchservices:cas] virtual LSApplication::~LSApplication(), application [ 0x0-0x3b03b]  pid=2208 "Unified Graphics and Media" @ 0x7fc49f1575c0 being deleted, refs=1
+2026-12-23 16:32:17.201 Df runningboardd[165:2875] [com.apple.runningboard:ttl] [app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] termination reported by launchd (0, 0, 0)
+2026-12-23 16:32:17.201 Df runningboardd[165:2875] [com.apple.runningboard:process] Removing process: [app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]
+2026-12-23 16:32:17.201 I  runningboardd[165:2875] [com.apple.runningboard:job] Cleaning out [app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188] from job manager
+2026-12-23 16:32:17.201 Df runningboardd[165:349e] [com.apple.runningboard:ttl] [xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211:2211] termination reported by launchd (0, 0, 0)
+2026-12-23 16:32:17.201 Df runningboardd[165:2875] [com.apple.runningboard:job] Removing launch job for: [app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]
+2026-12-23 16:32:17.201 Df runningboardd[165:349e] [com.apple.runningboard:process] Removing process: [xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211:2211]
+2026-12-23 16:32:17.201 Df launchd[1:1384] [gui/501 [100001]:] removing service: application.dev.unified.desktop.12887876067.12887876098
+2026-12-23 16:32:17.201 I  runningboardd[165:349e] [com.apple.runningboard:job] Cleaning out [xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211:2211] from job manager
+2026-12-23 16:32:17.201 Df runningboardd[165:349e] [com.apple.runningboard:general] removeJobWithInstance called for identity without existing job [xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211:2211]
+2026-12-23 16:32:17.201 Df runningboardd[165:349e] [com.apple.runningboard:process] Removing assertions for terminated process: [xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211:2211]
+2026-12-23 16:32:17.201 Df runningboardd[165:349e] [com.apple.runningboard:assertion] Removed last relative-start-date-defining assertion for process xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211
+2026-12-23 16:32:17.201 Df runningboardd[165:2875] [com.apple.runningboard:job] Removed job for [app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]
+2026-12-23 16:32:17.202 I  runningboardd[165:349e] [com.apple.runningboard:assertion] xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211 is now targeted by 1 assertions
+2026-12-23 16:32:17.202 I  runningboardd[165:349e] [com.apple.runningboard:assertion] xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211 is now targeted by 0 assertions
+2026-12-23 16:32:17.202 I  runningboardd[165:349e] [com.apple.runningboard:process] Ended tracking state for process identity xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211
+2026-12-23 16:32:17.202 Df runningboardd[165:2875] [com.apple.runningboard:process] Removing assertions for terminated process: [app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]
+2026-12-23 16:32:17.202 Df runningboardd[165:2875] [com.apple.runningboard:assertion] Removed last relative-start-date-defining assertion for process xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208
+2026-12-23 16:32:17.202 I  runningboardd[165:2875] [com.apple.runningboard:assertion] app<application.dev.unified.desktop.12887876067.12887876098(501)> is now targeted by 1 assertions
+2026-12-23 16:32:17.202 I  runningboardd[165:2875] [com.apple.runningboard:assertion] xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208 is now targeted by 1 assertions
+2026-12-23 16:32:17.202 I  runningboardd[165:2875] [com.apple.runningboard:assertion] app<application.dev.unified.desktop.12887876067.12887876098(501)> is now targeted by 0 assertions
+2026-12-23 16:32:17.202 I  runningboardd[165:2875] [com.apple.runningboard:assertion] xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208 is now targeted by 0 assertions
+2026-12-23 16:32:17.202 I  runningboardd[165:2875] [com.apple.runningboard:process] Ended tracking state for process identity app<application.dev.unified.desktop.12887876067.12887876098(501)>
+2026-12-23 16:32:17.202 Df runningboardd[165:349d] [com.apple.runningboard:ttl] [xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208:2208] termination reported by launchd (0, 0, 0)
+2026-12-23 16:32:17.203 Df runningboardd[165:26d4] [com.apple.runningboard:monitor] Calculated state for xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211: none (role: None) (endowments: (null))
+2026-12-23 16:32:17.203 Df runningboardd[165:26d4] [com.apple.runningboard:monitor] Calculated state for xpcservice<com.apple.WebKit.WebContent([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:F9138BAC-A3C6-4C62-A495-0312A13242DF]{definition:com.apple.WebKit.WebContent[standard][client]}:2211: none (role: None) (endowments: (null))
+2026-12-23 16:32:17.206 Df runningboardd[165:3268] [com.apple.runningboard:monitor] Calculated state for app<application.dev.unified.desktop.12887876067.12887876098(501)>: none (role: None) (endowments: (null))
+2026-12-23 16:32:17.206 Df runningboardd[165:3268] [com.apple.runningboard:monitor] Calculated state for xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208: running-suspended (role: None) (endowments: (null))
+2026-12-23 16:32:17.206 Df runningboardd[165:3268] [com.apple.runningboard:monitor] Calculated state for app<application.dev.unified.desktop.12887876067.12887876098(501)>: none (role: None) (endowments: (null))
+2026-12-23 16:32:17.206 Df runningboardd[165:349d] [com.apple.runningboard:process] Removing process: [xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208:2208]
+2026-12-23 16:32:17.206 I  runningboardd[165:349d] [com.apple.runningboard:job] Cleaning out [xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208:2208] from job manager
+2026-12-23 16:32:17.206 Df runningboardd[165:349d] [com.apple.runningboard:general] removeJobWithInstance called for identity without existing job [xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208:2208]
+2026-12-23 16:32:17.206 Df runningboardd[165:349d] [com.apple.runningboard:process] Removing assertions for terminated process: [xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208:2208]
+2026-12-23 16:32:17.206 I  runningboardd[165:349d] [com.apple.runningboard:process] Ended tracking state for process identity xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208
+2026-12-23 16:32:17.207 Df runningboardd[165:349d] [com.apple.runningboard:monitor] Calculated state for xpcservice<com.apple.WebKit.GPU([app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188])(501)>{vt hash: 0}[uuid:E868DA87-C51D-4F03-B6FD-F8666A81C909]{definition:com.apple.WebKit.GPU[standard][client]}:2208: none (role: None) (endowments: (null))
+2026-12-23 16:32:17.257 I  open[3229:34af] [com.apple.CarbonCore:coreservicesdaemon] SCSession():SCSession( id=100, this=0x0x600003adc100 option=65538) created, forUID=501 mach_port_t=0xe03.
+2026-12-23 16:32:17.257 I  open[3229:34af] [com.apple.CarbonCore:coreservicesdaemon] SCSession():SCSession( id=101, this=0x0x600003adc200 option=65538) created, forUID=501 mach_port_t=0x1913.
+2026-12-23 16:32:17.257 I  open[3229:34af] [com.apple.CarbonCore:coreservicesdaemon] connectToCoreServicesD():Instantiating server (coreservicesd based) SCSession, port=0xe03 serverOptions=0x10002.
+2026-12-23 16:32:17.261 Df open[3229:34af] [com.apple.xpc:connection] [0x7fa9f58070f0] activating connection: mach=true listener=false peer=false name=com.apple.lsd.mapdb
+2026-12-23 16:32:17.265 I  open[3229:34af] [com.apple.launchservices:db] LaunchServices database schema version: 20971545
+2026-12-23 16:32:17.268 Df open[3229:34af] [com.apple.launchservices:needs-reg] bundle 0xa54 mod date changed from Wed Dec 23 16:31:18 2026 to Wed Dec 23 16:32:16 2026
+2026-12-23 16:32:17.268 Df open[3229:34af] [com.apple.launchservices:needs-reg] bundle 0xa54 node has changed
+2026-12-23 16:32:17.268 I  open[3229:34af] [com.apple.launchservices:open] open2OptionsFromOptionsDictionary, dict={
+    "_kLSOpenOptionActivateKey" = 1;
+    "_kLSOpenOptionAddToRecentsKey" = 1;
+    "_kLSOpenOptionHideKey" = 0;
+    "_kLSOpenOptionPreferRunningInstanceKey" = 2;
+    "_kLSOpenOptionWaitForApplicationToCheckInKey" = 0;
+}
+2026-12-23 16:32:17.269 Df open[3229:34b4] [com.apple.xpc:connection] [0x7fa9f5a057d0] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.quarantine-resolver
+2026-12-23 16:32:17.271 I  open[3229:34b4] [com.apple.launchservices:csui] Returning xpc_connection_t for CSUI; result=<xpc object>
+2026-12-23 16:32:17.271 I  open[3229:34b4] [com.apple.launchservices:csui] Returning xpc_connection_t for CSUI; result=<xpc object>
+2026-12-23 16:32:17.271 I  open[3229:34b4] [com.apple.launchservices:open] LAUNCH: Launching thru CoreServicesUIAgent with 0 items
+2026-12-23 16:32:17.271 A  open[3229:34b4] (LaunchServices) LaunchServices.launchViaCSUA
+2026-12-23 16:32:17.272 Df open[3229:34b4] [com.apple.launchservices:open] LAUNCH: Asking CSUI to launch 0 items
+2026-12-23 16:32:17.272 I  open[3229:34b4] [com.apple.launchservices:csui] Returning xpc_connection_t for CSUI; result=<xpc object>
+2026-12-23 16:32:17.332 Df open[3229:34ba] [com.apple.launchservices:db] NotifyToken::RegisterDispatch(user.uid.501.com.apple.LaunchServices.database) fired for session key <private>
+2026-12-23 16:32:17.344 I  launchservicesd[133:3035] [com.apple.launchservices:cas] Moving App:"Unified" asn:0x0-39039 pid:2188 refs=7 @ 0x7fc49f144c30 to front of visible list.
+2026-12-23 16:32:17.345 I  launchservicesd[133:3035] [com.apple.launchservices:cas] Making App:"Unified" asn:0x0-39039 pid:2188 refs=8 @ 0x7fc49f144c30 into menu bar owning process, oldOwner=App:"Finder" asn:0x0-12012 pid:429 refs=8 @ 0x7fc49f217990
+2026-12-23 16:32:17.460 Df launchservicesd[133:3035] [com.apple.runningboard:process] Hit the server for a process handle 14fd77480000088c that resolved to: [app<application.dev.unified.desktop.12887876067.12887876098(501)>:2188]
+2026-12-23 16:32:17.461 I  launchservicesd[133:3035] [com.apple.launchservices:cas] ADDING: App:"Unified" asn:0x0-39039 pid:2188 refs=8 @ 0x7fc49f144c30 exitStatus=0
+2026-12-23 16:32:17.461 I  launchservicesd[133:3035] [com.apple.launchservices:cas] ADDING { "ApplicationType"="Foreground", "CFBundleExecutablePath"="/Applications/Unified.app/Contents/MacOS/unified", "CFBundleIdentifier"="dev.unified.desktop", "CFBundleShortVersionString"="0.3.99", "CFBundleVersion"="0.3.99", "DeathTime"=now-ish 2026/12/23 16:32:17, "LSBundlePath"="/Applications/Unified.app", "LSDisplayName"="Unified", "LSExitStatus"=0, "pid"=2188 } to sDeadApplicationInformation for 2188
+2026-12-23 16:32:17.465 I  launchservicesd[133:3035] [com.apple.launchservices:cas] DEATH: HandlePossibleExitOfProcess(LSApplication:0x0-0x39039 pid=2188 "Unified"(quitting) , checking if this application has any remaining children, related apps, coalition processes or loaded jobs.
+2026-12-23 16:32:17.465 I  launchservicesd[133:3035] [com.apple.launchservices:cas] DEATH: removing application LSApplication:0x0-0x39039 pid=2188 "Unified"(quitting)  from the application list because it is no longer being tracked.
+2026-12-23 16:32:17.465 I  launchservicesd[133:3035] [com.apple.launchservices:cas] DEATH: Unregister, removing LSApplication:0x0-0x39039 pid=2188 "Unified"(quitting)  from the application list.
+2026-12-23 16:32:17.465 I  launchservicesd[133:3035] [com.apple.launchservices:cas] DEATH: Unregister, destroying LSApplication:0x0-0x39039 pid=2188 "Unified"(quitting)  from the application list.
+2026-12-23 16:32:17.465 I  launchservicesd[133:3035] [com.apple.launchservices:cas] DEATH: Removing app App:"Unified" asn:0x0-39039 pid:2188 refs=5 @ 0x7fc49f144c30 from sRunningBoardDeathNotificationsSetRef.
+2026-12-23 16:32:17.465 I  launchservicesd[133:3035] [com.apple.launchservices:cas] Sending exit status and unregister application, app=App:"Unified" asn:0x0-39039 pid:2188 refs=4 @ 0x7fc49f144c30, exitStatus=0
+2026-12-23 16:32:17.465 I  launchservicesd[133:3035] [com.apple.launchservices:cas] virtual LSApplication::~LSApplication(), application [ 0x0-0x39039]  pid=2188 "Unified" @ 0x7fc49f144c40 being deleted, refs=1
+2026-12-23 16:32:17.468 Df loginwindow[161:296] [com.apple.loginwindow.logging:AppExit] -[ApplicationManager handleCASEvent:withData:] | CAS notification for appDeath for dev.unified.desktop with asn: LSASN:{hi=0x0;lo=0x39039} for bundle path: /Applications/Unified.app with URL: file:///Applications/Unified.app/
+2026-12-23 16:32:17.468 Df loginwindow[161:296] [com.apple.loginwindow.logging:Standard] -[Application setState:] | enter: <Application: 0x600003cd9720: Unified> state 3
+2026-12-23 16:32:17.468 Df loginwindow[161:296] [com.apple.loginwindow.logging:TAL] -[PersistentAppsSupport applicationQuit:] | for app:Unified, _appTrackingState = 2
+2026-12-23 16:32:17.468 Df loginwindow[161:296] [com.apple.loginwindow.logging:TAL] -[PersistentAppsSupport applicationQuit:] | App: Unified, quit, updating active tracking timer
+2026-12-23 16:32:17.471 Df loginwindow[161:296] [com.apple.loginwindow.logging:Standard] -[Application setState:] | enter: <Application: 0x600003cd9720: Unified> state 4
+2026-12-23 16:32:17.471 Df loginwindow[161:296] [com.apple.loginwindow.logging:TAL] -[PersistentAppsSupport applicationQuit:] | for app:Unified, _appTrackingState = 2
+2026-12-23 16:32:17.471 Df loginwindow[161:296] [com.apple.loginwindow.logging:TAL] -[PersistentAppsSupport applicationQuit:] | App: Unified, quit, updating active tracking timer
+2026-12-23 16:32:22.599 Df loginwindow[161:33e5] [com.apple.loginwindow.logging:TAL] -[PersistentAppsSupport saveLogoutPersistentState:finalSnapshot:] |      previouslyRunningApps: (
+        {
+        BackgroundState = 2;
+        BundleID = "dev.unified.desktop";
+        Hide = 0;
+        Path = "/Applications/Unified.app";
+    },
+        {
+        BackgroundState = 2;
+        BundleID = "com.apple.textedit";
+        Hide = 0;
+        Path = "/System/Applications/TextEdit.app";
+    },
+        {
+        BackgroundState = 2;
+        BundleID = "com.apple.finder";
+        Hide = 0;
+        Path = "/System/Library/CoreServices/Finder.app";
+    }
+)
