@@ -1,0 +1,27 @@
+{
+  "version": "0.4.0",
+  "pub_date": "2026-12-23T16:19:02Z",
+  "notes": "\n### Se actualiza sola\n\nCuando haya una versión nueva, sale un aviso al abrir Unified. Pulsas «Actualizar», la instala y se vuelve a abrir. Si no te viene bien, se queda en la barra lateral, y también puedes buscarla en Ajustes.\n\n### Y además\n\n- Lo que dejas a medio escribir sigue ahí al volver a abrir Unified.\n- Al abrirla, si todavía no se puede enviar, dice por qué.\n- El aviso al cerrar distingue si trabaja una IA o varias.\n- En la lista de encargos, la papelera ya no pisa el texto.\n",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://github.com/arnauuuuuu/unified/releases/download/v0.4.0/Unified-windows.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0RxQUphUUlBSktxNG5nZzZLZE1YY216K3pXbmIrQURjd0l5ZjdnclJzalZHaGRxYk5vWEVxT1AxK3VMY00yYytna3o1ajNscThQbVdYdG9EV1F3V29IaUQ5QzI1QkF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQyNzQwCWZpbGU6VW5pZmllZC13aW5kb3dzLmV4ZQl2ZXJzaW9uOjAuNC4wCjc2U0hhTVVrQzc4RUU3bC96VHlsZ1pUU3dUUTk1M2dlUkxGRHUxb29DRktVSUkwLzF3TjgwVVVpUVdoYW4wbllSNHFCMHVnZmFPc2pLRmFCajdLdkFnPT0K"
+    },
+    "darwin-aarch64": {
+      "url": "https://github.com/arnauuuuuu/unified/releases/download/v0.4.0/Unified-mac.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0RxQUphUUlBSkRmUE1mUGk3RWloek9FUVF3UWpCTkhNSVd4cmRRL3JtZGtlMTU4NFBtdHZkMnFyOGpoNXFSUnpBelR1Q0dLRHorUzhEemlhTkFIWUlBNU9NTTh4bndFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQyNzQxCWZpbGU6VW5pZmllZC1tYWMuYXBwLnRhci5negl2ZXJzaW9uOjAuNC4wCm1YdXBEODdWNnRTa3pwVzM0a08xVjJYdEpjck5mS2xOVkVtMW5OSFpkZ3A2THY1UVFNSjYyRlJtUk1HeGlKNmo4QTlGckJZTWpHT3pJMW9FYlFqU0FRPT0K"
+    },
+    "darwin-x86_64": {
+      "url": "https://github.com/arnauuuuuu/unified/releases/download/v0.4.0/Unified-mac.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0RxQUphUUlBSkRmUE1mUGk3RWloek9FUVF3UWpCTkhNSVd4cmRRL3JtZGtlMTU4NFBtdHZkMnFyOGpoNXFSUnpBelR1Q0dLRHorUzhEemlhTkFIWUlBNU9NTTh4bndFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQyNzQxCWZpbGU6VW5pZmllZC1tYWMuYXBwLnRhci5negl2ZXJzaW9uOjAuNC4wCm1YdXBEODdWNnRTa3pwVzM0a08xVjJYdEpjck5mS2xOVkVtMW5OSFpkZ3A2THY1UVFNSjYyRlJtUk1HeGlKNmo4QTlGckJZTWpHT3pJMW9FYlFqU0FRPT0K"
+    },
+    "linux-x86_64-deb": {
+      "url": "https://github.com/arnauuuuuu/unified/releases/download/v0.4.0/Unified-linux.deb",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0RxQUphUUlBSkhzYWlHR1JCdU5DdkJiMTc3TURKN3pYQ3FCWXJXNnB4Q3ZWalVpa2I4RVFPVnM4d3ByUGdwTlRsOERjbkRxbFFiclVIZkZxbEgxN0s2bEpDL1doK3dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQyNzQxCWZpbGU6VW5pZmllZC1saW51eC5kZWIJdmVyc2lvbjowLjQuMApCTmxWTDdoUUtWS1JGTzUrbnFuSkpKR3luc3ptbjZ6TVcwVUpyM3ltbU9FcmZnMnZoZk1wYXo2cUU0ZkZxNEp0dE15UVYySERsY0dna2xNMXV1YlpCQT09Cg=="
+    },
+    "linux-x86_64-rpm": {
+      "url": "https://github.com/arnauuuuuu/unified/releases/download/v0.4.0/Unified-linux.rpm",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSd0RxQUphUUlBSkpHakJwVEhEeE1sdlVweU1lWm9tOFZQVStZc0pkVEpvbjBaeGl3VE54Wk5iTEZwNWdXVE4zTjl5Um9GYU1QWUFDWmV0cTJHR0F1Zmg0aWpwS0Fmcnd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQyNzQyCWZpbGU6VW5pZmllZC1saW51eC5ycG0JdmVyc2lvbjowLjQuMAo2U0JIRW5Xdkc4cG1Ub2kvUHRUL0dxd242YTNlMVZpNnJNWDNFM3VZd3A1YmVFL2dzazRrRHJvOEk3M2VtNzYrcUJuTlpkMlJYdk1mUGkxZlRaM0FEUT09Cg=="
+    }
+  }
+}

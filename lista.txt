@@ -1,0 +1,11 @@
+total 38376
+-rw-r--r-- 1 runner runner  6651242 Dec 23 16:18 Unified-linux.deb
+-rw-r--r-- 1 runner runner      424 Dec 23 16:19 Unified-linux.deb.sig
+-rw-r--r-- 1 runner runner  6655755 Dec 23 16:18 Unified-linux.rpm
+-rw-r--r-- 1 runner runner      424 Dec 23 16:19 Unified-linux.rpm.sig
+-rw-r--r-- 1 runner runner 10881855 Dec 23 16:18 Unified-mac.app.tar.gz
+-rw-r--r-- 1 runner runner      428 Dec 23 16:19 Unified-mac.app.tar.gz.sig
+-rw-r--r-- 1 runner runner 10944485 Dec 23 16:18 Unified-mac.dmg
+-rw-r--r-- 1 runner runner  4140697 Dec 23 16:18 Unified-windows.exe
+-rw-r--r-- 1 runner runner      424 Dec 23 16:19 Unified-windows.exe.sig
+-rw-r--r-- 1 runner runner     3502 Dec 23 16:19 latest.json
