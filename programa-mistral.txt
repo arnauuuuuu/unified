@@ -1,0 +1,33 @@
+
+██████████████████░░
+██████████████████░░
+████  ██████  ████░░
+████    ██    ████░░
+████          ████░░
+████  ██  ██  ████░░
+██      ██      ██░░
+██████████████████░░
+██████████████████░░
+
+Starting Mistral Vibe installation...
+
+[0;34m[INFO][0m Detected macOS platform
+[0;34m[INFO][0m uv is not installed
+[0;34m[INFO][0m Installing uv 0.11.26 using the official Astral installer...
+downloading uv 0.11.26 x86_64-apple-darwin
+installing to /Users/runner/.local/bin
+  uv
+  uvx
+everything's installed!
+
+To add $HOME/.local/bin to your PATH, either restart your shell or run:
+
+    source $HOME/.local/bin/env (sh, bash, zsh)
+    source $HOME/.local/bin/env.fish (fish)
+[0;32m[SUCCESS][0m uv installed successfully
+[0;34m[INFO][0m Installing mistral-vibe from GitHub repository using uv...
+[0;32m[SUCCESS][0m Mistral Vibe installed successfully! (commands: vibe, vibe-acp)
+[1;33m[WARNING][0m Installation completed, and 'vibe' was installed at: /Users/runner/.local/bin/vibe
+[0;31m[ERROR][0m Your PATH does not include the folder that contains 'vibe'.
+[0;31m[ERROR][0m Add this directory to your shell profile, then restart your terminal:
+[0;31m[ERROR][0m   export PATH="/Users/runner/.local/bin:$PATH"

@@ -1,0 +1,9 @@
+==> Installing Codex CLI
+==> Detected platform: macOS (Intel)
+==> Resolved version: 0.180.0
+==> Downloading Codex CLI
+==> Installing standalone package to /Users/runner/.codex/packages/standalone/releases/0.180.0-x86_64-apple-darwin
+==> Current terminal: export PATH="/Users/runner/.local/bin:$PATH" && codex
+==> Future terminals: open a new terminal and run: codex
+==> PATH was added to /Users/runner/.bash_profile
+Codex CLI 0.180.0 installed successfully.
