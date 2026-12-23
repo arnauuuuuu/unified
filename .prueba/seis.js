@@ -7,16 +7,17 @@ Object.assign(exports, { ALL, NEW, NAME });
 // ---------- Como si cada una tuviera su sesión: apuntan a las respuestas simuladas ----------
 const API = 'http://127.0.0.1:8787';
 exports.SESSIONS = { ANTHROPIC_BASE_URL: API, ANTHROPIC_API_KEY: 'sk-ant-mock', MOCK_KEY: 'x', CLAVE_DE_MENTIRA: 'x', GEMINI_API_KEY: 'x', GOOGLE_GEMINI_BASE_URL: API };
+const SERVED = `base_url = "${API}/v1"\napi_key = "de-mentira"\napi_backend = "chat_completions"\ncontext_window = 200000\n`;
 exports.signIn = (home) => {
   const put = (file, text) => { file = path.join(home, file); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
   put('.codex/config.toml', `model = "gpt-mock"\nmodel_provider = "mock"\n[model_providers.mock]\nname = "mock"\nbase_url = "${API}/v1"\nwire_api = "responses"\nenv_key = "MOCK_KEY"\n`);
   put('.codex/auth.json', '{"auth_mode": "apikey", "OPENAI_API_KEY": "sk-mock-000"}');
   put('.gemini/antigravity-cli/settings.json', '{ "modelProvider": "gemini" }');
-  put('.kimi-code/config.toml', `default_model = "prueba"\ntelemetry = false\n[providers.prueba]\ntype = "openai"\nbase_url = "${API}/v1"\napi_key = "de-mentira"\n[models."prueba"]\nprovider = "prueba"\nmodel = "prueba"\nmax_context_size = 200000\ncapabilities = ["tool_use"]\n`);
-  put('.vibe/config.toml', `active_model = "prueba"\nenable_telemetry = false\nenable_update_checks = false\n[[providers]]\nname = "prueba"\napi_base = "${API}/v1"\napi_key_env_var = "CLAVE_DE_MENTIRA"\nbackend = "generic"\n[[models]]\nname = "prueba"\nprovider = "prueba"\nalias = "prueba"\n`);
+  put('.kimi-code/config.toml', `default_model = "prueba"\ntelemetry = false\n[providers.prueba]\ntype = "openai"\nbase_url = "${API}/v1"\napi_key = "de-mentira"\n[models."prueba"]\nprovider = "prueba"\nmodel = "prueba"\nmax_context_size = 200000\ncapabilities = ["tool_use", "thinking"]\nsupport_efforts = ["low", "high", "max"]\ndefault_effort = "high"\n[models."otro"]\nprovider = "prueba"\nmodel = "otro"\nmax_context_size = 200000\ncapabilities = ["tool_use"]\n`);
+  put('.vibe/config.toml', `active_model = "prueba"\nenable_telemetry = false\nenable_update_checks = false\n[[providers]]\nname = "prueba"\napi_base = "${API}/v1"\napi_key_env_var = "CLAVE_DE_MENTIRA"\nbackend = "generic"\n[[models]]\nname = "prueba"\nprovider = "prueba"\nalias = "prueba"\nthinking = "medium"\nthinking_levels = ["low", "medium", "high"]\n[[models]]\nname = "otro"\nprovider = "prueba"\nalias = "otro"\n`);
   // Su instalador ya deja aquí el canal: se añade detrás.
   const grok = path.join(home, '.grok/config.toml'), had = fs.existsSync(grok) ? fs.readFileSync(grok, 'utf8') : '';
-  if (!had.includes('[model.prueba]')) put('.grok/config.toml', `${had.trim()}\n\n[models]\ndefault = "prueba"\n[features]\ntelemetry = false\n[model.prueba]\nmodel = "prueba"\nname = "Prueba"\nbase_url = "${API}/v1"\napi_key = "de-mentira"\napi_backend = "chat_completions"\ncontext_window = 200000\n`);
+  if (!had.includes('[model.prueba]')) put('.grok/config.toml', `${had.trim()}\n\n[models]\ndefault = "prueba"\n[features]\ntelemetry = false\n[model.prueba]\nmodel = "prueba"\nname = "Prueba"\nreasoning_efforts = [{ value = "low" }, { value = "medium", default = true }, { value = "high" }]\n${SERVED}[model.otro]\nmodel = "otro"\nname = "Otro"\n${SERVED}`);
 };
 
 // ---------- La ventana con más de dos ----------
@@ -33,6 +34,23 @@ const hands = (app) => {
 };
 exports.hands = hands;
 
+// ---------- Con qué modelo trabaja cada una ----------
+const LEVEL = { 'sin razonar': 'none', bajo: 'low', medio: 'medium', alto: 'high', 'muy alto': 'xhigh', 'máximo': 'max' };
+/** Lo que dice la etiqueta: { model: 'Opus 5.6', effort: 'medium', fixed: false }. */
+const labels = async (app) => Object.fromEntries(Object.entries(await app.run(`return Object.fromEntries([...document.querySelectorAll('.lane')].map((l) => [l.classList[1], [...l.querySelectorAll('.pick')].map((p) => [p.querySelector('.shown').textContent.trim(), p.querySelector('select').disabled])]))`))
+  .map(([a, [model, effort]]) => { const word = effort?.[0].replace(/^razonamiento /, ''); return [a, model && { model: model[0], effort: word && (LEVEL[word] ?? word), fixed: model[1] }]; }));
+/** Lo que ha pedido cada programa a su servidor para trabajar en un mensaje que lleva `mark`. Lo que pide sin herramientas es para sus cosas: poner un título, vigilar… */
+const asked = (dir, mark) => { const out = {};
+  for (const f of fs.readdirSync(dir).filter((f) => f.includes('POST')).sort()) { let d, b; try { d = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); b = typeof d.body === 'string' ? JSON.parse(d.body) : d.body; } catch { continue; } if (!JSON.stringify(b ?? '').includes(mark)) continue;
+    const by = JSON.stringify(d.headers).toLowerCase(), who = /generatecontent/i.test(d.path) ? 'gemini' : /messages/.test(d.path) ? 'claude' : /responses/.test(d.path) ? 'gpt' : /grok/.test(by) ? 'grok' : /vibe|mistral/.test(by) ? 'mistral' : /openai\/js/.test(by) ? 'kimi' : `? ${by.slice(0, 150)}`; if (who !== 'gpt' && !b.tools?.length) continue;
+    out[who] = { model: b.model ?? d.path.match(/models\/([^:]+)/)?.[1], effort: b.output_config?.effort ?? b.reasoning?.effort ?? b.reasoning_effort ?? thinks(b.generationConfig?.thinkingConfig) ?? 'none' }; } return out; };
+// Gemini lo dice con una palabra o, en los modelos de antes, con cuánto puede pensar: -1 es sin límite.
+const thinks = (config) => config && (config.thinkingLevel?.toLowerCase() ?? (config.thinkingBudget < 0 ? 'high' : 'low'));
+const plain = (text) => text.toLowerCase().replace(/[ .]+/g, '-'), told = (x) => (x ? `${x.model} ${x.effort ?? '-'}` : 'nada');
+/** Si lo pedido es lo que dice la etiqueta. Cuando no dice el razonamiento, es que no se puede elegir. */
+const same = (label, got) => !!got && plain(got.model).includes(plain(label.model)) && (!label.effort || label.effort === got.effort);
+Object.assign(exports, { labels, asked, same, told });
+
 /** El último encargo, tal como lo guarda. */
 const saved = (p) => { const dir = path.join(p.data, 'encargos'), id = fs.readdirSync(dir).sort().at(-1); return JSON.parse(fs.readFileSync(path.join(dir, id, 'encargo.json'), 'utf8')); };
 /** Lo que ha hecho una en él: "command done git diff…". */
@@ -41,6 +59,20 @@ const did = (job, a) => job.entries.filter((e) => e.lane === a && e.type === 'ac
 const list = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; } };
 const hunt = (dir, re, deep = 7) => !deep ? [] : list(dir).flatMap((f) => { const full = path.join(dir, f.name); return re.test(f.name) ? [full] : f.isDirectory() && f.name !== 'node_modules' ? hunt(full, re, deep - 1) : []; });
 Object.assign(exports, { saved, did, hunt });
+
+// ---------- Quien ya tenía la 0.2.0, y le instala encima la de ahora ----------
+/** Sus ajustes de entonces: los modelos se ponían a mano. */
+exports.OLD = { team: ALL, claude: { model: 'haiku' }, kimi: { model: 'otro' } };
+/** Con la de antes, un encargo de las seis. */
+exports.before = async (app) => { const { until, all, chips, send } = hands(app); await chips(ALL); await until(all(/^Listo/), 'listas', 60000); await app.click('.targets label', 'Lo mismo'); await send('La palabra secreta es berenjena. [[write: uno-{yo}.txt | hola]] [[say: Hecho.]]'); await until(all('Trabajando'), 'trabajan', 20000); await until(all('Ha terminado'), 'acaban', 90000); await app.shot('a1-antes'); };
+/** Con la de ahora: sigue ahí, se ve con qué trabaja cada una, y continúan la misma conversación. */
+exports.after = async (app, p, mockLog, { log, ok }) => {
+  const { until, all, send } = hands(app); await app.click('.job button'); await until(all('Ha terminado'), 'el encargo de antes', 60000); ok('el encargo sigue ahí, con sus seis carriles'); await app.until(`return [...document.querySelectorAll('.lane')].filter((l) => l.querySelector('.pick')).length === 6`, 'las seis con su modelo', 90000); await sleep(500); const says = await labels(app); await app.shot('a2-despues');
+  await app.click('.targets label', 'Lo mismo'); await send('Sigue. marca-despues [[write: dos-{yo}.txt | hola]] [[recuerda: berenjena]]'); await until(all('Trabajando'), 'trabajan', 20000); await until(all('Ha terminado'), 'acaban', 90000); const got = asked(mockLog, 'marca-despues'), job = saved(p); await app.shot('a3-siguen');
+  for (const a of ALL) { const last = job.entries.filter((e) => e.lane === a && e.type === 'message').at(-1)?.text; log(`   ${a}: dice ${told(says[a])}, pide ${told(got[a])} y contesta «${last}»`); assert(same(says[a], got[a]), `${a}: dice una cosa y pide otra`); assert.equal(last, 'Me acuerdo.', a); assert.deepEqual(job[a].changes.map((c) => c.path).sort(), [`dos-${a}.txt`, `uno-${a}.txt`], a); }
+  assert.equal(says.claude.model, 'Haiku 5.5'); assert.equal(says.kimi.model, 'otro'); ok('siguen la misma conversación, con el modelo que dice cada etiqueta y los que se pusieron a mano');
+  for (const a of ALL) { await app.click(`.lane.${a} footer .primary`, 'Pasar a mi proyecto'); await app.find(`.lane.${a} .applied`, 'En tu proyecto'); assert(p.has(`uno-${a}.txt`) && p.has(`dos-${a}.txt`), a); } ok('y sus cambios de antes y de ahora llegan al proyecto');
+};
 
 /** Una línea para cada una, separadas y con finales de línea de Windows: si alguna reescribe el archivo entero, se nota. */
 const table = (value) => ALL.map((a, i) => [`${a} = ${value(a)}`, ...['uno', 'dos', 'tres', 'cuatro'].map((n) => `${n} ${i} áé`), ''].join('\r\n')).join('');
@@ -51,7 +83,30 @@ exports.together = (request) => ({
 });
 
 // ---------- Las fases ----------
-exports.phases = ({ launch, project, ok, log, gone, kill, home, busy, desktop = () => {} }) => ({
+exports.phases = ({ launch, project, ok, log, gone, kill, home, busy, mockLog, clipboard, desktop = () => {} }) => ({
+  async guia() {   // Sin los programas: qué explica de cada uno, y que lo que se copia es lo que hay que pegar
+    const nowhere = path.join(home, 'no está', 'programa.exe'), p = project('Sin nada', { 'hola.txt': 'hola\n' }, { team: ALL, ...Object.fromEntries(ALL.map((a) => [a, { program: nowhere }])) }); const app = await launch(p.data), { until, all, chips } = hands(app);
+    try {
+      await chips(ALL); await until(all('Sin instalar'), 'sin instalar', 30000); await sleep(300); await app.shot('g1-seis');
+      for (const a of ALL) { const steps = await app.run(`return document.querySelector('.lane.' + arguments[0] + ' .steps').innerText`, a), command = await app.run(`return document.querySelector('.lane.' + arguments[0] + ' .command code').textContent`, a); log(`   ${a}: ${steps.replace(/\s*\n\s*/g, ' / ')}`);
+        await app.click(`.lane.${a} .command button`, 'Copiar'); await app.find(`.lane.${a} .command button`, 'Copiado'); assert.equal(clipboard(), command, a); assert(steps.split('\n').filter((l) => l.trim()).length >= 4, `${a}: faltan pasos`); }
+      await chips(['grok', 'kimi', 'mistral']); await sleep(300); await app.shot('g2-tres'); ok('sin instalar, cada una explica paso a paso cómo, y «Copiar» deja en el portapapeles la orden tal cual');
+    } catch (e) { await app.shot('error-guia').catch(() => {}); throw e; } finally { await kill(app, null); }
+  },
+
+  async modelos() {   // Lo que dice la etiqueta es lo que cada programa pide a su servidor, y se cambia desde ahí
+    const p = project('Con otro modelo', { 'hola.txt': 'hola\n' }, { team: ALL }); const app = await launch(p.data), { until, all, chips, send } = hands(app), t = Date.now();
+    const pick = (a, n, wanted) => app.run(`const s = document.querySelectorAll('.lane.' + arguments[0] + ' .pick select')[arguments[1]]; if (!s) return null; if (s.disabled) throw new Error('no se puede'); const all = [...s.options].map((o) => o.value); const v = all.includes(arguments[2]) ? arguments[2] : all.at(-1); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); return v`, a, n, wanted);
+    const round = async (mark) => { await send(`Sigue. ${mark} [[sleep: 2]] [[say: Hecho.]]`); await until((n) => ALL.every((a) => n[a] === 'Trabajando'), 'trabajan', 20000); const during = await labels(app); await until((n) => { const bad = ALL.filter((a) => n[a] === 'No ha podido acabar'); if (bad.length) throw new Error(`no han podido: ${bad}: ${JSON.stringify(bad.map((a) => saved(p)[a].failure))}`); return all('Ha terminado')(n); }, 'acaban', 90000); const got = asked(mockLog, mark), after = await labels(app);
+      for (const a of ALL) log(`   ${a}: dice ${told(during[a])}, y pide ${told(got[a])}`); for (const a of ALL) { assert(during[a]?.fixed, `${a}: se podría cambiar mientras trabaja`); assert(same(during[a], got[a]), `${a}: dice una cosa y pide otra`); assert(!after[a].fixed && told(after[a]) === told(during[a]), `${a}: al acabar dice ${told(after[a])}`); } return after; };
+    try {
+      await chips(ALL); await app.until(`return [...document.querySelectorAll('.lane')].filter((l) => l.querySelector('.pick')).length === 6`, 'las seis con su modelo', process.platform === 'win32' ? 90000 : 45000); const own = await labels(app); log(`a los ${((Date.now() - t) / 1000).toFixed(1)} s: ${ALL.map((a) => `${a}: ${told(own[a])}`).join(' · ')}`); await app.shot('m1-etiquetas'); ok('se ve con qué modelo y con cuánto razonamiento trabajaría cada una'); await until(all(/^Listo/), 'listas', 60000); await gone('preguntárselo no deja ningún programa abierto', 15000);
+      await app.click('.targets label', 'Lo mismo'); await round('marca-uno'); ok('sin elegir nada, cada programa pide lo que dice su etiqueta');
+      for (const a of ALL) { await pick(a, 0, 'otro'); await sleep(120); await pick(a, 1, 'high'); await sleep(120); } const chosen = await labels(app); for (const a of ALL) assert.notEqual(told(chosen[a]), told(own[a]), a); await app.shot('m2-elegidos'); await round('marca-dos'); ok('al elegir otro ahí mismo, el siguiente mensaje de la misma conversación va con ese');
+      for (const a of ALL) { await pick(a, 0, ''); await sleep(120); await pick(a, 1, ''); await sleep(120); } const back = await round('marca-tres'); for (const a of ALL) assert.equal(told(back[a]), told(own[a]), a); const kept = JSON.parse(fs.readFileSync(path.join(p.data, 'ajustes.json'), 'utf8')); for (const a of ALL) assert(!kept[a]?.model && !kept[a]?.effort, `${a}: ${JSON.stringify(kept[a])}`); ok('y se puede volver al de cada programa');
+    } catch (e) { await app.shot('error-modelos').catch(() => {}); throw e; } finally { await kill(app, p, 'modelos'); }
+  },
+
   async seis() {
     const p = project('Las seis ñ', { 'tabla.txt': table(() => 0), 'README.md': '# Tienda\r\n' }, { team: ALL }); const app = await launch(p.data), { lanes, until, all, give, chips, send } = hands(app);
     try {

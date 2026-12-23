@@ -22,6 +22,7 @@ use crate::{
         spawn,
     },
     gate::Gate,
+    models::{Level, Model, Models, sorted, text},
     process::Process,
     turn::Turn,
 };
@@ -39,6 +40,14 @@ pub async fn run(
 ) -> Result<Finished, Failure> {
     let mut link = Link::open(run, stop, on)?;
     let result = link.answer().await;
+    link.close(result).await
+}
+
+/// Le pregunta qué modelos tiene, sin mandarle ningún mensaje.
+pub async fn models(run: &Run) -> Result<Models, Failure> {
+    let (stop, mut on) = (CancellationToken::new(), |_| {});
+    let mut link = Link::open(run, &stop, &mut on)?;
+    let result = link.models().await;
     link.close(result).await
 }
 
@@ -136,7 +145,7 @@ impl<'a> Link<'a> {
     }
 
     /// Cierra el programa, dándole un momento para que guarde la conversación.
-    async fn close(mut self, result: Result<Finished, Halt>) -> Result<Finished, Failure> {
+    async fn close<T>(mut self, result: Result<T, Halt>) -> Result<T, Failure> {
         let stopped = self.stop.is_cancelled();
         if stopped {
             self.send(json!({ "method": "session/cancel", "params": { "sessionId": self.session } }));
@@ -150,7 +159,7 @@ impl<'a> Link<'a> {
             drop(self.process)
         }
         match result {
-            Ok(finished) => Ok(finished),
+            Ok(result) => Ok(result),
             Err(_) if stopped => Err(Failure::stopped()),
             Err(Halt::Closed) => Err(explain(self.run.agent, self.errors).await),
             Err(Halt::Refused(error)) => Err(failure(&error)),
@@ -161,9 +170,10 @@ impl<'a> Link<'a> {
     // --- La conversación -------------------------------------------------------------
 
     async fn answer(&mut self) -> Result<Finished, Halt> {
-        let session = self.start().await?;
+        let mut session = self.start().await?;
         let limited = self.set_mode(&session).await? || self.run.access == Access::ReadOnly;
-        self.set_model(&session).await?;
+        self.set_model(&mut session).await?;
+        self.set_effort(&mut session).await?;
 
         let mut text = self.run.prompt.clone();
         if limited {
@@ -261,7 +271,35 @@ impl<'a> Link<'a> {
         let session = self.call("session/new", params).await?;
         self.session = session["sessionId"].as_str().unwrap_or_default().to_owned();
         (self.on)(Update::Session(self.session.clone()));
+        if let Some(own) = option(&session, MODEL).and_then(|option| text(&option["currentValue"])) {
+            (self.on)(Update::Own(own, level(&session)));
+        }
         Ok(session)
+    }
+
+    /// Los modelos que ofrece y el razonamiento de cada uno, que solo se sabe al ponerlo.
+    async fn models(&mut self) -> Result<Models, Halt> {
+        let mut session = self.start().await?;
+        let Some(option) = option(&session, MODEL) else { return Ok(Models::default()) };
+        let (id, own) = (option["id"].clone(), text(&option["currentValue"]));
+        let model = |choice: &Value| {
+            let id = text(&choice["value"])?;
+            let name = text(&choice["name"]).unwrap_or_else(|| id.clone());
+            Some(Model { id, name, ..Model::default() })
+        };
+        let mut models = Models { own: None, list: choices(option).filter_map(model).collect() };
+        let own = own.map(|own| (own, level(&session)));
+        for model in models.list.iter_mut().take(MANY) {
+            if self.set(&mut session, &id, &json!(model.id)).await.is_ok() {
+                (model.effort, model.efforts) = level(&session);
+            }
+        }
+        if let Some((own, level)) = own {
+            models.set_own(own, level);
+        }
+        // Que no salga entre las conversaciones del usuario, si su programa sabe borrarla.
+        let _ = self.call("session/delete", json!({ "sessionId": self.session })).await;
+        Ok(models)
     }
 
     /// Pone el mejor de sus modos que ofrezca. Devuelve si se ha tenido que conformar.
@@ -287,29 +325,42 @@ impl<'a> Link<'a> {
         Ok(mode != best)
     }
 
-    async fn set_model(&mut self, session: &Value) -> Result<(), Halt> {
+    async fn set_model(&mut self, session: &mut Value) -> Result<(), Halt> {
         let Some(model) = &self.run.model else { return Ok(()) };
-        let options = session["configOptions"].as_array().map(Vec::as_slice).unwrap_or_default();
-        let option = options.iter().find(|option| option["category"] == "model").unwrap_or(&Value::Null);
-        // Pueden venir en grupos.
-        let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
-        let choices: Vec<Value> = list(&option["options"])
-            .into_iter()
-            .flat_map(
-                |choice| if choice["options"].is_array() { list(&choice["options"]) } else { vec![choice] },
-            )
-            .collect();
+        let option = option(session, MODEL).unwrap_or(&Value::Null);
         let is = |value: &Value| value.as_str().is_some_and(|value| value.eq_ignore_ascii_case(model.trim()));
-        let Some(choice) = choices.iter().find(|choice| is(&choice["value"]) || is(&choice["name"])) else {
-            let known: Vec<_> = choices.iter().filter_map(|choice| choice["value"].as_str()).collect();
+        let Some(choice) = choices(option).find(|choice| is(&choice["value"]) || is(&choice["name"])) else {
+            let known: Vec<_> = choices(option).filter_map(|choice| choice["value"].as_str()).collect();
             let name = self.run.agent.name();
             let why = format!("{name} no tiene el modelo «{model}». Puedes poner: {}.", known.join(", "));
             return Err(Failure::new(FailureKind::Other, why).into());
         };
-        if option["currentValue"] != choice["value"] {
-            let params =
-                json!({ "sessionId": self.session, "configId": option["id"], "value": choice["value"] });
-            self.call("session/set_config_option", params).await?;
+        let (id, value) = (option["id"].clone(), choice["value"].clone());
+        self.set(session, &id, &value).await
+    }
+
+    /// Si el modelo no admite ese razonamiento, se queda con el suyo.
+    async fn set_effort(&mut self, session: &mut Value) -> Result<(), Halt> {
+        let Some(effort) = &self.run.effort else { return Ok(()) };
+        let Some(option) = option(session, EFFORT) else { return Ok(()) };
+        if !choices(option).any(|choice| choice["value"] == **effort) {
+            return Ok(());
+        }
+        let id = option["id"].clone();
+        self.set(session, &id, &json!(effort)).await
+    }
+
+    /// Cambia una opción de la conversación, y apunta en `session` cómo quedan todas: con cada
+    /// modelo cambia el razonamiento que se puede elegir.
+    async fn set(&mut self, session: &mut Value, id: &Value, value: &Value) -> Result<(), Halt> {
+        let options = session["configOptions"].as_array().map(Vec::as_slice).unwrap_or_default();
+        if options.iter().any(|option| option["id"] == *id && option["currentValue"] == *value) {
+            return Ok(());
+        }
+        let params = json!({ "sessionId": self.session, "configId": id, "value": value });
+        let mut after = self.call("session/set_config_option", params).await?;
+        if after["configOptions"].is_array() {
+            session["configOptions"] = after["configOptions"].take();
         }
         Ok(())
     }
@@ -446,6 +497,34 @@ impl<'a> Link<'a> {
             None => json!({ "decision": "continue" }),
         }
     }
+}
+
+/// Para qué es cada opción de una conversación.
+const MODEL: &str = "model";
+const EFFORT: &str = "thought_level";
+
+/// A cuántos modelos se les pregunta el razonamiento. Quien use Kimi con otros proveedores puede
+/// tener cientos.
+const MANY: usize = 30;
+
+fn option<'a>(session: &'a Value, category: &str) -> Option<&'a Value> {
+    session["configOptions"].as_array()?.iter().find(|option| option["category"] == category)
+}
+
+/// Lo que se puede poner en una opción. A veces viene en grupos.
+fn choices(option: &Value) -> impl Iterator<Item = &Value> {
+    let options = option["options"].as_array().map(Vec::as_slice).unwrap_or_default();
+    options.iter().flat_map(|choice| match choice["options"].as_array() {
+        Some(group) => group.as_slice(),
+        None => std::slice::from_ref(choice),
+    })
+}
+
+/// El razonamiento que tiene puesto una conversación y los que admite.
+fn level(session: &Value) -> Level {
+    let Some(option) = option(session, EFFORT) else { return Level::default() };
+    let efforts = choices(option).filter_map(|choice| text(&choice["value"]));
+    (text(&option["currentValue"]), sorted(efforts.collect()))
 }
 
 /// Un error del programa, contado para el usuario.

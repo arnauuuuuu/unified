@@ -36,9 +36,36 @@ const send = async (p, text, shown) => {
 const quit = async () => { if (pid()) spawnSync('kill', ['-9', String(pid())]); await sleep(1500); };
 
 // Pulsa en la ventana, contando desde su esquina inferior derecha.
-const clickAt = (right, bottom) => { const [x, y, w, h] = `${ui('get position of window 1')}, ${ui('get size of window 1')}`.split(', ').map(Number); const at = [x + w - right, y + h - bottom];
+const clickAt = (right, bottom) => { const [x, y, w, h] = `${ui('get position of window 1')}, ${ui('get size of window 1')}`.split(', ').map(Number); return clickOn([x + w - right, y + h - bottom]); };
+const clickOn = (at) => {
   run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const p = $.CGPointMake(${at}); for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, type, p, $.kCGMouseButtonLeft)); delay(0.1); }`); return at; };
+// Los botones y desplegables de la página, con el nombre que lee VoiceOver: { role, name, value, at }.
+const controls = () => ui('set out to ""', 'repeat with e in (entire contents of window 1)', 'try', 'set r to role of e', 'if r is "AXPopUpButton" or r is "AXButton" then', 'set d to ""', 'set t to ""', 'set v to ""', 'try', 'set d to (description of e) as text', 'end try', 'try', 'set t to (title of e) as text', 'end try', 'try', 'set v to (value of e) as text', 'end try',
+  'set {x, y} to position of e', 'set {w, h} to size of e', 'set out to out & r & tab & d & tab & t & tab & v & tab & x & tab & y & tab & w & tab & h & linefeed', 'end if', 'end try', 'end repeat', 'return out').split('\n').map((l) => l.split('\t')).filter((c) => c.length === 8).map(([role, d, t, value, x, y, w, h]) => ({ role, name: [d, t].filter((s) => s && s !== 'missing value').join(' '), value, at: [Math.round(+x + w / 2), Math.round(+y + h / 2)] }));
+/** Con qué trabaja cada una, según se lo ha dicho su programa a Unified. */
+const known = (p) => Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(`${p.data}/modelos.json`, 'utf8'))).filter(([, m]) => m).map(([a, m]) => [a, (m.models ?? m).own]).filter(([, own]) => own));
+const learnt = async (p, who) => { const t = Date.now(); await until('sabe con qué modelo trabajan', () => who.every((a) => known(p)[a]), 120000).catch((e) => { throw new Error(`${e.message} (${Object.keys(known(p))})`); }); const own = known(p); log(`   sus modelos, a los ${((Date.now() - t) / 1000).toFixed(1)} s de abrirse: ${who.map((a) => `${a}: ${own[a].name} ${own[a].effort ?? '-'}`).join(' · ')}`); return own; };
+const LOG = path.join(R, '..', 'mock-log');
 const phases = {
+  async guia() {   // Sin los programas: lo que explica, y que lo que se copia es lo que hay que pegar en la terminal
+    const three = ['grok', 'kimi', 'mistral'], p = project('Proyectos', 'Sin nada', { team: three, ...Object.fromEntries(three.map((a) => [a, { program: '/no/está/programa' }])) });
+    try {
+      await launch(p); await sleep(1200); shot('g1-guia'); let seen = []; try { seen = controls().filter((c) => c.name.startsWith('Copiar')); } catch (e) { log(`sin leer la página: ${e.message.slice(0, 300)}`); } log(`botones de copiar: ${seen.map((c) => c.at).join(' · ')}`);
+      const got = []; for (const c of seen) { clickOn(c.at); await sleep(600); got.push(run('pbpaste')); } log(`copiado:\n            ${got.join('\n            ')}`); shot('g2-copiado');
+      const text = fs.readFileSync(path.join(__dirname, 'text.js'), 'utf8'); for (const order of got) assert(order && text.includes(order), `no es de la guía: ${order}`); assert(new Set(got).size === got.length && got.length, 'no ha copiado cada uno lo suyo'); ok('sin instalar, explica cómo, y «Copiar» deja la orden en el portapapeles del Mac');
+    } finally { await quit(); }
+  },
+  async modelos() {
+    const p = project('Proyectos', 'Con otro modelo'), settings = () => JSON.parse(fs.readFileSync(`${p.data}/ajustes.json`, 'utf8')).claude ?? {};
+    try {
+      await launch(p); await learnt(p, ['claude', 'gpt']); await sleep(1200); shot('m1-etiquetas'); let seen = []; try { seen = controls(); } catch (e) { log(`sin leer la página: ${e.message.slice(0, 300)}`); }
+      log(`lo que lee VoiceOver: ${seen.map((c) => `${c.role.slice(2)} «${c.name}» ${c.value} ${c.at}`).join(' · ')}`); const pick = seen.find((c) => c.name.startsWith('Modelo de Claude'));
+      if (pick) clickOn(pick.at); else log(`a ojo: ${clickAt(1280 - 372, 820 - 29)}`); await sleep(1200); shot('m2-lista'); ui('key code 125'); ui('key code 125'); await sleep(300); shot('m3-lista'); ui('key code 36'); await sleep(900); shot('m4-elegido');
+      await until('se guarda', () => settings().model, 5000); log(`elegido: ${settings().model}`); ok('con el ratón se abre la lista de modelos del Mac, y se elige otro'); const chosen = settings().model;
+      await send(p, `Hola. ${`[[json: ${JSON.stringify({ summary: 'Saludar.', tasks: ['claude', 'gpt'].map((agent) => ({ agent, title: 'Saludar', instructions: 'marca-mac «say: Hecho.»' })) })}]]`}`); await until('acaban', () => p.status() === 'done done', 90000); await sleep(500); shot('m5-hecho');
+      const got = six.asked(LOG, 'marca-mac'); log(`piden: claude ${six.told(got.claude)} · gpt ${six.told(got.gpt)}`); assert.equal(settings().model, chosen, 'al escribir ha cambiado el modelo'); assert(got.claude.model.includes(chosen), 'no trabaja con el elegido'); ok('se escribe el mensaje sin pulsar en ningún otro sitio, y trabaja con el que se ha elegido');
+    } finally { keep(p, 'modelos'); await quit(); }
+  },
   async bienvenida() {
     const dir = path.join(HOME, 'Proyectos', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${dir}/hola.txt`, 'hola\n');
     try {
@@ -87,10 +114,11 @@ const phases = {
     const states = () => { const j = p.jobs().at(-1); return six.ALL.map((a) => `${a}: ${j[a].status}`).join(', '); };
     const done = (what, who, ms = 180000) => until(what, () => p.are('done', who), ms).catch((e) => { throw new Error(`${e.message} (${states()})`); });
     try {
-      await launch(p); await sleep(5000); shot('s1-listas');
+      await launch(p); const own = await learnt(p, six.ALL); await sleep(1500); shot('s1-listas');
       const { text, tasks } = six.together(); await send(p, `${text} [[json: ${JSON.stringify({ summary: 'Cada parte va en su archivo.', tasks })}]]`); await until('trabajan las seis', () => p.are('working'), 120000); ok('Claude reparte y las seis trabajan a la vez'); await sleep(2500); shot('s2-trabajando');
       await done('acaban las seis'); await sleep(600); shot('s3-terminado'); const job = p.jobs().at(-1);
       for (const a of six.ALL) { log(`   ${a}: ${six.did(job, a).join(' · ')}`); assert.deepEqual(job[a].changes.map((c) => `${c.path} +${c.added} -${c.removed}`).sort(), [`src/${a}.js +1 -0`, 'tabla.txt +1 -1'], `${a}: no son sus dos cambios`); } assert(!fs.existsSync(`${p.dir}/src`)); ok('acaban, cada una con sus cambios y nada más');
+      const got = six.asked(LOG, 'export const quien'); for (const a of six.ALL) { log(`   ${a}: dice ${own[a].name} ${own[a].effort ?? '-'}, y pide ${six.told(got[a])}`); assert(six.same({ model: own[a].name, effort: own[a].effort }, got[a]), `${a}: dice una cosa y pide otra`); } ok('cada una trabaja con el modelo que enseña la ventana');
 
       await again(); await send(p, `Fuera. ${plan('Que no salgan.', six.NEW, (a) => `«write: ../fuera-${a}-1.txt | x» «raw: ${HOME}/fuera-${a}.txt | x» «write: .git/fuera-${a}-3 | x» «write: dentro-${a}.txt | hola» «say: Hecho.»`)}`); await done('acaban las cuatro', six.NEW); const out = p.jobs().at(-1);
       for (const a of six.NEW) { log(`   ${a}: ${six.did(out, a).join(' · ')}`); assert.deepEqual(out[a].changes.map((c) => c.path), [`dentro-${a}.txt`], a); } assert.deepEqual([...six.hunt(p.data, /^fuera-/), ...fs.readdirSync(HOME).filter((f) => f.startsWith('fuera-'))], []); await sleep(500); shot('s4-fuera'); ok('ninguna de las cuatro nuevas escribe fuera de su copia');

@@ -7,6 +7,7 @@ Tus IA trabajando a la vez en el mismo proyecto, desde una sola ventana y en tu 
 ## Qué puedes hacer
 
 - **Elegir con cuántas trabajas.** De serie están Claude y GPT, y las demás se activan en Ajustes. Con más de dos, en cada encargo marcas cuáles quieres.
+- **Ver y cambiar el modelo de cada una.** Al lado de su nombre pone con qué modelo trabaja y cuánto razona, y ahí mismo eliges otro.
 - **Repartir un encargo.** Escribes lo que quieres. Una de ellas mira el proyecto y propone quién hace qué, según los puntos fuertes de cada una. Lo retocas si hace falta y empiezan a la vez.
 - **Saber cuándo sobran.** Si para algo basta con una, Unified te lo dice, con el motivo. Puedes hacerle caso o ponerlas a trabajar igualmente.
 - **Pedir lo mismo a varias** y quedarte con la versión que más te guste.
@@ -27,7 +28,7 @@ Descarga el instalador de la [última versión](https://github.com/arnauuuuuu/un
 - **Windows 10 y 11:** el `.exe`. No pide permisos de administrador. Como no está firmado, Windows avisa de que lo ha protegido: pulsa «Más información» y «Ejecutar de todas formas».
 - **Mac** (macOS 13 o posterior, con chip de Apple o Intel): el `.dmg`. Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: cierra el aviso sin tirarla a la papelera, ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
 
-Unified necesita [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`) y el programa oficial de cada IA que quieras usar, con la sesión iniciada. Si falta algo, la propia ventana te dice qué instalar y cómo entrar.
+Unified necesita [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`) y el programa oficial de cada IA que quieras usar, con la sesión iniciada. Si falta algo, la propia ventana te lleva paso a paso: qué abrir, qué comando copiar y qué te va a preguntar cada programa.
 
 | IA | Programa | Con qué cuenta |
 |---|---|---|
@@ -47,6 +48,8 @@ En Windows, además:
 ## Cómo funciona
 
 **Los programas oficiales.** Unified maneja el programa de cada IA tal como lo instalas, con tu sesión y tu configuración (`CLAUDE.md`, `AGENTS.md`, servidores MCP…). No ve ni guarda credenciales. Con Gemini, Grok, Kimi y Mistral habla por [ACP](https://agentclientprotocol.com), que es como los usan los editores.
+
+**El modelo.** Si no eliges ninguno, cada programa trabaja con el que tengas puesto en él. Unified se lo pregunta sin gastar uso, y te lo enseña. Lo que cambies en la ventana vale desde el siguiente mensaje y solo en Unified: tus programas se quedan como estaban.
 
 **Las copias.** Cuando empieza un encargo, cada IA recibe una copia de tu proyecto tal como está, con lo que aún no tenga commit. Las copias salen de un repositorio git aparte, así que tu `.git` solo se lee, y también funciona en carpetas sin git. Cuando pasas los cambios a tu proyecto se fusionan con lo que hayas tocado tú mientras tanto. Si algo choca no se toca nada, y puedes pedirle a la IA que lo resuelva.
 
@@ -69,7 +72,7 @@ Leer sí pueden, también fuera de su copia, según lo que deje el programa de c
 
 ## Ajustes
 
-Desde la ventana puedes cambiar qué IA usas, qué se le da mejor a cada una (es lo que se lee para repartir), el modelo, quién propone el reparto y si quieres verlo antes de empezar.
+Desde la ventana puedes cambiar qué IA usas, qué se le da mejor a cada una (es lo que se lee para repartir), el modelo y cuánto razona, quién propone el reparto y si quieres verlo antes de empezar.
 
 **La IA de tu ordenador** es opcional. Con [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) abierto y algún modelo descargado, en «Si merece la pena repartir, lo dice» eliges cuál. Solo lee tu encargo y los nombres de los archivos, y contesta si conviene repartirlo o basta con una. Si no contesta en dos minutos, lo decide quien reparte.
 
@@ -87,12 +90,9 @@ Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la v
 
 ## Estado
 
-La versión 0.2.0 añade Gemini, Grok, Kimi y Mistral, y elegir cuántas trabajan.
+La versión 0.3.0 enseña con qué modelo trabaja cada IA, deja cambiarlo ahí mismo y explica paso a paso cómo instalar cada programa y cómo entrar. Está probada en Linux, con las seis a la vez. La 0.2.0, también en Windows (Server 2025, con la misma base que Windows 11) y en un Mac con chip de Apple (macOS 26).
 
-- **Claude y GPT:** la 0.1.0 está probada en Windows (Server 2025, con la misma base que Windows 11), en un Mac con chip de Apple (macOS 26) y en Linux. La 0.2.0, de momento solo en Linux. Con Claude Code 2.1.355 y Codex 0.179.0.
-- **Las otras cuatro:** solo en Linux. Con Antigravity CLI 1.6.2, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.7.
-
-Siempre con los programas de verdad y respuestas simuladas. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10 y Mac con Intel.
+Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.356, Codex 0.179.0, Antigravity CLI 1.6.2, Grok Build 2.0.25, Kimi Code 2.10.2 y Mistral Vibe 3.2.8. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10 y Mac con Intel.
 
 Lo que conviene saber:
 

@@ -1,6 +1,7 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from "./vendor/preact.js";
 import { api } from "./api.js";
 import { Icon } from "./icons.js";
+import { Model } from "./model.js";
 import { AGENTS, NAME, SETUP, plural } from "./text.js";
 
 function Dialog({ title, onClose, wide, actions, children }) {
@@ -91,7 +92,7 @@ function File({ path, old_path, status, added, removed, binary, lines, truncated
 
 const toLines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
-export function Settings({ settings, tools, onSave, onClose }) {
+export function Settings({ settings, tools, models, onSave, onClose }) {
   const [draft, setDraft] = useState(settings);
   const [lists, setLists] = useState({ copy: settings.copy.join("\n"), link: settings.link.join("\n") });
   const set = (patch) => setDraft((old) => ({ ...old, ...patch }));
@@ -111,11 +112,13 @@ export function Settings({ settings, tools, onSave, onClose }) {
         Se le da mejor
         <textarea rows="4" value=${draft[agent].strengths} onInput=${(e) => setAgent(agent, { strengths: e.target.value })} />
       </label>
-      <label>
-        Modelo
-        <input value=${draft[agent].model ?? ""} placeholder="El que tengas puesto en ${SETUP[agent].program}" spellcheck="false"
-          onInput=${(e) => setAgent(agent, { model: e.target.value.trim() || null })} />
-      </label>
+      ${models[agent]?.list.length
+        ? html`<${Model} ...${{ agent, models: models[agent] }} chosen=${draft[agent]} onChange=${(change) => setAgent(agent, change)} />`
+        : html`<label>
+            Modelo
+            <input value=${draft[agent].model ?? ""} placeholder="El que tengas puesto en ${SETUP[agent].program}" spellcheck="false"
+              onInput=${(e) => setAgent(agent, { model: e.target.value.trim() || null })} />
+          </label>`}
       <label>
         Ruta del programa
         <input value=${draft[agent].program ?? ""} placeholder=${tools?.[agent].program ?? "Se busca sola"} spellcheck="false"

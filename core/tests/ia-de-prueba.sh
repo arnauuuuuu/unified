@@ -45,6 +45,40 @@ juntas() {
 escucha() { printf '== %s\n%s\n' "$1" "$prompt" >> "$here/$me.log"; }
 trabaja() { eval "$(printf '%s\n' "$prompt" | sed -n "s/^$me: //p")"; }
 
+# Lo que contestan Claude Code y Codex cuando se les pregunta por sus modelos.
+numero() { printf '%s' "$1" | sed -n 's/.*"\(request_\)*id":"*\([0-9][0-9]*\).*/\2/p'; }
+case "$me $*" in
+    "claude "*--safe-mode*)
+        niveles='"supportedEffortLevels":["low","medium","high"]'
+        opus="\"displayName\":\"Opus\",\"resolvedModel\":\"claude-opus-5-6\",$niveles"
+        haiku="\"displayName\":\"Haiku\",\"resolvedModel\":\"claude-haiku-5-5\",$niveles"
+        while IFS= read -r line; do
+            case "$line" in
+                *'"initialize"'*) answer="{\"models\":[{\"value\":\"default\",$opus},{\"value\":\"opus\",$opus},{\"value\":\"haiku\",$haiku}]}" ;;
+                *'"get_settings"'*)
+                    answer='{"effective":{},"applied":{"model":"claude-opus-5-6","effort":"medium"}}'
+                    # Un proyecto puede decir con cuál hay que trabajar en él.
+                    [ -e .claude/settings.json ] &&
+                        answer='{"effective":{"model":"haiku"},"applied":{"model":"claude-haiku-5-5","effort":"high"}}' ;;
+                *) answer='{}' ;;
+            esac
+            echo "{\"type\":\"control_response\",\"response\":{\"request_id\":\"$(numero "$line")\",\"response\":$answer}}"
+        done
+        exit ;;
+    "gpt app-server")
+        niveles='[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]'
+        while IFS= read -r line; do
+            case "$line" in
+                *'"config/read"'*) answer='{"config":{"model":null,"model_reasoning_effort":null}}' ;;
+                *'"model/list"'*) answer="{\"data\":[{\"model\":\"gpt-6\",\"displayName\":\"GPT-6\",\"isDefault\":true,\"defaultReasoningEffort\":\"low\",\"supportedReasoningEfforts\":$niveles}]}" ;;
+                *'"initialized"'*) continue ;;
+                *) answer='{}' ;;
+            esac
+            echo "{\"id\":$(numero "$line"),\"result\":$answer}"
+        done
+        exit ;;
+esac
+
 case $me in
     claude)
         prompt=$(cat) mode=acceptEdits
@@ -80,6 +114,16 @@ case $me in
         }
         acaba() { dice "$1"; responde '{"stopReason":"end_turn"}'; exit; }
         sin_uso() { echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32000,\"message\":\"usage limit\"}}"; exit; }
+        # El modelo «rapido» no deja elegir cuánto razona.
+        primero=listo razona=low
+        [ -e "$here/$me-renovado" ] && primero=nuevo
+        modelo=$primero
+        pon() {
+            niveles="{\"id\":\"thinking\",\"category\":\"thought_level\",\"currentValue\":\"$razona\",\"options\":[{\"value\":\"high\"},{\"value\":\"low\"}]}"
+            opciones="{\"id\":\"model\",\"category\":\"model\",\"currentValue\":\"$modelo\",\"options\":[{\"value\":\"$primero\",\"name\":\"Listo 1\"},{\"value\":\"rapido\",\"name\":\"Rápido 1\"}]}"
+            [ "$modelo" = rapido ] && opciones="[$opciones]" || opciones="[$opciones,$niveles]"
+        }
+        pon
         modes='{"currentModeId":"ask","availableModes":[{"id":"ask"},{"id":"default"},{"id":"yolo"},{"id":"auto"},{"id":"smart-approve"}]}'
         while IFS= read -r line; do
             id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
@@ -87,19 +131,30 @@ case $me in
                 *'"method":"initialize"'*) responde '{"authMethods":[{"id":"cached_token"}]}' ;;
                 *'"method":"session/new"'*)
                     session="sesion-$me-$$"
-                    responde "{\"sessionId\":\"$session\",\"modes\":$modes}" ;;
+                    if [ -e "$here/$me-sin-sesion" ]; then
+                        echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32000,\"message\":\"Sign in to continue.\"}}"
+                    else
+                        responde "{\"sessionId\":\"$session\",\"modes\":$modes,\"configOptions\":$opciones}"
+                    fi ;;
+                *'"method":"session/set_config_option"'*)
+                    valor=$(printf '%s' "$line" | sed 's/.*"value":"\([^"]*\)".*/\1/')
+                    case "$line" in *'"configId":"model"'*) modelo=$valor ;; *) razona=$valor ;; esac
+                    pon
+                    responde "{\"configOptions\":$opciones}" ;;
                 *'"method":"session/resume"'*)
                     if [ -e "$here/olvida" ]; then
                         rm "$here/olvida"
                         echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32002,\"message\":\"Session not found\"}}"
                     else
                         session=$(printf '%s' "$line" | sed 's/.*"sessionId":"\([^"]*\)".*/\1/')
-                        responde "{\"modes\":$modes}"
+                        # Se acuerda de lo último que se le puso.
+                        modelo=rapido && pon
+                        responde "{\"modes\":$modes,\"configOptions\":$opciones}"
                     fi ;;
                 *'"method":"session/prompt"'*)
                     prompt=$(printf '%s' "$line" | sed 's/.*"text":"//; s/","type":"text".*//; s/\\"/"/g; s/\\n/\
 /g')
-                    escucha "$session"
+                    escucha "$session modelo=$modelo razona=$razona"
                     case "$prompt" in *"JSON que cumpla este esquema"*) acaba "$(plan)" ;; esac
                     trabaja
                     acaba "Hecho por $me." ;;

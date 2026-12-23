@@ -1,9 +1,11 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from "./vendor/preact.js";
 import { Icon } from "./icons.js";
+import { Model } from "./model.js";
 import {
   AGENTS,
   FAILURE,
   NAME,
+  OPEN_TERMINAL,
   SETUP,
   TERMINAL,
   clock,
@@ -18,9 +20,12 @@ import {
 } from "./text.js";
 
 /** El carril de una IA: su conversación, lo que hace ahora y los cambios que tiene listos. */
-export function Lane({ agent, team, info, entries, tool, strengths, proposal, conflicts, zoomed, onZoom, act }) {
+export function Lane({ agent, team, info, entries, tool, models, settings, proposal, conflicts, zoomed, onZoom, act }) {
   const lane = info?.[agent];
   const working = lane?.status === "working";
+  // Si ha fallado por eso, lo que hay que hacer ya sale con el fallo.
+  const lacking = !working && ["missing", "logged_out"].includes(tool?.state);
+  const explained = lane?.status === "failed" && ["not_installed", "logged_out"].includes(lane.failure?.kind);
   const others = team.filter((other) => other !== agent);
   const flow = usePinnedToBottom(Boolean(info));
   const blocks = useMemo(() => toBlocks(entries, agent), [entries, agent]);
@@ -57,7 +62,8 @@ export function Lane({ agent, team, info, entries, tool, strengths, proposal, co
     <section class="lane ${agent} ${lane?.status ?? "idle"}" aria-labelledby="lane-${agent}">
       <header>
         <h2 id="lane-${agent}">${NAME[agent]}</h2>
-        <p class="state" aria-live="polite">${info ? statusText(info, agent) : toolText(tool)}</p>
+        ${models && !lacking && html`<${Model} ...${{ agent, models }} chosen=${working ? lane : settings} disabled=${working} onChange=${(change) => act.tune(agent, change)} />`}
+        <p class="state" aria-live="polite">${info && !(lacking && lane.status === "idle") ? statusText(info, agent) : toolText(tool)}</p>
         ${working && html`<${Clock} since=${lane.since} />`}
         ${working && html`<button class="quiet" onClick=${() => act.stop(agent)}>${Icon.stop}Parar</button>`}
         ${onZoom && html`<button class="quiet zoom" onClick=${onZoom} aria-label=${zoomed ? "Ver todas" : `Ampliar a ${NAME[agent]}`}
@@ -65,9 +71,9 @@ export function Lane({ agent, team, info, entries, tool, strengths, proposal, co
       </header>
       <div class="flow" ref=${flow} tabindex="-1">
         ${blocks.map((block, index) => html`<div class="block" key=${block.id}>${view(block, index)}</div>`)}
-        ${!info && tool?.state === "ready" && html`<${Strengths} text=${strengths} act=${act} />`}
-        ${!info && ["missing", "logged_out"].includes(tool?.state) && html`<${Setup} agent=${agent} tool=${tool} act=${act} />`}
+        ${!info && tool?.state === "ready" && html`<${Strengths} text=${settings.strengths} act=${act} />`}
         ${proposal && html`<${Proposal} ...${{ agent, team: info.plan.team, proposal, act }} />`}
+        ${lacking && !explained && html`<${Setup} agent=${agent} tool=${tool} act=${act} />`}
       </div>
       ${lane?.changes.length > 0 && html`<${Changes} ...${{ agent, others, info, conflicts, act }} />`}
     </section>
@@ -193,7 +199,6 @@ const Applied = ({ block, agent, act }) => html`
 `;
 
 function Failure({ block, agent, others, info, tool, act, current }) {
-  const setup = SETUP[agent];
   const { order } = info[agent];
   // Lo que toca su propia copia solo puede hacerlo ella, y nadie revisa lo suyo.
   const able = ["fix", "resolve"].includes(order?.type) ? [] : others.filter((other) => other !== order?.author);
@@ -204,8 +209,7 @@ function Failure({ block, agent, others, info, tool, act, current }) {
     <div class="card failure ${block.kind}">
       <h3>${title}</h3>
       ${!stopped && html`<p class="text">${block.message}</p>`}
-      ${current && block.kind === "logged_out" && html`<${Login} agent=${agent} tool=${tool} />`}
-      ${current && block.kind === "not_installed" && html`<${Command} text=${setup.install} before=${`Instálalo desde ${TERMINAL}:`} />`}
+      ${current && ["not_installed", "logged_out"].includes(block.kind) && html`<${Steps} agent=${agent} tool=${tool} failed />`}
       ${current && html`<div class="buttons">
         <button onClick=${() => act.retry(agent)}>Reintentar</button>
         ${known && html`<${Give} label="Pasárselo a" among=${able} isBusy=${(other) => isLocked(info, other)} onGive=${(other) => act.retry(agent, other)} />`}
@@ -229,37 +233,51 @@ const Strengths = ({ text, act }) => html`
   </div>
 `;
 
+/** Lo que falta para que pueda trabajar: primero su programa y luego la sesión. */
 function Setup({ agent, tool, act }) {
-  const setup = SETUP[agent];
+  const { program, account, docs } = SETUP[agent];
+  const missing = tool.state === "missing";
   return html`
     <div class="setup">
-      ${tool.state === "missing"
-        ? html`
-            <h3>Falta instalar ${setup.program}</h3>
-            <p>Es el programa oficial con el que Unified maneja a ${NAME[agent]}.</p>
-            <${Command} text=${setup.install} before=${`Instálalo desde ${TERMINAL}:`} />
-            <p>Cuando acabe, vuelve aquí para iniciar sesión con ${setup.account}.</p>
-          `
-        : html`<h3>Falta iniciar sesión</h3><${Login} agent=${agent} tool=${tool} />`}
+      <h3>${missing ? `Falta instalar ${program}` : "Falta iniciar sesión"}</h3>
+      <p>${missing ? `Es el programa oficial con el que Unified maneja a ${NAME[agent]}. Solo hay que instalarlo una vez.` : `${program} ya está. Ahora entra con ${account}.`}</p>
+      <${Steps} agent=${agent} tool=${tool} />
       <div class="buttons">
         <button onClick=${act.detectTools}>Comprobar otra vez</button>
-        <a href=${setup.docs}>Instrucciones oficiales</a>
+        <a href=${docs}>Instrucciones oficiales</a>
       </div>
     </div>
   `;
 }
 
-const Login = ({ agent, tool }) =>
-  tool?.program &&
-  html`<${Command} text=${loginCommand(agent, tool.program)} before=${`Entra desde ${TERMINAL} con ${SETUP[agent].account}:`} />`;
+function Steps({ agent, tool, failed }) {
+  const { install, enter } = SETUP[agent];
+  const paste = `Copia esto, pégalo en ${TERMINAL} y pulsa Intro:`;
+  return html`
+    <ol class="steps">
+      <li>${OPEN_TERMINAL}</li>
+      ${tool?.program
+        ? html`
+            <li>${paste}<${Command} text=${loginCommand(agent, tool.program)} /></li>
+            <li>${enter}</li>
+            <li>${failed ? "Vuelve aquí y pulsa «Reintentar»." : "Vuelve aquí: Unified ve solo que ya has entrado."}</li>
+          `
+        : html`
+            <li>${paste}<${Command} text=${install} /></li>
+            <li>Cuando acabe, vuelve aquí: Unified lo ve solo y te dice cómo entrar con tu cuenta.</li>
+          `}
+    </ol>
+  `;
+}
 
-function Command({ before, text }) {
+function Command({ text }) {
   const code = useRef();
+  const [copied, setCopied] = useState(false);
   const copy = () => {
     getSelection().selectAllChildren(code.current);
-    document.execCommand("copy");
+    setCopied(document.execCommand("copy"));
   };
-  return html`<p class="command">${before}<span><code ref=${code}>${text}</code><button class="link" onClick=${copy}>Copiar</button></span></p>`;
+  return html`<span class="command"><code ref=${code}>${text}</code><button class="link" onClick=${copy}>${copied ? "Copiado" : "Copiar"}</button></span>`;
 }
 
 /** Las tareas que le tocarían, antes de que el usuario dé el visto bueno. */

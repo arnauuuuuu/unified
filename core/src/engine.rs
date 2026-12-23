@@ -21,12 +21,18 @@ use crate::{
     job::{Content, Entry, Job, JobInfo, Order, Plan, Report, Status, Task, upgrade},
     local,
     mirror::{Apply, Mirror, Workspace, check_project},
+    models::{self, Known, Models},
     prompts::{self, Context, News},
     settings::Settings,
-    tools::Tools,
+    tools::{Tool, ToolState, Tools},
 };
 
 const NO_PLAN: &str = "Este encargo no tiene un reparto pendiente.";
+
+/// Lo que vale una respuesta sobre los modelos, en milisegundos. Se pregunta cada vez que el
+/// usuario vuelve a la ventana, y hay quien va y viene sin parar.
+const MOMENT: u64 = 20 * 1000;
+const DAY: u64 = 24 * 60 * 60 * 1000;
 
 /// Lo que cambia y hay que reflejar en pantalla. Llegan en orden.
 #[derive(Debug, Clone, Serialize)]
@@ -42,6 +48,16 @@ pub enum Event {
     },
     Removed {
         job_id: String,
+    },
+    /// Con qué modelo trabaja una IA y cuáles puede usar.
+    Models {
+        agent: Agent,
+        models: Models,
+    },
+    /// Se ha sabido algo más de un programa desde [`Engine::detect_tools`].
+    Tool {
+        agent: Agent,
+        tool: Tool,
     },
 }
 
@@ -64,6 +80,9 @@ struct Inner {
 struct State {
     settings: Settings,
     tools: Tools,
+    models: Each<Option<Known>>,
+    /// A quién se le están preguntando sus modelos, y desde qué carpeta.
+    asking: HashMap<Agent, PathBuf>,
     jobs: HashMap<String, Job>,
     running: HashMap<(String, Agent), CancellationToken>,
 }
@@ -76,7 +95,10 @@ impl Engine {
         let lock = std::fs::File::create(data.join("abierto"))?;
         ensure!(lock.try_lock().is_ok(), "Unified ya está abierto.");
         let settings = Settings::load(&data.join("ajustes.json"))?;
-        let state = State { jobs: load_jobs(&data, &settings), settings, ..State::default() };
+        // Si no se puede leer, se vuelve a preguntar y ya está.
+        let models = std::fs::read(data.join("modelos.json")).ok();
+        let models = models.and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
+        let state = State { jobs: load_jobs(&data, &settings), settings, models, ..State::default() };
         Ok(Self {
             inner: Arc::new(Inner {
                 data,
@@ -96,6 +118,12 @@ impl Engine {
 
     pub fn tools(&self) -> Tools {
         self.state().tools.clone()
+    }
+
+    /// Lo que se sabe por ahora. Lo que cambie llega como [`Event::Models`].
+    pub fn models(&self) -> Each<Models> {
+        let state = self.state();
+        Each::new(|agent| models_in(&state.models[agent]))
     }
 
     /// Encargos de un proyecto, del más reciente al más antiguo.
@@ -160,9 +188,122 @@ impl Engine {
 
     /// Vuelve a mirar qué programas hay instalados y con sesión.
     pub async fn detect_tools(&self) -> Tools {
-        let tools = Tools::detect(&self.settings()).await;
-        self.state().tools = tools.clone();
+        let mut tools = Tools::detect(&self.settings()).await;
+        let mut state = self.state();
+        for agent in state.settings.team.clone() {
+            let (tool, before) = (&mut tools.agents[agent], &state.tools.agents[agent]);
+            if tool.state == ToolState::Unchecked {
+                // Hasta que se le vuelva a preguntar, vale lo último que se supo.
+                let known = state.models[agent].as_ref();
+                if known.is_some_and(|known| known.version == tool.version) {
+                    tool.state = ToolState::Ready;
+                } else if before.state == ToolState::LoggedOut && before.program == tool.program {
+                    tool.state = ToolState::LoggedOut;
+                }
+            }
+            if tool.state == ToolState::LoggedOut {
+                self.know(&mut state, agent, None); // Puede volver a entrar con otra cuenta.
+            }
+        }
+        state.tools = tools.clone();
         tools
+    }
+
+    /// Les pregunta con qué modelo trabajan y cuáles tienen. No gasta uso. Lo que contesten va
+    /// llegando como [`Event::Models`] y [`Event::Tool`]: algunas tardan unos segundos.
+    pub fn ask_models(&self) {
+        self.settings().team.into_iter().for_each(|agent| self.ask(agent));
+    }
+
+    fn ask(&self, agent: Agent) {
+        let Some((run, version)) = self.question(agent) else { return };
+        let engine = self.clone();
+        tokio::spawn(async move {
+            let answer = models::ask(&run).await;
+            engine.learn(agent, &run.cwd, version, answer);
+        });
+    }
+
+    /// Con qué se le pregunta, o nada si no hace falta.
+    fn question(&self, agent: Agent) -> Option<(Run, Option<String>)> {
+        let mut state = self.state();
+        let tool = &state.tools.agents[agent];
+        let (program, version) = (tool.program.clone()?, tool.version.clone());
+        // De Mistral solo se sabe si ha entrado preguntándoselo.
+        if tool.state == ToolState::LoggedOut && agent != Agent::Mistral {
+            return None;
+        }
+        // Menos a Claude y a GPT, hay que abrirles una conversación: con una vez al día basta.
+        let lasts = if matches!(agent, Agent::Claude | Agent::Gpt) { MOMENT } else { DAY };
+        if let Some(known) = &state.models[agent]
+            && known.version == version
+            && now().saturating_sub(known.at) < lasts
+        {
+            return None;
+        }
+        // Ver [`Engine::open_project`].
+        let project = state.settings.last_project.clone().filter(|_| agent == Agent::Claude);
+        let cwd = project.filter(|dir| dir.is_dir()).unwrap_or_else(|| self.inner.data.join("modelos"));
+        std::fs::create_dir_all(&cwd).ok()?;
+        if state.asking.insert(agent, cwd.clone()).is_some_and(|before| before == cwd) {
+            return None; // Ya se le está preguntando.
+        }
+        let run = Run {
+            agent,
+            program,
+            path: state.tools.path.clone(),
+            cwd,
+            prompt: String::new(),
+            access: Access::ReadOnly,
+            session: None,
+            model: None,
+            effort: None,
+            schema: None,
+        };
+        Some((run, version))
+    }
+
+    fn learn(&self, agent: Agent, cwd: &Path, version: Option<String>, answer: Result<Models, Failure>) {
+        let mut state = self.state();
+        if state.asking.get(&agent).is_none_or(|now| now != cwd) {
+            return; // Se le ha vuelto a preguntar, desde otro proyecto.
+        }
+        state.asking.remove(&agent);
+        let found = answer.as_ref().err().and_then(state_after).unwrap_or(ToolState::Ready);
+        match answer {
+            Ok(models) => self.know(&mut state, agent, Some(Known { version, at: now(), models })),
+            Err(e) => eprintln!("unified: no se sabe qué modelos tiene {}: {}", agent.name(), e.message),
+        }
+        self.found(&mut state, agent, found);
+    }
+
+    /// Apunta cómo está de verdad un programa, que a veces no se sabe hasta que se usa.
+    fn found(&self, state: &mut State, agent: Agent, found: ToolState) {
+        if found != ToolState::Ready {
+            self.know(state, agent, None);
+        }
+        let tool = &mut state.tools.agents[agent];
+        if tool.program.is_none() || tool.state == found {
+            return;
+        }
+        tool.state = found;
+        if found == ToolState::Missing {
+            *tool = Tool::default();
+        }
+        self.emit(Event::Tool { agent, tool: tool.clone() });
+    }
+
+    /// Apunta lo que se sabe de los modelos de una, y lo enseña si ha cambiado.
+    fn know(&self, state: &mut State, agent: Agent, known: Option<Known>) {
+        let models = models_in(&known);
+        if models != models_in(&state.models[agent]) {
+            self.emit(Event::Models { agent, models });
+        }
+        state.models[agent] = known;
+        let json = serde_json::to_vec(&state.models).map_err(Into::into);
+        if let Err(e) = json.and_then(|json| disk::write(&self.inner.data.join("modelos.json"), &json)) {
+            eprintln!("unified: no se han podido guardar los modelos: {e:#}");
+        }
     }
 
     /// Comprueba una carpeta y la recuerda como proyecto abierto.
@@ -171,6 +312,11 @@ impl Engine {
         let mut settings = self.settings();
         settings.last_project = Some(project.clone());
         self.save_settings(settings)?;
+        // Claude Code hace caso también a lo que diga cada proyecto: lo que se sabía ya no vale.
+        if let Some(known) = &mut self.state().models.claude {
+            known.at = 0;
+        }
+        self.ask(Agent::Claude);
         Ok(project)
     }
 
@@ -457,7 +603,10 @@ impl Engine {
 
     /// Apunta que `agent` está trabajando y lo pone a ello en segundo plano.
     fn start(&self, state: &mut State, id: &str, agent: Agent, order: Order) -> Result<()> {
+        let chosen = &state.settings.agents[agent];
+        let (model, effort) = (chosen.model.clone(), chosen.effort.clone());
         let lane = &mut state.job_mut(id)?.info.lanes[agent];
+        (lane.model, lane.effort) = (model, effort);
         lane.status = Status::Working;
         lane.since = now();
         lane.failure = None;
@@ -550,6 +699,8 @@ impl Engine {
         let other_failure = |e: anyhow::Error| Failure::new(FailureKind::Other, format!("{e:#}"));
         let (cwd, conflicts) = self.prepare(id, agent, order).await.map_err(other_failure)?;
         let mut log = RunLog { reviewing: matches!(order, Order::Review { .. }), ..RunLog::default() };
+        // Por si el usuario ha cambiado de modelo en su programa desde la última vez.
+        self.ask(agent);
         loop {
             let (run, heard) = self.brief(id, agent, order, &cwd, &conflicts).map_err(other_failure)?;
             let result =
@@ -595,6 +746,10 @@ impl Engine {
             news,
             conflicts: conflicts.to_vec(),
         };
+        // La revisión va aparte: mirar con ojos nuevos y sin mezclar conversaciones.
+        let session = lane.session.clone().filter(|_| !reviewing);
+        let models = models_in(&state.models[agent]);
+        let (model, effort) = models.pick(lane.model.as_deref(), lane.effort.as_deref(), session.is_some());
         let run = Run {
             agent,
             program: tool.program.clone().unwrap_or_else(|| agent.program().into()),
@@ -602,9 +757,9 @@ impl Engine {
             cwd: cwd.to_owned(),
             prompt: prompts::compose(order, &context, &state.settings),
             access: if order.edits() { Access::Work } else { Access::ReadOnly },
-            // La revisión va aparte: mirar con ojos nuevos y sin mezclar conversaciones.
-            session: lane.session.clone().filter(|_| !reviewing),
-            model: state.settings.agents[agent].model.clone().filter(|model| !model.trim().is_empty()),
+            session,
+            model,
+            effort,
             schema: match order {
                 Order::Plan { team, .. } => Some(prompts::plan_schema(team)),
                 _ => None,
@@ -650,6 +805,13 @@ impl Engine {
                 {
                     job.info.lanes[agent].session = Some(session);
                     self.save(job);
+                }
+                return;
+            }
+            Update::Own(model, level) => {
+                if let Some(mut known) = state.models[agent].clone() {
+                    known.models.set_own(model, level);
+                    self.know(&mut state, agent, Some(known));
                 }
                 return;
             }
@@ -722,8 +884,20 @@ impl Engine {
 
         let mut state = self.state();
         state.running.remove(&(id.into(), agent));
+        if let Some(found) = result.as_ref().err().and_then(state_after) {
+            self.found(&mut state, agent, found);
+        }
+        // Puede que ya no tenga el modelo que se le ha pedido.
+        let doubt = matches!(&result, Err(failure) if failure.kind == FailureKind::Other);
+        if let (true, Some(known)) = (doubt, &mut state.models[agent]) {
+            known.at = 0;
+        }
         if let Err(e) = self.settle(&mut state, id, agent, &order, result, changed_files) {
             eprintln!("unified: no se ha podido cerrar el turno de {}: {e:#}", agent.name());
+        }
+        drop(state);
+        if doubt {
+            self.ask(agent);
         }
     }
 
@@ -1024,6 +1198,19 @@ fn title_of(text: &str) -> String {
         title = title.rsplit_once(' ').map_or(title.clone(), |(start, _)| start.to_owned()) + "…";
     }
     title
+}
+
+/// Lo que se sabe de un programa por cómo ha fallado.
+fn state_after(failure: &Failure) -> Option<ToolState> {
+    match failure.kind {
+        FailureKind::LoggedOut => Some(ToolState::LoggedOut),
+        FailureKind::NotInstalled => Some(ToolState::Missing),
+        _ => None,
+    }
+}
+
+fn models_in(known: &Option<Known>) -> Models {
+    known.as_ref().map(|known| known.models.clone()).unwrap_or_default()
 }
 
 fn now() -> u64 {

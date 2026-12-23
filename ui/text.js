@@ -131,16 +131,39 @@ export const FAILURE = {
   other: (agent) => `${NAME[agent]} no ha podido acabar.`,
 };
 
-const windows = navigator.userAgent.includes("Windows");
-export const TERMINAL = windows ? "PowerShell" : "una terminal";
+/** Los que son solo sí o no se explican sin decir «razonamiento» delante. */
+const SWITCH = { off: "sin razonar", none: "sin razonar", on: "razonando" };
+const EFFORT = {
+  minimal: "mínimo",
+  low: "bajo",
+  medium: "medio",
+  high: "alto",
+  xhigh: "muy alto",
+  max: "máximo",
+  persistent: "persistente",
+};
+/** Cuánto razona, como lo llama su programa y dicho en español. */
+export const effortName = (effort) => SWITCH[effort] ?? EFFORT[effort] ?? effort;
+export const isLevel = (effort) => !SWITCH[effort];
 
-/** Cómo instalar cada programa, según su documentación oficial. */
+const windows = navigator.userAgent.includes("Windows");
+export const TERMINAL = windows ? "PowerShell" : "la terminal";
+export const OPEN_TERMINAL = windows
+  ? "Abre PowerShell: pulsa la tecla de Windows, escribe «powershell» y pulsa Intro."
+  : navigator.userAgent.includes("Mac")
+    ? "Abre la terminal: pulsa ⌘ y espacio, escribe «terminal» y pulsa Intro."
+    : "Abre una terminal.";
+
+const BROWSER = "Se abre el navegador: entra con tu cuenta y acepta.";
+
+/** Cómo se instala cada programa y qué pregunta al entrar, según su documentación y él mismo. */
 export const SETUP = {
   claude: {
     program: "Claude Code",
     install: windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash",
     login: "auth login",
     account: "tu cuenta de Claude, que tiene que ser de pago",
+    enter: BROWSER,
     docs: "https://code.claude.com/docs/en/setup",
   },
   gpt: {
@@ -150,6 +173,7 @@ export const SETUP = {
       : "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
     login: "login",
     account: "tu cuenta de ChatGPT",
+    enter: BROWSER,
     docs: "https://learn.chatgpt.com/docs/codex/cli",
   },
   gemini: {
@@ -159,6 +183,7 @@ export const SETUP = {
       : "curl -fsSL https://antigravity.google/cli/install.sh | bash",
     login: "login",
     account: "tu cuenta de Google",
+    enter: BROWSER,
     docs: "https://antigravity.google/docs/cli",
     guard:
       "Solo ejecuta comandos si su programa te ofrece el modo automático (en Windows, con el 11 al día). En ese modo puede tocar por su cuenta cosas de fuera de su copia que considere seguras.",
@@ -168,6 +193,8 @@ export const SETUP = {
     install: windows ? "irm https://x.ai/cli/unified/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
     login: "login",
     account: "tu cuenta de Grok",
+    enter:
+      "Te pregunta cómo quieres entrar. Baja con la flecha hasta «Sign in with Grok» y pulsa Intro: la opción que viene marcada no usa tu plan de Grok. Después se abre el navegador: entra con tu cuenta y acepta.",
     docs: "https://docs.x.ai/build/overview",
     guard: "Unified no le deja escribir archivos fuera de su copia. Los comandos los revisa su propio programa.",
   },
@@ -178,6 +205,7 @@ export const SETUP = {
       : "curl -fsSL https://code.kimi.ai/kimi-code/install.sh | bash",
     login: "login",
     account: "tu cuenta de Kimi, con el plan Plus o uno superior",
+    enter: `${BROWSER} Si no se abre, copia en él el enlace que sale en ${TERMINAL}.`,
     docs: "https://www.kimi.com/code/docs/en/",
     guard:
       "Unified no le deja escribir archivos fuera de su copia, pero nadie revisa los comandos que ejecuta: solo se paran los que su programa da por peligrosos.",
@@ -189,6 +217,8 @@ export const SETUP = {
       : "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
     login: "--setup",
     account: "tu cuenta de Mistral",
+    enter:
+      "Pulsa Intro en cada pregunta: vale lo que viene marcado. Al final se abre el navegador o te da un enlace, que se copia con la tecla C: ábrelo, entra con tu cuenta y acepta.",
     docs: "https://docs.mistral.ai/vibe/code/cli",
     guard: "Todo lo que hace lo revisa su propio programa, también si quiere escribir fuera de su copia.",
   },

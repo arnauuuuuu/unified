@@ -47,7 +47,7 @@ pub struct Tool {
 pub enum ToolState {
     #[default]
     Missing,
-    /// Está, pero no se le ha preguntado si tiene la sesión iniciada.
+    /// Está, pero no se sabe si tiene la sesión iniciada.
     Unchecked,
     LoggedOut,
     Ready,
@@ -88,14 +88,14 @@ async fn find(agent: Agent, settings: &Settings, path: &OsStr) -> Tool {
         Agent::Gpt => Some(&["login", "status"]),
         Agent::Gemini | Agent::Grok => Some(&["models"]),
         Agent::Kimi => Some(&["provider", "list"]),
-        // No tiene cómo preguntárselo deprisa. Si no tiene sesión, lo dice al usarla.
+        // No tiene cómo preguntárselo. Lo dice al pedirle sus modelos: ver [`crate::models`].
         Agent::Mistral => None,
     };
-    let status = async { ask(&program, status_args?, path).await };
+    let status = async { Some(ask(&program, status_args?, path).await.unwrap_or_default()) };
     let (version, status) = tokio::join!(ask(&program, &["--version"], path), status);
     let version = version.and_then(|text| version_in(&text));
+    let Some(status) = status else { return Tool { version, ..found } };
     // Ante la duda se da por buena: si no lo está, el propio programa lo dirá al usarlo.
-    let status = status.unwrap_or_default();
     let state = if logged_out(&status) { ToolState::LoggedOut } else { ToolState::Ready };
     Tool { state, version, api_key: uses_api_key(agent, &status), ..found }
 }

@@ -45,6 +45,9 @@ pub struct Lane {
     pub changes: Vec<FileChange>,
     pub workspace: Option<Workspace>,
     pub session: Option<String>,
+    /// Con qué modelo y cuánto razonamiento se le ha pedido que trabaje. `None`: los de su programa.
+    pub model: Option<String>,
+    pub effort: Option<String>,
     pub report: Option<Report>,
     /// El usuario ha descartado sus cambios y ella aún no lo sabe.
     pub discarded: bool,
