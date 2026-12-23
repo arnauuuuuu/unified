@@ -98,6 +98,11 @@ jobs:
           type C:\p\r\actualiza.txt
           start /wait "" "%LOCALAPPDATA%\Unified\uninstall.exe" /S
           exit /b %r%
+      - name: Lo que ha pasado al actualizarse, sin esperar al resto
+        if: always()
+        run: |
+          rm -rf /c/p/ya; cp -r /c/p/r /c/p/ya; cd /c/p/ya && rm -rf .git && git init -q -b prueba-resultados-actualiza && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-actualiza
       - name: Programas de las IA, como usuario corriente
         if: always() && env.SOLO != 'true'
         shell: powershell
