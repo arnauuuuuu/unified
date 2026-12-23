@@ -72,7 +72,7 @@ const phases = {
     const dir = path.join(HOME, 'Proyectos', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${dir}/hola.txt`, 'hola\n');
     try {
       await launch(null); await sleep(1500); shot('0-bienvenida'); ok('primera apertura, sin sesiones (ver 0-bienvenida)');
-      const at = clickAt(107, 51); await sleep(1800); log(`pulsa en ${at}; diálogos: ${ui('count sheets of window 1')}`);
+      const at = clickAt(107, 51), t = Date.now(); await until('sale el diálogo de abrir', () => tell('count sheets of window 1') !== '0', 9000).catch(() => {}); await sleep(900); log(`pulsa en ${at}; diálogos: ${ui('count sheets of window 1')}, a los ${((Date.now() - t) / 1000).toFixed(1)} s`);
       if (ui('count sheets of window 1') === '0') { run('osascript', '-e', `tell application "System Events" to click at {${at}}`); await sleep(1800); log(`otra vez, de la otra forma; diálogos: ${ui('count sheets of window 1')}`); } shot('0-dialogo');
       ui('keystroke "g" using {command down, shift down}'); await sleep(1000); spawnSync('pbcopy', { input: dir, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }); ui('keystroke "a" using command down', 'keystroke "v" using command down'); await sleep(900); shot('0-dialogo-2');
       ui('key code 36'); await sleep(1200); ui('key code 36'); await sleep(1500); shot('0-elegida');
@@ -100,9 +100,9 @@ const phases = {
     try {
       await launch(p); await work(71); log(`mientras trabajan:\n            ${procs().replace(/\n/g, '\n            ')}`);
       ui('set value of attribute "AXMinimized" of window 1 to true'); await sleep(1500); run('open', '-a', APP); await sleep(1800); assert.equal(ui('get value of attribute "AXMinimized" of window 1'), 'false'); ok('al pulsar el Dock, la ventana minimizada vuelve');
-      ui('set frontmost to true', 'keystroke "q" using command down'); await sleep(1300); shot('5-salir'); assert(pid() && procs(), 'se ha cerrado sin preguntar'); ok('⌘Q con trabajo en marcha pregunta');
+      const asked = () => until('sale la pregunta', () => tell('count sheets of window 1') !== '0', 30000); ui('set frontmost to true', 'keystroke "q" using command down'); await asked(); await sleep(700); shot('5-salir'); assert(pid() && procs(), 'se ha cerrado sin preguntar'); ok('⌘Q con trabajo en marcha pregunta');
       log(`botones: ${ui('get name of buttons of sheet 1 of window 1')}`); ui('click button "Seguir" of sheet 1 of window 1'); await sleep(1000); assert(pid() && procs()); ok('«Seguir» no cierra nada');
-      ui('keystroke "q" using command down'); await sleep(1200); const t = Date.now(); ui('click button "Parar y cerrar" of sheet 1 of window 1'); await until('se cierra', () => !pid(), 9000); ok(`«Parar y cerrar» cierra (${Date.now() - t} ms)`); await gone('y no deja nada trabajando', 1500);
+      ui('set frontmost to true', 'keystroke "q" using command down'); await asked(); await sleep(700); const t = Date.now(); ui('click button "Parar y cerrar" of sheet 1 of window 1'); await until('se cierra', () => !pid(), 9000); ok(`«Parar y cerrar» cierra (${Date.now() - t} ms)`); await gone('y no deja nada trabajando', 1500);
       await launch(p); await write('x'); ui('keystroke "a" using command down', 'key code 51', 'keystroke "n" using command down'); await sleep(400); await work(72); shot('6-otra-vez');
       spawnSync('kill', ['-9', String(pid())]); await gone('si Unified muere de golpe, no queda ninguna IA trabajando sola', 7000); await sleep(1000);
       await launch(p); shot('7-reabierto'); ok('al reabrir, el encargo sigue ahí (ver 7-reabierto)');

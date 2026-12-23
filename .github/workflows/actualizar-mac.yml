@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sistema: ${{ fromJSON(contains(github.event.head_commit.message, '[solo arm]') && '["macos-15","macos-latest"]' || contains(github.event.head_commit.message, '[solo intel]') && '["macos-26-intel"]' || contains(github.event.head_commit.message, '[solo 15]') && '["macos-15"]' || '["macos-15","macos-26-intel","macos-latest"]') }}
+        sistema: ${{ fromJSON(contains(github.event.head_commit.message, '[solo arm]') && '["macos-15","macos-latest"]' || contains(github.event.head_commit.message, '[solo 15 intel]') && '["macos-15-intel"]' || contains(github.event.head_commit.message, '[solo intel]') && '["macos-26-intel"]' || contains(github.event.head_commit.message, '[solo 15]') && '["macos-15"]' || '["macos-15","macos-26-intel","macos-latest"]') }}
     runs-on: ${{ matrix.sistema }}
     timeout-minutes: 45
     env: { DONDE: "${{ needs.dos-versiones.outputs.donde }}", RESULTADOS: /tmp/p/r, VIEJA_DMG: /tmp/p/vieja.dmg, SISTEMA: "${{ matrix.sistema }}" }

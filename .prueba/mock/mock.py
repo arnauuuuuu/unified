@@ -1,5 +1,6 @@
 """Servidor simulado de las API de Anthropic y OpenAI, solo para probar los CLI sin cuenta."""
 import json, sys, threading, time, itertools, os
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = os.environ["MOCK_LOG"]
@@ -151,4 +152,8 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8787
-    ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+    # Sin preguntar cómo se llama este ordenador: en un Mac saldría el permiso de la red local, delante de todo.
+    class Server(ThreadingHTTPServer):
+        def server_bind(self):
+            socketserver.TCPServer.server_bind(self); self.server_name, self.server_port = self.server_address[:2]
+    Server(("127.0.0.1", port), H).serve_forever()
