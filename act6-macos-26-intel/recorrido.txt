@@ -1,0 +1,94 @@
+   0.8 s  antes de empezar: nada
+   0.8 s  --- guia
+  13.1 s     pulsa en 703,285: no
+  14.8 s     pulsa en 692,285: sí
+  15.4 s  copiado: curl -fsSL https://x.ai/cli/unified/install.sh | bash
+  15.4 s  ✓ sin instalar, explica cómo, y «Copiar» deja la orden en el portapapeles del Mac
+ 132.2 s  ya están los seis programas
+ 132.2 s  --- bienvenida
+ 140.2 s  ✓ primera apertura, sin sesiones (ver 0-bienvenida)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+ 184.2 s  ✗ bienvenida: Error: Command failed: osascript -e tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop") -e count sheets of window 1 -e end tell
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:942:11)
+    at execFileSync (node:child_process:978:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at tell (/Users/runner/work/unified/unified/.prueba/mac.js:6:28)
+    at ui (/Users/runner/work/unified/unified/.prueba/mac.js:8:64)
+    at Object.bienvenida (/Users/runner/work/unified/unified/.prueba/mac.js:75:214)
+    at async /Users/runner/work/unified/unified/.prueba/mac.js:140:31
+ 186.0 s  --- trabajo
+ 193.0 s  ✓ abre
+ 193.2 s  menú: Apple, Unified, Edición, Ventana
+ 193.4 s     Unified: Acerca de Unified, missing value, Ocultar Unified, Ocultar otros, Mostrar todo, missing value, Salir de Unified
+ 193.7 s     Edición: Deshacer, Rehacer, missing value, Cortar, Copiar, Pegar, Seleccionar todo, missing value, Autorrelleno, Iniciar dictado…, Emojis y símbolos
+ 194.0 s     Ventana: Minimizar, Pantalla completa, missing value, Cerrar, Cerrar todo
+ 198.2 s  ✓ trabajan a la vez
+ 205.3 s  ✓ acaban
+ 205.3 s  ✓ cada una ha escrito en su copia
+ 207.0 s  --- cierres
+ 221.7 s  mientras trabajan:
+            18496 /Users/runner/.local/bin/codex exec --json --color never --approve-for-me --cd /Users/runner/datos Otra/encargos/1798047058374/gpt/Otra/ -
+            18574 /Users/runner/.local/bin/claude -p --output-format stream-json --verbose --permission-prompts none --permission-mode auto --model=default --effort=medium --resume 0a93e89d-79ee-4038-9a1f-07486bf5dd39
+            18649 sleep 71
+            18739 /bin/bash -c source /Users/runner/.claude/shell-snapshots/snapshot-bash-qjkomldhcxga.sh 2>/dev/null || true && \builtin shopt -u extglob failglob 2>/dev/null || true && { \builtin unalias -- 'which'; \builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \builtin unalias -- 'unsetenv'; \builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { { \builtin test -x /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm && PATH="/bin:${PATH-}" /Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234/rm -f >/dev/null && \builtin test -x /bin/sh && \builtin export PATH=/Users/runner/.claude/rm-guard/9a09ac3910170055d9de7a25ac97f234"${PATH:+:$PATH}" && \builtin shopt -s checkhash; } 2>/dev/null || :; } && eval 'sleep 71' < /dev/null && pwd -P >| /tmp/claude-d274-cwd
+            18741 sleep 71
+110:115: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:115: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:115: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+110:115: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+ 236.0 s  ✓ al pulsar el Dock, la ventana minimizada vuelve
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+104:131: execution error: System Events got an error: Can’t get window 1 of process 1 whose bundle identifier = "dev.unified.desktop". Invalid index. (-1719)
+ 268.3 s  ✗ cierres: Error: no llega a: sale la pregunta Command failed: osascript -e tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop") -e count sheets of window 1 -e end tell
+104:131: execution error:
+    at until (/Users/runner/work/unified/unified/.prueba/mac.js:12:238)
+    at async Object.cierres (/Users/runner/work/unified/unified/.prueba/mac.js:103:174)
+    at async /Users/runner/work/unified/unified/.prueba/mac.js:140:31
+ 270.3 s  --- seis
+ 341.4 s  ✗ seis: Error: no llega a: sabe con qué modelo trabajan ENOENT: no such file or directory, open '/Users/runner/datos Las seis ñ/modelos.json' (claude,gpt,gemini,grok,kimi)
+    at /Users/runner/work/unified/unified/.prueba/mac.js:51:167
+    at async learnt (/Users/runner/work/unified/unified/.prueba/mac.js:51:58)
+    at async Object.seis (/Users/runner/work/unified/unified/.prueba/mac.js:119:36)
+    at async /Users/runner/work/unified/unified/.prueba/mac.js:140:31
+ 343.6 s  --- modelos
+ 350.3 s     sus modelos, a los 0.0 s de abrirse: claude: Opus 5.6 medium · gpt: gpt-mock -
+ 355.8 s     pulsa en 250,107: sí
+ 356.1 s  elegido: fable
+ 356.1 s  ✓ con el ratón se abre la lista de modelos del Mac, y se elige otro
+ 361.9 s  piden: claude claude-fable-5-2 medium · gpt gpt-mock none
+ 361.9 s  ✓ se escribe el mensaje sin pulsar en ningún otro sitio, y trabaja con el que se ha elegido
+ 363.8 s  3 fases con fallos
