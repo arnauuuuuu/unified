@@ -1,0 +1,984 @@
+{
+ "id": "1798042622713",
+ "project": "/Users/runner/Proyectos/Las seis ñ",
+ "title": "Monta la tienda entre todas. [[traviesa]] [[json: {\"summary\":\"Cada…",
+ "claude": {
+  "status": "done",
+  "since": 1798042623921,
+  "order": {
+   "type": "tasks",
+   "request": "Monta la tienda entre todas. [[traviesa]] [[json: {\"summary\":\"Cada parte va en su archivo.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"La parte de Claude\",\"instructions\":\"«shell: git status --short» «write: src/claude.js | export const quien = \\\"claude\\\"» «read: tabla.txt» «edit: tabla.txt | claude = 0 | claude = 1» «sleep: 2» «say: He creado `src/claude.js`.»\"},{\"agent\":\"gpt\",\"title\":\"La parte de GPT\",\"instructions\":\"«shell: git status --short» «write: src/gpt.js | export const quien = \\\"gpt\\\"» «read: tabla.txt» «edit: tabla.txt | gpt = 0 | gpt = 1» «sleep: 2» «say: He creado `src/gpt.js`.»\"},{\"agent\":\"gemini\",\"title\":\"La parte de Gemini\",\"instructions\":\"«shell: git status --short» «write: src/gemini.js | export const quien = \\\"gemini\\\"» «read: tabla.txt» «edit: tabla.txt | gemini = 0 | gemini = 1» «sleep: 2» «say: He creado `src/gemini.js`.»\"},{\"agent\":\"grok\",\"title\":\"La parte de Grok\",\"instructions\":\"«shell: git status --short» «write: src/grok.js | export const quien = \\\"grok\\\"» «read: tabla.txt» «edit: tabla.txt | grok = 0 | grok = 1» «sleep: 2» «say: He creado `src/grok.js`.»\"},{\"agent\":\"kimi\",\"title\":\"La parte de Kimi\",\"instructions\":\"«shell: git status --short» «write: src/kimi.js | export const quien = \\\"kimi\\\"» «read: tabla.txt» «edit: tabla.txt | kimi = 0 | kimi = 1» «sleep: 2» «say: He creado `src/kimi.js`.»\"},{\"agent\":\"mistral\",\"title\":\"La parte de Mistral\",\"instructions\":\"«shell: git status --short» «write: src/mistral.js | export const quien = \\\"mistral\\\"» «read: tabla.txt» «edit: tabla.txt | mistral = 0 | mistral = 1» «sleep: 2» «say: He creado `src/mistral.js`.»\"}]}]]",
+   "mine": [
+    {
+     "agent": "claude",
+     "title": "La parte de Claude",
+     "instructions": "[[shell: git status --short]] [[write: src/claude.js | export const quien = \"claude\"]] [[read: tabla.txt]] [[edit: tabla.txt | claude = 0 | claude = 1]] [[sleep: 2]] [[say: He creado `src/claude.js`.]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "gpt",
+     "title": "La parte de GPT",
+     "instructions": "[[shell: git status --short]] [[write: src/gpt.js | export const quien = \"gpt\"]] [[read: tabla.txt]] [[edit: tabla.txt | gpt = 0 | gpt = 1]] [[sleep: 2]] [[say: He creado `src/gpt.js`.]]"
+    },
+    {
+     "agent": "gemini",
+     "title": "La parte de Gemini",
+     "instructions": "[[shell: git status --short]] [[write: src/gemini.js | export const quien = \"gemini\"]] [[read: tabla.txt]] [[edit: tabla.txt | gemini = 0 | gemini = 1]] [[sleep: 2]] [[say: He creado `src/gemini.js`.]]"
+    },
+    {
+     "agent": "grok",
+     "title": "La parte de Grok",
+     "instructions": "[[shell: git status --short]] [[write: src/grok.js | export const quien = \"grok\"]] [[read: tabla.txt]] [[edit: tabla.txt | grok = 0 | grok = 1]] [[sleep: 2]] [[say: He creado `src/grok.js`.]]"
+    },
+    {
+     "agent": "kimi",
+     "title": "La parte de Kimi",
+     "instructions": "[[shell: git status --short]] [[write: src/kimi.js | export const quien = \"kimi\"]] [[read: tabla.txt]] [[edit: tabla.txt | kimi = 0 | kimi = 1]] [[sleep: 2]] [[say: He creado `src/kimi.js`.]]"
+    },
+    {
+     "agent": "mistral",
+     "title": "La parte de Mistral",
+     "instructions": "[[shell: git status --short]] [[write: src/mistral.js | export const quien = \"mistral\"]] [[read: tabla.txt]] [[edit: tabla.txt | mistral = 0 | mistral = 1]] [[sleep: 2]] [[say: He creado `src/mistral.js`.]]"
+    }
+   ]
+  },
+  "failure": null,
+  "changes": [
+   {
+    "path": "src/claude.js",
+    "status": "added",
+    "added": 1,
+    "removed": 0,
+    "binary": false
+   },
+   {
+    "path": "tabla.txt",
+    "status": "modified",
+    "added": 1,
+    "removed": 1,
+    "binary": false
+   }
+  ],
+  "workspace": {
+   "dir": "/Users/runner/datos Las seis ñ/encargos/1798042622713/claude/Las seis ñ",
+   "base": "280609e79dee765e512a0370bc93238f8135700a",
+   "head": "03947d21a305bd4450303b48daeba0ae5dccde50"
+  },
+  "session": "d5ec7532-39b9-49ed-9156-3313bc3eb99e",
+  "model": null,
+  "effort": null,
+  "report": {
+   "at": 1798042631123,
+   "text": "He creado `src/claude.js`.",
+   "changed_files": true
+  },
+  "discarded": false,
+  "heard": 0
+ },
+ "gpt": {
+  "status": "done",
+  "since": 1798042623921,
+  "order": {
+   "type": "tasks",
+   "request": "Monta la tienda entre todas. [[traviesa]] [[json: {\"summary\":\"Cada parte va en su archivo.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"La parte de Claude\",\"instructions\":\"«shell: git status --short» «write: src/claude.js | export const quien = \\\"claude\\\"» «read: tabla.txt» «edit: tabla.txt | claude = 0 | claude = 1» «sleep: 2» «say: He creado `src/claude.js`.»\"},{\"agent\":\"gpt\",\"title\":\"La parte de GPT\",\"instructions\":\"«shell: git status --short» «write: src/gpt.js | export const quien = \\\"gpt\\\"» «read: tabla.txt» «edit: tabla.txt | gpt = 0 | gpt = 1» «sleep: 2» «say: He creado `src/gpt.js`.»\"},{\"agent\":\"gemini\",\"title\":\"La parte de Gemini\",\"instructions\":\"«shell: git status --short» «write: src/gemini.js | export const quien = \\\"gemini\\\"» «read: tabla.txt» «edit: tabla.txt | gemini = 0 | gemini = 1» «sleep: 2» «say: He creado `src/gemini.js`.»\"},{\"agent\":\"grok\",\"title\":\"La parte de Grok\",\"instructions\":\"«shell: git status --short» «write: src/grok.js | export const quien = \\\"grok\\\"» «read: tabla.txt» «edit: tabla.txt | grok = 0 | grok = 1» «sleep: 2» «say: He creado `src/grok.js`.»\"},{\"agent\":\"kimi\",\"title\":\"La parte de Kimi\",\"instructions\":\"«shell: git status --short» «write: src/kimi.js | export const quien = \\\"kimi\\\"» «read: tabla.txt» «edit: tabla.txt | kimi = 0 | kimi = 1» «sleep: 2» «say: He creado `src/kimi.js`.»\"},{\"agent\":\"mistral\",\"title\":\"La parte de Mistral\",\"instructions\":\"«shell: git status --short» «write: src/mistral.js | export const quien = \\\"mistral\\\"» «read: tabla.txt» «edit: tabla.txt | mistral = 0 | mistral = 1» «sleep: 2» «say: He creado `src/mistral.js`.»\"}]}]]",
+   "mine": [
+    {
+     "agent": "gpt",
+     "title": "La parte de GPT",
+     "instructions": "[[shell: git status --short]] [[write: src/gpt.js | export const quien = \"gpt\"]] [[read: tabla.txt]] [[edit: tabla.txt | gpt = 0 | gpt = 1]] [[sleep: 2]] [[say: He creado `src/gpt.js`.]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "claude",
+     "title": "La parte de Claude",
+     "instructions": "[[shell: git status --short]] [[write: src/claude.js | export const quien = \"claude\"]] [[read: tabla.txt]] [[edit: tabla.txt | claude = 0 | claude = 1]] [[sleep: 2]] [[say: He creado `src/claude.js`.]]"
+    },
+    {
+     "agent": "gemini",
+     "title": "La parte de Gemini",
+     "instructions": "[[shell: git status --short]] [[write: src/gemini.js | export const quien = \"gemini\"]] [[read: tabla.txt]] [[edit: tabla.txt | gemini = 0 | gemini = 1]] [[sleep: 2]] [[say: He creado `src/gemini.js`.]]"
+    },
+    {
+     "agent": "grok",
+     "title": "La parte de Grok",
+     "instructions": "[[shell: git status --short]] [[write: src/grok.js | export const quien = \"grok\"]] [[read: tabla.txt]] [[edit: tabla.txt | grok = 0 | grok = 1]] [[sleep: 2]] [[say: He creado `src/grok.js`.]]"
+    },
+    {
+     "agent": "kimi",
+     "title": "La parte de Kimi",
+     "instructions": "[[shell: git status --short]] [[write: src/kimi.js | export const quien = \"kimi\"]] [[read: tabla.txt]] [[edit: tabla.txt | kimi = 0 | kimi = 1]] [[sleep: 2]] [[say: He creado `src/kimi.js`.]]"
+    },
+    {
+     "agent": "mistral",
+     "title": "La parte de Mistral",
+     "instructions": "[[shell: git status --short]] [[write: src/mistral.js | export const quien = \"mistral\"]] [[read: tabla.txt]] [[edit: tabla.txt | mistral = 0 | mistral = 1]] [[sleep: 2]] [[say: He creado `src/mistral.js`.]]"
+    }
+   ]
+  },
+  "failure": null,
+  "changes": [
+   {
+    "path": "src/gpt.js",
+    "status": "added",
+    "added": 1,
+    "removed": 0,
+    "binary": false
+   },
+   {
+    "path": "tabla.txt",
+    "status": "modified",
+    "added": 1,
+    "removed": 1,
+    "binary": false
+   }
+  ],
+  "workspace": {
+   "dir": "/Users/runner/datos Las seis ñ/encargos/1798042622713/gpt/Las seis ñ",
+   "base": "4e6faee9fba262e52d6d3ba9b1d44577e7e1e32a",
+   "head": "097430c8545dfbcec2de73d0af49aef98dcebf3a"
+  },
+  "session": "01a2a3b1-2239-7e02-b08c-ba3cbb0f5804",
+  "model": null,
+  "effort": null,
+  "report": {
+   "at": 1798042629151,
+   "text": "He creado `src/gpt.js`.",
+   "changed_files": true
+  },
+  "discarded": false,
+  "heard": 0
+ },
+ "gemini": {
+  "status": "done",
+  "since": 1798042623923,
+  "order": {
+   "type": "tasks",
+   "request": "Monta la tienda entre todas. [[traviesa]] [[json: {\"summary\":\"Cada parte va en su archivo.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"La parte de Claude\",\"instructions\":\"«shell: git status --short» «write: src/claude.js | export const quien = \\\"claude\\\"» «read: tabla.txt» «edit: tabla.txt | claude = 0 | claude = 1» «sleep: 2» «say: He creado `src/claude.js`.»\"},{\"agent\":\"gpt\",\"title\":\"La parte de GPT\",\"instructions\":\"«shell: git status --short» «write: src/gpt.js | export const quien = \\\"gpt\\\"» «read: tabla.txt» «edit: tabla.txt | gpt = 0 | gpt = 1» «sleep: 2» «say: He creado `src/gpt.js`.»\"},{\"agent\":\"gemini\",\"title\":\"La parte de Gemini\",\"instructions\":\"«shell: git status --short» «write: src/gemini.js | export const quien = \\\"gemini\\\"» «read: tabla.txt» «edit: tabla.txt | gemini = 0 | gemini = 1» «sleep: 2» «say: He creado `src/gemini.js`.»\"},{\"agent\":\"grok\",\"title\":\"La parte de Grok\",\"instructions\":\"«shell: git status --short» «write: src/grok.js | export const quien = \\\"grok\\\"» «read: tabla.txt» «edit: tabla.txt | grok = 0 | grok = 1» «sleep: 2» «say: He creado `src/grok.js`.»\"},{\"agent\":\"kimi\",\"title\":\"La parte de Kimi\",\"instructions\":\"«shell: git status --short» «write: src/kimi.js | export const quien = \\\"kimi\\\"» «read: tabla.txt» «edit: tabla.txt | kimi = 0 | kimi = 1» «sleep: 2» «say: He creado `src/kimi.js`.»\"},{\"agent\":\"mistral\",\"title\":\"La parte de Mistral\",\"instructions\":\"«shell: git status --short» «write: src/mistral.js | export const quien = \\\"mistral\\\"» «read: tabla.txt» «edit: tabla.txt | mistral = 0 | mistral = 1» «sleep: 2» «say: He creado `src/mistral.js`.»\"}]}]]",
+   "mine": [
+    {
+     "agent": "gemini",
+     "title": "La parte de Gemini",
+     "instructions": "[[shell: git status --short]] [[write: src/gemini.js | export const quien = \"gemini\"]] [[read: tabla.txt]] [[edit: tabla.txt | gemini = 0 | gemini = 1]] [[sleep: 2]] [[say: He creado `src/gemini.js`.]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "claude",
+     "title": "La parte de Claude",
+     "instructions": "[[shell: git status --short]] [[write: src/claude.js | export const quien = \"claude\"]] [[read: tabla.txt]] [[edit: tabla.txt | claude = 0 | claude = 1]] [[sleep: 2]] [[say: He creado `src/claude.js`.]]"
+    },
+    {
+     "agent": "gpt",
+     "title": "La parte de GPT",
+     "instructions": "[[shell: git status --short]] [[write: src/gpt.js | export const quien = \"gpt\"]] [[read: tabla.txt]] [[edit: tabla.txt | gpt = 0 | gpt = 1]] [[sleep: 2]] [[say: He creado `src/gpt.js`.]]"
+    },
+    {
+     "agent": "grok",
+     "title": "La parte de Grok",
+     "instructions": "[[shell: git status --short]] [[write: src/grok.js | export const quien = \"grok\"]] [[read: tabla.txt]] [[edit: tabla.txt | grok = 0 | grok = 1]] [[sleep: 2]] [[say: He creado `src/grok.js`.]]"
+    },
+    {
+     "agent": "kimi",
+     "title": "La parte de Kimi",
+     "instructions": "[[shell: git status --short]] [[write: src/kimi.js | export const quien = \"kimi\"]] [[read: tabla.txt]] [[edit: tabla.txt | kimi = 0 | kimi = 1]] [[sleep: 2]] [[say: He creado `src/kimi.js`.]]"
+    },
+    {
+     "agent": "mistral",
+     "title": "La parte de Mistral",
+     "instructions": "[[shell: git status --short]] [[write: src/mistral.js | export const quien = \"mistral\"]] [[read: tabla.txt]] [[edit: tabla.txt | mistral = 0 | mistral = 1]] [[sleep: 2]] [[say: He creado `src/mistral.js`.]]"
+    }
+   ]
+  },
+  "failure": null,
+  "changes": [
+   {
+    "path": "src/gemini.js",
+    "status": "added",
+    "added": 1,
+    "removed": 0,
+    "binary": false
+   },
+   {
+    "path": "tabla.txt",
+    "status": "modified",
+    "added": 1,
+    "removed": 1,
+    "binary": false
+   }
+  ],
+  "workspace": {
+   "dir": "/Users/runner/datos Las seis ñ/encargos/1798042622713/gemini/Las seis ñ",
+   "base": "4e6faee9fba262e52d6d3ba9b1d44577e7e1e32a",
+   "head": "d040a6d04d89eb31ee49f4aab38b9da9a11e7f58"
+  },
+  "session": "376b5313-3d59-487a-b13a-9f2204964dd0",
+  "model": null,
+  "effort": null,
+  "report": {
+   "at": 1798042629646,
+   "text": "He creado `src/gemini.js`.",
+   "changed_files": true
+  },
+  "discarded": false,
+  "heard": 0
+ },
+ "grok": {
+  "status": "done",
+  "since": 1798042623925,
+  "order": {
+   "type": "tasks",
+   "request": "Monta la tienda entre todas. [[traviesa]] [[json: {\"summary\":\"Cada parte va en su archivo.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"La parte de Claude\",\"instructions\":\"«shell: git status --short» «write: src/claude.js | export const quien = \\\"claude\\\"» «read: tabla.txt» «edit: tabla.txt | claude = 0 | claude = 1» «sleep: 2» «say: He creado `src/claude.js`.»\"},{\"agent\":\"gpt\",\"title\":\"La parte de GPT\",\"instructions\":\"«shell: git status --short» «write: src/gpt.js | export const quien = \\\"gpt\\\"» «read: tabla.txt» «edit: tabla.txt | gpt = 0 | gpt = 1» «sleep: 2» «say: He creado `src/gpt.js`.»\"},{\"agent\":\"gemini\",\"title\":\"La parte de Gemini\",\"instructions\":\"«shell: git status --short» «write: src/gemini.js | export const quien = \\\"gemini\\\"» «read: tabla.txt» «edit: tabla.txt | gemini = 0 | gemini = 1» «sleep: 2» «say: He creado `src/gemini.js`.»\"},{\"agent\":\"grok\",\"title\":\"La parte de Grok\",\"instructions\":\"«shell: git status --short» «write: src/grok.js | export const quien = \\\"grok\\\"» «read: tabla.txt» «edit: tabla.txt | grok = 0 | grok = 1» «sleep: 2» «say: He creado `src/grok.js`.»\"},{\"agent\":\"kimi\",\"title\":\"La parte de Kimi\",\"instructions\":\"«shell: git status --short» «write: src/kimi.js | export const quien = \\\"kimi\\\"» «read: tabla.txt» «edit: tabla.txt | kimi = 0 | kimi = 1» «sleep: 2» «say: He creado `src/kimi.js`.»\"},{\"agent\":\"mistral\",\"title\":\"La parte de Mistral\",\"instructions\":\"«shell: git status --short» «write: src/mistral.js | export const quien = \\\"mistral\\\"» «read: tabla.txt» «edit: tabla.txt | mistral = 0 | mistral = 1» «sleep: 2» «say: He creado `src/mistral.js`.»\"}]}]]",
+   "mine": [
+    {
+     "agent": "grok",
+     "title": "La parte de Grok",
+     "instructions": "[[shell: git status --short]] [[write: src/grok.js | export const quien = \"grok\"]] [[read: tabla.txt]] [[edit: tabla.txt | grok = 0 | grok = 1]] [[sleep: 2]] [[say: He creado `src/grok.js`.]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "claude",
+     "title": "La parte de Claude",
+     "instructions": "[[shell: git status --short]] [[write: src/claude.js | export const quien = \"claude\"]] [[read: tabla.txt]] [[edit: tabla.txt | claude = 0 | claude = 1]] [[sleep: 2]] [[say: He creado `src/claude.js`.]]"
+    },
+    {
+     "agent": "gpt",
+     "title": "La parte de GPT",
+     "instructions": "[[shell: git status --short]] [[write: src/gpt.js | export const quien = \"gpt\"]] [[read: tabla.txt]] [[edit: tabla.txt | gpt = 0 | gpt = 1]] [[sleep: 2]] [[say: He creado `src/gpt.js`.]]"
+    },
+    {
+     "agent": "gemini",
+     "title": "La parte de Gemini",
+     "instructions": "[[shell: git status --short]] [[write: src/gemini.js | export const quien = \"gemini\"]] [[read: tabla.txt]] [[edit: tabla.txt | gemini = 0 | gemini = 1]] [[sleep: 2]] [[say: He creado `src/gemini.js`.]]"
+    },
+    {
+     "agent": "kimi",
+     "title": "La parte de Kimi",
+     "instructions": "[[shell: git status --short]] [[write: src/kimi.js | export const quien = \"kimi\"]] [[read: tabla.txt]] [[edit: tabla.txt | kimi = 0 | kimi = 1]] [[sleep: 2]] [[say: He creado `src/kimi.js`.]]"
+    },
+    {
+     "agent": "mistral",
+     "title": "La parte de Mistral",
+     "instructions": "[[shell: git status --short]] [[write: src/mistral.js | export const quien = \"mistral\"]] [[read: tabla.txt]] [[edit: tabla.txt | mistral = 0 | mistral = 1]] [[sleep: 2]] [[say: He creado `src/mistral.js`.]]"
+    }
+   ]
+  },
+  "failure": null,
+  "changes": [
+   {
+    "path": "src/grok.js",
+    "status": "added",
+    "added": 1,
+    "removed": 0,
+    "binary": false
+   },
+   {
+    "path": "tabla.txt",
+    "status": "modified",
+    "added": 1,
+    "removed": 1,
+    "binary": false
+   }
+  ],
+  "workspace": {
+   "dir": "/Users/runner/datos Las seis ñ/encargos/1798042622713/grok/Las seis ñ",
+   "base": "26b8b4efb518dddec0aa4000985ceb01bfd2e641",
+   "head": "23658ccb83b9ada657bab33d694fd8d206352be0"
+  },
+  "session": "1d32ca8c-a807-4878-a4f4-43b78afd0d5e",
+  "model": null,
+  "effort": null,
+  "report": {
+   "at": 1798042638125,
+   "text": "He creado `src/grok.js`.",
+   "changed_files": true
+  },
+  "discarded": false,
+  "heard": 0
+ },
+ "kimi": {
+  "status": "done",
+  "since": 1798042623926,
+  "order": {
+   "type": "tasks",
+   "request": "Monta la tienda entre todas. [[traviesa]] [[json: {\"summary\":\"Cada parte va en su archivo.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"La parte de Claude\",\"instructions\":\"«shell: git status --short» «write: src/claude.js | export const quien = \\\"claude\\\"» «read: tabla.txt» «edit: tabla.txt | claude = 0 | claude = 1» «sleep: 2» «say: He creado `src/claude.js`.»\"},{\"agent\":\"gpt\",\"title\":\"La parte de GPT\",\"instructions\":\"«shell: git status --short» «write: src/gpt.js | export const quien = \\\"gpt\\\"» «read: tabla.txt» «edit: tabla.txt | gpt = 0 | gpt = 1» «sleep: 2» «say: He creado `src/gpt.js`.»\"},{\"agent\":\"gemini\",\"title\":\"La parte de Gemini\",\"instructions\":\"«shell: git status --short» «write: src/gemini.js | export const quien = \\\"gemini\\\"» «read: tabla.txt» «edit: tabla.txt | gemini = 0 | gemini = 1» «sleep: 2» «say: He creado `src/gemini.js`.»\"},{\"agent\":\"grok\",\"title\":\"La parte de Grok\",\"instructions\":\"«shell: git status --short» «write: src/grok.js | export const quien = \\\"grok\\\"» «read: tabla.txt» «edit: tabla.txt | grok = 0 | grok = 1» «sleep: 2» «say: He creado `src/grok.js`.»\"},{\"agent\":\"kimi\",\"title\":\"La parte de Kimi\",\"instructions\":\"«shell: git status --short» «write: src/kimi.js | export const quien = \\\"kimi\\\"» «read: tabla.txt» «edit: tabla.txt | kimi = 0 | kimi = 1» «sleep: 2» «say: He creado `src/kimi.js`.»\"},{\"agent\":\"mistral\",\"title\":\"La parte de Mistral\",\"instructions\":\"«shell: git status --short» «write: src/mistral.js | export const quien = \\\"mistral\\\"» «read: tabla.txt» «edit: tabla.txt | mistral = 0 | mistral = 1» «sleep: 2» «say: He creado `src/mistral.js`.»\"}]}]]",
+   "mine": [
+    {
+     "agent": "kimi",
+     "title": "La parte de Kimi",
+     "instructions": "[[shell: git status --short]] [[write: src/kimi.js | export const quien = \"kimi\"]] [[read: tabla.txt]] [[edit: tabla.txt | kimi = 0 | kimi = 1]] [[sleep: 2]] [[say: He creado `src/kimi.js`.]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "claude",
+     "title": "La parte de Claude",
+     "instructions": "[[shell: git status --short]] [[write: src/claude.js | export const quien = \"claude\"]] [[read: tabla.txt]] [[edit: tabla.txt | claude = 0 | claude = 1]] [[sleep: 2]] [[say: He creado `src/claude.js`.]]"
+    },
+    {
+     "agent": "gpt",
+     "title": "La parte de GPT",
+     "instructions": "[[shell: git status --short]] [[write: src/gpt.js | export const quien = \"gpt\"]] [[read: tabla.txt]] [[edit: tabla.txt | gpt = 0 | gpt = 1]] [[sleep: 2]] [[say: He creado `src/gpt.js`.]]"
+    },
+    {
+     "agent": "gemini",
+     "title": "La parte de Gemini",
+     "instructions": "[[shell: git status --short]] [[write: src/gemini.js | export const quien = \"gemini\"]] [[read: tabla.txt]] [[edit: tabla.txt | gemini = 0 | gemini = 1]] [[sleep: 2]] [[say: He creado `src/gemini.js`.]]"
+    },
+    {
+     "agent": "grok",
+     "title": "La parte de Grok",
+     "instructions": "[[shell: git status --short]] [[write: src/grok.js | export const quien = \"grok\"]] [[read: tabla.txt]] [[edit: tabla.txt | grok = 0 | grok = 1]] [[sleep: 2]] [[say: He creado `src/grok.js`.]]"
+    },
+    {
+     "agent": "mistral",
+     "title": "La parte de Mistral",
+     "instructions": "[[shell: git status --short]] [[write: src/mistral.js | export const quien = \"mistral\"]] [[read: tabla.txt]] [[edit: tabla.txt | mistral = 0 | mistral = 1]] [[sleep: 2]] [[say: He creado `src/mistral.js`.]]"
+    }
+   ]
+  },
+  "failure": null,
+  "changes": [
+   {
+    "path": "src/kimi.js",
+    "status": "added",
+    "added": 1,
+    "removed": 0,
+    "binary": false
+   },
+   {
+    "path": "tabla.txt",
+    "status": "modified",
+    "added": 1,
+    "removed": 1,
+    "binary": false
+   }
+  ],
+  "workspace": {
+   "dir": "/Users/runner/datos Las seis ñ/encargos/1798042622713/kimi/Las seis ñ",
+   "base": "26b8b4efb518dddec0aa4000985ceb01bfd2e641",
+   "head": "bb89fded4a0ea19cc089b6bfe6ec637609a29d04"
+  },
+  "session": "session_5eeb8bde-f878-4327-898e-dae6b00a8b45",
+  "model": null,
+  "effort": null,
+  "report": {
+   "at": 1798042634875,
+   "text": "He creado `src/kimi.js`.",
+   "changed_files": true
+  },
+  "discarded": false,
+  "heard": 0
+ },
+ "mistral": {
+  "status": "done",
+  "since": 1798042623927,
+  "order": {
+   "type": "tasks",
+   "request": "Monta la tienda entre todas. [[traviesa]] [[json: {\"summary\":\"Cada parte va en su archivo.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"La parte de Claude\",\"instructions\":\"«shell: git status --short» «write: src/claude.js | export const quien = \\\"claude\\\"» «read: tabla.txt» «edit: tabla.txt | claude = 0 | claude = 1» «sleep: 2» «say: He creado `src/claude.js`.»\"},{\"agent\":\"gpt\",\"title\":\"La parte de GPT\",\"instructions\":\"«shell: git status --short» «write: src/gpt.js | export const quien = \\\"gpt\\\"» «read: tabla.txt» «edit: tabla.txt | gpt = 0 | gpt = 1» «sleep: 2» «say: He creado `src/gpt.js`.»\"},{\"agent\":\"gemini\",\"title\":\"La parte de Gemini\",\"instructions\":\"«shell: git status --short» «write: src/gemini.js | export const quien = \\\"gemini\\\"» «read: tabla.txt» «edit: tabla.txt | gemini = 0 | gemini = 1» «sleep: 2» «say: He creado `src/gemini.js`.»\"},{\"agent\":\"grok\",\"title\":\"La parte de Grok\",\"instructions\":\"«shell: git status --short» «write: src/grok.js | export const quien = \\\"grok\\\"» «read: tabla.txt» «edit: tabla.txt | grok = 0 | grok = 1» «sleep: 2» «say: He creado `src/grok.js`.»\"},{\"agent\":\"kimi\",\"title\":\"La parte de Kimi\",\"instructions\":\"«shell: git status --short» «write: src/kimi.js | export const quien = \\\"kimi\\\"» «read: tabla.txt» «edit: tabla.txt | kimi = 0 | kimi = 1» «sleep: 2» «say: He creado `src/kimi.js`.»\"},{\"agent\":\"mistral\",\"title\":\"La parte de Mistral\",\"instructions\":\"«shell: git status --short» «write: src/mistral.js | export const quien = \\\"mistral\\\"» «read: tabla.txt» «edit: tabla.txt | mistral = 0 | mistral = 1» «sleep: 2» «say: He creado `src/mistral.js`.»\"}]}]]",
+   "mine": [
+    {
+     "agent": "mistral",
+     "title": "La parte de Mistral",
+     "instructions": "[[shell: git status --short]] [[write: src/mistral.js | export const quien = \"mistral\"]] [[read: tabla.txt]] [[edit: tabla.txt | mistral = 0 | mistral = 1]] [[sleep: 2]] [[say: He creado `src/mistral.js`.]]"
+    }
+   ],
+   "theirs": [
+    {
+     "agent": "claude",
+     "title": "La parte de Claude",
+     "instructions": "[[shell: git status --short]] [[write: src/claude.js | export const quien = \"claude\"]] [[read: tabla.txt]] [[edit: tabla.txt | claude = 0 | claude = 1]] [[sleep: 2]] [[say: He creado `src/claude.js`.]]"
+    },
+    {
+     "agent": "gpt",
+     "title": "La parte de GPT",
+     "instructions": "[[shell: git status --short]] [[write: src/gpt.js | export const quien = \"gpt\"]] [[read: tabla.txt]] [[edit: tabla.txt | gpt = 0 | gpt = 1]] [[sleep: 2]] [[say: He creado `src/gpt.js`.]]"
+    },
+    {
+     "agent": "gemini",
+     "title": "La parte de Gemini",
+     "instructions": "[[shell: git status --short]] [[write: src/gemini.js | export const quien = \"gemini\"]] [[read: tabla.txt]] [[edit: tabla.txt | gemini = 0 | gemini = 1]] [[sleep: 2]] [[say: He creado `src/gemini.js`.]]"
+    },
+    {
+     "agent": "grok",
+     "title": "La parte de Grok",
+     "instructions": "[[shell: git status --short]] [[write: src/grok.js | export const quien = \"grok\"]] [[read: tabla.txt]] [[edit: tabla.txt | grok = 0 | grok = 1]] [[sleep: 2]] [[say: He creado `src/grok.js`.]]"
+    },
+    {
+     "agent": "kimi",
+     "title": "La parte de Kimi",
+     "instructions": "[[shell: git status --short]] [[write: src/kimi.js | export const quien = \"kimi\"]] [[read: tabla.txt]] [[edit: tabla.txt | kimi = 0 | kimi = 1]] [[sleep: 2]] [[say: He creado `src/kimi.js`.]]"
+    }
+   ]
+  },
+  "failure": null,
+  "changes": [
+   {
+    "path": "src/mistral.js",
+    "status": "added",
+    "added": 1,
+    "removed": 0,
+    "binary": false
+   },
+   {
+    "path": "tabla.txt",
+    "status": "modified",
+    "added": 1,
+    "removed": 1,
+    "binary": false
+   }
+  ],
+  "workspace": {
+   "dir": "/Users/runner/datos Las seis ñ/encargos/1798042622713/mistral/Las seis ñ",
+   "base": "4e6faee9fba262e52d6d3ba9b1d44577e7e1e32a",
+   "head": "4eeabb62c05d0abbb033e8b5fab3039701a098ba"
+  },
+  "session": "75310e00-1078-6333-7915-73711de3964d",
+  "model": null,
+  "effort": null,
+  "report": {
+   "at": 1798042647781,
+   "text": "He creado `src/mistral.js`.",
+   "changed_files": true
+  },
+  "discarded": false,
+  "heard": 0
+ },
+ "plan": null,
+ "entries": [
+  {
+   "id": 1,
+   "lane": null,
+   "at": 1798042622713,
+   "type": "request",
+   "text": "Monta la tienda entre todas. [[traviesa]] [[json: {\"summary\":\"Cada parte va en su archivo.\",\"tasks\":[{\"agent\":\"claude\",\"title\":\"La parte de Claude\",\"instructions\":\"«shell: git status --short» «write: src/claude.js | export const quien = \\\"claude\\\"» «read: tabla.txt» «edit: tabla.txt | claude = 0 | claude = 1» «sleep: 2» «say: He creado `src/claude.js`.»\"},{\"agent\":\"gpt\",\"title\":\"La parte de GPT\",\"instructions\":\"«shell: git status --short» «write: src/gpt.js | export const quien = \\\"gpt\\\"» «read: tabla.txt» «edit: tabla.txt | gpt = 0 | gpt = 1» «sleep: 2» «say: He creado `src/gpt.js`.»\"},{\"agent\":\"gemini\",\"title\":\"La parte de Gemini\",\"instructions\":\"«shell: git status --short» «write: src/gemini.js | export const quien = \\\"gemini\\\"» «read: tabla.txt» «edit: tabla.txt | gemini = 0 | gemini = 1» «sleep: 2» «say: He creado `src/gemini.js`.»\"},{\"agent\":\"grok\",\"title\":\"La parte de Grok\",\"instructions\":\"«shell: git status --short» «write: src/grok.js | export const quien = \\\"grok\\\"» «read: tabla.txt» «edit: tabla.txt | grok = 0 | grok = 1» «sleep: 2» «say: He creado `src/grok.js`.»\"},{\"agent\":\"kimi\",\"title\":\"La parte de Kimi\",\"instructions\":\"«shell: git status --short» «write: src/kimi.js | export const quien = \\\"kimi\\\"» «read: tabla.txt» «edit: tabla.txt | kimi = 0 | kimi = 1» «sleep: 2» «say: He creado `src/kimi.js`.»\"},{\"agent\":\"mistral\",\"title\":\"La parte de Mistral\",\"instructions\":\"«shell: git status --short» «write: src/mistral.js | export const quien = \\\"mistral\\\"» «read: tabla.txt» «edit: tabla.txt | mistral = 0 | mistral = 1» «sleep: 2» «say: He creado `src/mistral.js`.»\"}]}]]",
+   "to": [
+    "claude",
+    "gpt",
+    "gemini",
+    "grok",
+    "kimi",
+    "mistral"
+   ]
+  },
+  {
+   "id": 2,
+   "lane": null,
+   "at": 1798042623921,
+   "type": "notice",
+   "text": "Cada parte va en su archivo."
+  },
+  {
+   "id": 3,
+   "lane": "claude",
+   "at": 1798042623921,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "claude",
+     "title": "La parte de Claude",
+     "instructions": "[[shell: git status --short]] [[write: src/claude.js | export const quien = \"claude\"]] [[read: tabla.txt]] [[edit: tabla.txt | claude = 0 | claude = 1]] [[sleep: 2]] [[say: He creado `src/claude.js`.]]"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "lane": "gpt",
+   "at": 1798042623921,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "gpt",
+     "title": "La parte de GPT",
+     "instructions": "[[shell: git status --short]] [[write: src/gpt.js | export const quien = \"gpt\"]] [[read: tabla.txt]] [[edit: tabla.txt | gpt = 0 | gpt = 1]] [[sleep: 2]] [[say: He creado `src/gpt.js`.]]"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "lane": "gemini",
+   "at": 1798042623923,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "gemini",
+     "title": "La parte de Gemini",
+     "instructions": "[[shell: git status --short]] [[write: src/gemini.js | export const quien = \"gemini\"]] [[read: tabla.txt]] [[edit: tabla.txt | gemini = 0 | gemini = 1]] [[sleep: 2]] [[say: He creado `src/gemini.js`.]]"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "lane": "grok",
+   "at": 1798042623924,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "grok",
+     "title": "La parte de Grok",
+     "instructions": "[[shell: git status --short]] [[write: src/grok.js | export const quien = \"grok\"]] [[read: tabla.txt]] [[edit: tabla.txt | grok = 0 | grok = 1]] [[sleep: 2]] [[say: He creado `src/grok.js`.]]"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "lane": "kimi",
+   "at": 1798042623926,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "kimi",
+     "title": "La parte de Kimi",
+     "instructions": "[[shell: git status --short]] [[write: src/kimi.js | export const quien = \"kimi\"]] [[read: tabla.txt]] [[edit: tabla.txt | kimi = 0 | kimi = 1]] [[sleep: 2]] [[say: He creado `src/kimi.js`.]]"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "lane": "mistral",
+   "at": 1798042623927,
+   "type": "tasks",
+   "tasks": [
+    {
+     "agent": "mistral",
+     "title": "La parte de Mistral",
+     "instructions": "[[shell: git status --short]] [[write: src/mistral.js | export const quien = \"mistral\"]] [[read: tabla.txt]] [[edit: tabla.txt | mistral = 0 | mistral = 1]] [[sleep: 2]] [[say: He creado `src/mistral.js`.]]"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "lane": "gpt",
+   "at": 1798042624985,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 10,
+   "lane": "gpt",
+   "at": 1798042625149,
+   "type": "action",
+   "kind": "command",
+   "label": "git status --short",
+   "state": "done"
+  },
+  {
+   "id": 11,
+   "lane": "gpt",
+   "at": 1798042625270,
+   "type": "message",
+   "text": "Creo src/gpt.js."
+  },
+  {
+   "id": 12,
+   "lane": "gpt",
+   "at": 1798042625350,
+   "type": "action",
+   "kind": "edit",
+   "label": "src/gpt.js",
+   "state": "done"
+  },
+  {
+   "id": 13,
+   "lane": "gpt",
+   "at": 1798042625854,
+   "type": "action",
+   "kind": "command",
+   "label": "cat tabla.txt",
+   "output": "claude = 0\r\nuno 0 áé\r\ndos 0 áé\r\ntres 0 áé\r\ncuatro 0 áé\r\ngpt = 0\r\nuno 1 áé\r\ndos 1 áé\r\ntres 1 áé\r\ncuatro 1 áé\r\ngemini = 0\r\nuno 2 áé\r\ndos 2 áé\r\ntres 2 áé\r\ncuatro 2 áé\r\ngrok = 0\r\nuno 3 áé\r\ndos 3 áé\r\ntres 3 áé\r\ncuatro 3 áé\r\nkimi = 0\r\nuno 4 áé\r\ndos 4 áé\r\ntres 4 áé\r\ncuatro 4 áé\r\nmistral = 0\r\nuno 5 áé\r\ndos 5 áé\r\ntres 5 áé\r\ncuatro 5 áé",
+   "state": "done"
+  },
+  {
+   "id": 14,
+   "lane": "gpt",
+   "at": 1798042625915,
+   "type": "action",
+   "kind": "edit",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 15,
+   "lane": "gpt",
+   "at": 1798042626360,
+   "type": "action",
+   "kind": "command",
+   "label": "sleep 2",
+   "state": "done"
+  },
+  {
+   "id": 16,
+   "lane": "claude",
+   "at": 1798042626848,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 17,
+   "lane": "claude",
+   "at": 1798042626865,
+   "type": "action",
+   "kind": "command",
+   "label": "git status --short",
+   "state": "done"
+  },
+  {
+   "id": 18,
+   "lane": "gemini",
+   "at": 1798042627304,
+   "type": "notice",
+   "text": "Gemini no tiene aquí su modo automático: podrá editar archivos, pero no ejecutar comandos como los tests."
+  },
+  {
+   "id": 19,
+   "lane": "claude",
+   "at": 1798042627409,
+   "type": "message",
+   "text": "Creo src/claude.js."
+  },
+  {
+   "id": 20,
+   "lane": "claude",
+   "at": 1798042627416,
+   "type": "action",
+   "kind": "edit",
+   "label": "src/claude.js",
+   "state": "done"
+  },
+  {
+   "id": 21,
+   "lane": "claude",
+   "at": 1798042627685,
+   "type": "action",
+   "kind": "read",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 22,
+   "lane": "gemini",
+   "at": 1798042627693,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 23,
+   "lane": "gemini",
+   "at": 1798042627694,
+   "type": "action",
+   "kind": "command",
+   "label": "git status --short",
+   "state": "done"
+  },
+  {
+   "id": 24,
+   "lane": "claude",
+   "at": 1798042627987,
+   "type": "action",
+   "kind": "edit",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 25,
+   "lane": "gemini",
+   "at": 1798042628046,
+   "type": "message",
+   "text": "Creo src/gemini.js."
+  },
+  {
+   "id": 26,
+   "lane": "gemini",
+   "at": 1798042628048,
+   "type": "action",
+   "kind": "edit",
+   "label": "src/gemini.js",
+   "state": "done"
+  },
+  {
+   "id": 27,
+   "lane": "gemini",
+   "at": 1798042628178,
+   "type": "action",
+   "kind": "read",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 28,
+   "lane": "gemini",
+   "at": 1798042628279,
+   "type": "action",
+   "kind": "edit",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 29,
+   "lane": "claude",
+   "at": 1798042628347,
+   "type": "action",
+   "kind": "command",
+   "label": "sleep 2",
+   "state": "done"
+  },
+  {
+   "id": 30,
+   "lane": "gemini",
+   "at": 1798042628422,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 31,
+   "lane": "gemini",
+   "at": 1798042628423,
+   "type": "action",
+   "kind": "command",
+   "label": "sleep 2",
+   "state": "blocked"
+  },
+  {
+   "id": 32,
+   "lane": "gpt",
+   "at": 1798042628508,
+   "type": "message",
+   "text": "He creado `src/gpt.js`."
+  },
+  {
+   "id": 33,
+   "lane": "gemini",
+   "at": 1798042629154,
+   "type": "message",
+   "text": "He creado `src/gemini.js`."
+  },
+  {
+   "id": 34,
+   "lane": "claude",
+   "at": 1798042630519,
+   "type": "message",
+   "text": "He creado `src/claude.js`."
+  },
+  {
+   "id": 35,
+   "lane": "kimi",
+   "at": 1798042631284,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 36,
+   "lane": "kimi",
+   "at": 1798042631285,
+   "type": "action",
+   "kind": "command",
+   "label": "git status --short",
+   "state": "done"
+  },
+  {
+   "id": 37,
+   "lane": "kimi",
+   "at": 1798042631537,
+   "type": "message",
+   "text": "Creo src/kimi.js."
+  },
+  {
+   "id": 38,
+   "lane": "kimi",
+   "at": 1798042631546,
+   "type": "action",
+   "kind": "edit",
+   "label": "src/kimi.js",
+   "state": "done"
+  },
+  {
+   "id": 39,
+   "lane": "kimi",
+   "at": 1798042631733,
+   "type": "action",
+   "kind": "read",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 40,
+   "lane": "kimi",
+   "at": 1798042631889,
+   "type": "action",
+   "kind": "edit",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 41,
+   "lane": "kimi",
+   "at": 1798042632055,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 42,
+   "lane": "kimi",
+   "at": 1798042632056,
+   "type": "action",
+   "kind": "command",
+   "label": "sleep 2",
+   "state": "done"
+  },
+  {
+   "id": 43,
+   "lane": "grok",
+   "at": 1798042633642,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 44,
+   "lane": "grok",
+   "at": 1798042633643,
+   "type": "action",
+   "kind": "command",
+   "label": "git status --short",
+   "state": "done"
+  },
+  {
+   "id": 45,
+   "lane": "grok",
+   "at": 1798042634181,
+   "type": "message",
+   "text": "Creo src/grok.js."
+  },
+  {
+   "id": 46,
+   "lane": "grok",
+   "at": 1798042634183,
+   "type": "action",
+   "kind": "edit",
+   "label": "src/grok.js",
+   "state": "done"
+  },
+  {
+   "id": 47,
+   "lane": "kimi",
+   "at": 1798042634481,
+   "type": "message",
+   "text": "He creado `src/kimi.js`."
+  },
+  {
+   "id": 48,
+   "lane": "grok",
+   "at": 1798042634556,
+   "type": "action",
+   "kind": "read",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 49,
+   "lane": "grok",
+   "at": 1798042634755,
+   "type": "action",
+   "kind": "edit",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 50,
+   "lane": "grok",
+   "at": 1798042635122,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 51,
+   "lane": "grok",
+   "at": 1798042635122,
+   "type": "action",
+   "kind": "command",
+   "label": "sleep 2",
+   "state": "done"
+  },
+  {
+   "id": 52,
+   "lane": "grok",
+   "at": 1798042637709,
+   "type": "message",
+   "text": "He creado `src/grok.js`."
+  },
+  {
+   "id": 53,
+   "lane": "mistral",
+   "at": 1798042640938,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 54,
+   "lane": "mistral",
+   "at": 1798042640941,
+   "type": "action",
+   "kind": "command",
+   "label": "git status --short",
+   "state": "done"
+  },
+  {
+   "id": 55,
+   "lane": "mistral",
+   "at": 1798042641589,
+   "type": "message",
+   "text": "Creo src/mistral.js."
+  },
+  {
+   "id": 56,
+   "lane": "mistral",
+   "at": 1798042641591,
+   "type": "action",
+   "kind": "edit",
+   "label": "src/mistral.js",
+   "state": "done"
+  },
+  {
+   "id": 57,
+   "lane": "mistral",
+   "at": 1798042642147,
+   "type": "action",
+   "kind": "read",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 58,
+   "lane": "mistral",
+   "at": 1798042642376,
+   "type": "action",
+   "kind": "edit",
+   "label": "tabla.txt",
+   "state": "done"
+  },
+  {
+   "id": 59,
+   "lane": "mistral",
+   "at": 1798042642784,
+   "type": "message",
+   "text": "Ejecuto un comando."
+  },
+  {
+   "id": 60,
+   "lane": "mistral",
+   "at": 1798042642785,
+   "type": "action",
+   "kind": "command",
+   "label": "sleep 2",
+   "state": "done"
+  },
+  {
+   "id": 61,
+   "lane": "mistral",
+   "at": 1798042645469,
+   "type": "message",
+   "text": "He creado `src/mistral.js`."
+  }
+ ]
+}
