@@ -1,0 +1,31 @@
+
+██████████████████░░
+██████████████████░░
+████  ██████  ████░░
+████    ██    ████░░
+████          ████░░
+████  ██  ██  ████░░
+██      ██      ██░░
+██████████████████░░
+██████████████████░░
+
+Starting Mistral Vibe installation...
+
+[0;34m[INFO][0m Detected macOS platform
+[0;34m[INFO][0m uv is not installed
+[0;34m[INFO][0m Installing uv 0.11.26 using the official Astral installer...
+downloading uv 0.11.26 aarch64-apple-darwin
+installing to /Users/runner/.local/bin
+  uv
+  uvx
+everything's installed!
+[0;32m[SUCCESS][0m uv installed successfully
+[0;34m[INFO][0m Installing mistral-vibe from GitHub repository using uv...
+[0;32m[SUCCESS][0m Mistral Vibe installed successfully! (commands: vibe, vibe-acp)
+[0;32m[SUCCESS][0m Installation completed successfully!
+
+You can now run vibe with:
+  vibe
+
+Or for ACP mode:
+  vibe-acp

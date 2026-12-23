@@ -1,0 +1,12 @@
+1a89178d98b022bbeacb1995820de33a1dcc66cb45d10e2bd66dec4437e5fff9  /tmp/p/publicado.dmg
+0.4.0
+x86_64 arm64
+/tmp/p/publicada/Unified.app: valid on disk
+/tmp/p/publicada/Unified.app: satisfies its Designated Requirement
+Identifier=dev.unified.desktop
+Signature=adhoc
+proceso: 14975
+Code Type:       ARM64
+abierto
+modelos.json
+✓ se abre
