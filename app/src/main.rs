@@ -46,9 +46,11 @@ fn main() {
                 Ok(engine) => {
                     app.manage(engine);
                     let config = &app.config().app.windows[0];
-                    let _window = WebviewWindowBuilder::from_config(app, config)?.build()?;
+                    let window = WebviewWindowBuilder::from_config(app, config)?.build()?;
                     #[cfg(target_os = "linux")]
-                    reload_after_crash(&_window)?;
+                    reload_after_crash(&window)?;
+                    #[cfg(not(target_os = "linux"))]
+                    window.set_focus()?;
                 }
                 Err(e) => fatal(&handle, &format!("{e:#}")),
             }
