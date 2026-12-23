@@ -1,0 +1,205 @@
+name: Prueba
+
+on:
+  push:
+    branches: [prueba-instaladores]
+
+permissions:
+  contents: write
+
+env:
+  TAURI: "@tauri-apps/cli@2.13.1"
+
+# En el mensaje: [windows] o [mac]; [fases: seis fuera] para no hacerlas todas; [solo actualizar] para no pasar el recorrido.
+jobs:
+  # La mitad pública de la clave que hay en el secreto, para ponerla en la app. De la privada no sale nada de aquí.
+  clave:
+    if: contains(github.event.head_commit.message, '[clave]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sacar la mitad pública
+        env:
+          CLAVE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$CLAVE" ] || { echo "::error::El secreto no está"; exit 1; }
+          sudo apt-get update -q > /dev/null; sudo apt-get install -yq minisign > /dev/null
+          mkdir "$RUNNER_TEMP/privada" "$RUNNER_TEMP/publica"; tr -d '[:space:]' <<< "$CLAVE" | base64 --decode > "$RUNNER_TEMP/privada/clave"
+          echo "" | minisign -R -f -s "$RUNNER_TEMP/privada/clave" -p "$RUNNER_TEMP/publica/publica.txt" > /dev/null; rm -r "$RUNNER_TEMP/privada"
+          cd "$RUNNER_TEMP/publica" && ls && cat publica.txt && git init -q -b prueba-resultados-clave && git add publica.txt && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "La mitad pública"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-clave
+
+  windows:
+    if: contains(github.event.head_commit.message, '[windows]')
+    runs-on: windows-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MENSAJE: ${{ github.event.head_commit.message }}
+      SOLO: ${{ contains(github.event.head_commit.message, '[solo actualizar]') }}
+      RESULTADOS: C:\p\r
+    steps:
+      - uses: actions/checkout@v7
+      - name: Preparar
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force C:\p\r | Out-Null
+          Copy-Item -Recurse .prueba C:\p\prueba; Copy-Item ui\text.js C:\p\prueba\; Copy-Item core\tests\ia-de-prueba.sh C:\p\prueba\
+          Get-ChildItem .prueba\*.cmd | ForEach-Object { Get-Content $_.FullName | Set-Content -Encoding ascii "C:\p\$($_.Name)" }   # con los finales de linea de Windows, que cmd los necesita
+          if ($env:MENSAJE -match '\[fases: ([a-z ]+)\]') { "set FASES=$($Matches[1])" | Set-Content -Encoding ascii C:\p\opciones.cmd }
+      - name: La clave de firmar, con el mismo comando que da el README
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          function Start-Process { "  (abre el navegador en: $args)" }
+          irm "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/.github/clave.ps1" | iex
+          $clave = "$env:USERPROFILE\Documents\Unified\clave-de-firma.key"; $una = Get-Content -Raw $clave
+          "en el portapapeles: $((Get-Clipboard -Raw) -eq $una)"; Get-ChildItem (Split-Path $clave) | Select-Object Name,Length | Format-Table -HideTableHeaders
+          irm "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/.github/clave.ps1" | iex > $null
+          "al repetirlo, la misma: $((Get-Content -Raw $clave) -eq $una)"; "restos: $((Get-ChildItem $env:TEMP -Filter 'unified-clave-*' | Measure-Object).Count)"
+          if ((Get-Clipboard -Raw) -ne $una) { throw 'no es la misma' }
+          # Y desde cero, con los guiones prohibidos, que es como viene un Windows normal.
+          Remove-Item -Recurse (Split-Path $clave); $orden = "function Start-Process { '  (abre el navegador en: ' + `$args + ')' }; 'politica: ' + (Get-ExecutionPolicy); irm 'https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/.github/clave.ps1' | iex"
+          powershell -NoProfile -ExecutionPolicy Restricted -Command $orden
+          "con los guiones prohibidos: $((Test-Path $clave) -and (Get-Content -Raw $clave) -ne $una -and (Get-Clipboard -Raw) -eq (Get-Content -Raw $clave))"
+          if (-not (Test-Path $clave)) { throw 'no se ha creado' }
+      - name: Pruebas del motor
+        run: time cargo test -p unified-core 2>&1 | tee /c/p/r/pruebas.txt
+      - name: Los instaladores de dos versiones, como en Instaladores
+        run: |
+          publica=$(cat "$USERPROFILE/Documents/Unified/clave-de-firma.key.pub"); cd app
+          for v in 0.3.99 0.4.0; do
+            time npx --yes "$TAURI" build --config "{\"version\":\"$v\",\"plugins\":{\"updater\":{\"pubkey\":\"$publica\"}}}" 2>&1 | tail -n 5; cp ../target/release/bundle/nsis/*_${v}_*.exe /c/p/$v.exe
+          done
+          cp /c/p/0.4.0.exe /c/p/instalador.exe; ls -la /c/p/*.exe | tee /c/p/r/instalador.txt
+      - name: Una versión publicada, y otra con un byte cambiado
+        run: |
+          mkdir -p /c/p/version/{bien,tocada} && cd /c/p/version && cp ../0.4.0.exe bien/Unified-windows.exe
+          TAURI_SIGNING_PRIVATE_KEY=$(cat "$USERPROFILE/Documents/Unified/clave-de-firma.key") npx --yes "$TAURI" signer sign --password "" --app-version 0.4.0 bien/Unified-windows.exe | tail -n 3
+          python -c "b=bytearray(open('bien/Unified-windows.exe','rb').read()); b[len(b)//2]^=1; open('tocada/Unified-windows.exe','wb').write(b)"
+          git init -q -b prueba-resultados-windows && git config core.autocrlf false && git config user.name prueba && git config user.email prueba@localhost
+          git add -A && git commit -qm "Los paquetes" && c=$(git rev-parse HEAD)
+          for x in bien tocada; do jq -n --rawfile s bien/Unified-windows.exe.sig --rawfile n $GITHUB_WORKSPACE/NOVEDADES.md --arg u "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$c/$x/Unified-windows.exe" '{version: "0.4.0", notes: ($n | gsub("\r"; "") | split("## 0.4.0\n")[1] | split("\n## ")[0]), pub_date: "2026-12-23T12:00:00Z", platforms: {"windows-x86_64": {url: $u, signature: $s}}}' > $x/latest.json; done
+          git add -A && git commit -qm "Lo que mira Unified" && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
+          d="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git rev-parse HEAD)"; echo "BIEN=$d/bien/latest.json" >> "$GITHUB_ENV"; echo "TOCADA=$d/tocada/latest.json" >> "$GITHUB_ENV"
+          curl -sI "$d/bien/latest.json" | head -3
+      - name: Actualizarse, de la vieja a la nueva
+        shell: powershell
+        run: |
+          "set BIEN=$env:BIEN", "set TOCADA=$env:TOCADA" | Set-Content -Encoding ascii C:\p\direcciones.cmd
+          & .prueba\persona.ps1 C:\p\actualiza.cmd 8 otra; exit $LASTEXITCODE
+      - name: Que la nueva quede delante de las demás ventanas
+        if: always()
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .prueba\delante.ps1 $env:BIEN | Tee-Object C:\p\delante.txt; $codigo = $LASTEXITCODE
+          Get-Content C:\p\delante.txt | Set-Content -Encoding utf8 C:\p\r\delante.txt; exit $codigo
+      - name: Lo que ha pasado al actualizarse, sin esperar al resto
+        if: always()
+        run: |
+          rm -rf /c/p/ya; cp -r /c/p/r /c/p/ya; cd /c/p/ya && rm -rf .git && git init -q -b prueba-resultados-actualiza && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-actualiza
+      - name: Programas de las IA, como usuario corriente
+        if: always() && env.SOLO != 'true'
+        shell: powershell
+        run: |
+          & .prueba\persona.ps1 C:\p\programas.cmd 10; exit 0   # lo que lanza otro usuario muere al acabar el paso: aqui hay que esperar
+      - name: Recorrido como usuario corriente
+        if: always() && env.SOLO != 'true'
+        shell: powershell
+        run: |
+          & .prueba\persona.ps1 C:\p\recorrido.cmd 20; $codigo = $LASTEXITCODE
+          Copy-Item C:\p\salida-*.txt C:\p\r\ -ErrorAction SilentlyContinue
+          exit $codigo
+      - name: Resultados
+        if: always()
+        run: |
+          cd /c/p/r && git init -q -b prueba-resultados-windows && git -c core.autocrlf=false add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-windows
+
+  mac:
+    if: contains(github.event.head_commit.message, '[mac]')
+    name: ${{ matrix.sistema }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: ${{ fromJSON(contains(github.event.head_commit.message, '[solo intel]') && '["macos-26-intel"]' || contains(github.event.head_commit.message, '[solo arm]') && '["macos-latest"]' || '["macos-latest", "macos-26-intel"]') }}
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RESULTADOS: /tmp/p/r
+      RAMA: prueba-resultados-${{ matrix.sistema }}
+      SOLO: ${{ contains(github.event.head_commit.message, '[solo actualizar]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Programas de las IA, en segundo plano
+        run: |
+          mkdir -p /tmp/p/r && cp ui/text.js core/tests/ia-de-prueba.sh .prueba/
+          [ "$SOLO" = true ] || (A_LA_VEZ=1 nohup node .prueba/programas.js /tmp/p/r > /tmp/p/salida-programas.txt 2>&1; echo listo > /tmp/p/fin-programas.txt) > /dev/null 2>&1 &
+      - name: Pruebas del motor
+        run: time cargo test -p unified-core --no-fail-fast 2>&1 | tee /tmp/p/r/pruebas.txt
+      - name: Los instaladores de dos versiones, como en Instaladores
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin; npx --yes "$TAURI" signer generate --ci --write-keys /tmp/p/clave.key > /dev/null; cd app
+          for v in 0.3.99 0.4.0; do
+            time npx --yes "$TAURI" build --target universal-apple-darwin --bundles app,dmg --config "{\"version\":\"$v\",\"plugins\":{\"updater\":{\"pubkey\":\"$(cat /tmp/p/clave.key.pub)\"}}}" 2>&1 | tail -n 5
+            mkdir -p /tmp/p/$v; cp ../target/universal-apple-darwin/release/bundle/dmg/*.dmg /tmp/p/$v/; (cd ../target/universal-apple-darwin/release/bundle/macos && ls && COPYFILE_DISABLE=1 tar -czf /tmp/p/$v/Unified-mac.app.tar.gz Unified.app); rm ../target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          done
+          ls -la /tmp/p/0.*; git -C .. status --short
+      - name: Una versión publicada, y otra con un byte cambiado
+        run: |
+          mkdir -p /tmp/p/version/{bien,tocada} && cd /tmp/p/version && cp /tmp/p/0.4.0/Unified-mac.app.tar.gz bien/
+          TAURI_SIGNING_PRIVATE_KEY=$(cat /tmp/p/clave.key) npx --yes "$TAURI" signer sign --password "" --app-version 0.4.0 bien/Unified-mac.app.tar.gz | tail -n 3
+          python3 -c "b=bytearray(open('bien/Unified-mac.app.tar.gz','rb').read()); b[len(b)//2]^=1; open('tocada/Unified-mac.app.tar.gz','wb').write(b)"
+          git init -q -b "$RAMA" && git config user.name prueba && git config user.email prueba@localhost
+          git add -A && git commit -qm "Los paquetes" && c=$(git rev-parse HEAD)
+          for x in bien tocada; do jq -n --rawfile s bien/Unified-mac.app.tar.gz.sig --rawfile n $GITHUB_WORKSPACE/NOVEDADES.md --arg u "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$c/$x/Unified-mac.app.tar.gz" '{url: $u, signature: $s} as $p | {version: "0.4.0", notes: ($n | gsub("\r"; "") | split("## 0.4.0\n")[1] | split("\n## ")[0]), pub_date: "2026-12-23T12:00:00Z", platforms: {"darwin-aarch64": $p, "darwin-x86_64": $p}}' > $x/latest.json; done
+          git add -A && git commit -qm "Lo que mira Unified" && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$RAMA"
+          d="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git rev-parse HEAD)"; echo "BIEN=$d/bien/latest.json" >> "$GITHUB_ENV"; echo "TOCADA=$d/tocada/latest.json" >> "$GITHUB_ENV"
+          curl -sI "$d/bien/latest.json" | head -3
+      - name: Instalar la vieja
+        run: |
+          {
+            killall Dock   # en los de Intel aparece parado: ni la fecha del Calendario
+            hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/p/0.3.99/*.dmg; ls -la /tmp/dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
+            lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app
+            sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu; du -sh /Applications/Unified.app; spctl --assess -vv /Applications/Unified.app || true   # sin firma de Apple, dice que no
+          } 2>&1 | tee /tmp/p/r/instalado.txt
+      - name: Actualizarse, de la vieja a la nueva
+        run: node .prueba/actualiza-mac.js "$BIEN" "$TOCADA" 2>&1 | tee /tmp/p/r/actualiza.txt
+      # El del último ensayo de publicar, que se hace en un Mac con Intel: también tiene que valer en uno con chip de Apple.
+      - name: El instalador que saldría publicado, abierto aquí
+        if: always()
+        run: |
+          {
+            curl -fsSL -o /tmp/p/publicado.dmg "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/prueba-resultados-ensayo/Unified-mac.dmg"; shasum -a 256 /tmp/p/publicado.dmg
+            hdiutil attach -quiet -mountpoint /tmp/dmg2 /tmp/p/publicado.dmg; mkdir -p /tmp/p/publicada; cp -R /tmp/dmg2/Unified.app /tmp/p/publicada/; hdiutil detach -quiet /tmp/dmg2
+            app=/tmp/p/publicada/Unified.app; plutil -extract CFBundleShortVersionString raw $app/Contents/Info.plist; lipo -archs $app/Contents/MacOS/unified
+            codesign --verify --deep --strict --verbose=2 $app; codesign -dvv $app 2>&1 | grep -i 'signature\|^identifier'
+            open -n $app --env UNIFIED_HOME=/tmp/p/datos-publicada; sleep 9; pid=$(pgrep -f "$app/Contents/MacOS/unified" || true); echo "proceso: $pid"; screencapture -x /tmp/p/r/publicada.png
+            if [ -z "$pid" ]; then echo "✗ no se abre"; exit 1; fi
+            vmmap "$pid" 2>/dev/null | grep 'Code Type' || true; ls /tmp/p/datos-publicada; kill "$pid"; sleep 2; echo "✓ se abre"
+          } 2>&1 | tee /tmp/p/r/publicada.txt
+      - name: Lo que ha pasado al actualizarse, sin esperar al resto
+        if: always()
+        run: |
+          cp -R /tmp/p/r /tmp/p/ya; cd /tmp/p/ya && rm -rf .git && git init -q -b "$RAMA-actualiza" && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$RAMA-actualiza"
+      # Con la app ya actualizada, no con una recién instalada.
+      - name: Recorrido
+        if: always() && env.SOLO != 'true'
+        run: PROGRAMAS=/tmp/p/fin-programas.txt node .prueba/mac.js 2>&1 | tee /tmp/p/r/recorrido.txt
+      - name: Resultados
+        if: always()
+        run: |
+          cp /tmp/p/salida-programas.txt /tmp/p/r/ && cat /tmp/p/salida-programas.txt; cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/p/r/ 2>/dev/null || true
+          cd /tmp/p/r && git init -q -b "$RAMA" && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$RAMA"
