@@ -23,8 +23,6 @@ Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia
 
 ## Instalarla
 
-> La 0.4.0 está a punto de publicarse y, hasta entonces, los enlaces de aquí abajo no funcionan. Mientras tanto, la 0.3.0 está en la [rama de descargas](https://github.com/arnauuuuuu/unified/tree/descargas).
-
 Descarga el instalador de tu sistema:
 
 - **Windows 10 y 11:** [Unified-windows.exe](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-windows.exe). No pide permisos de administrador. Como no lleva un certificado de los que Windows conoce, avisa de que ha protegido tu PC: pulsa «Más información» y «Ejecutar de todas formas».
