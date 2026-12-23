@@ -1,0 +1,33 @@
+   0.4 s  macOS 26.7.3 · instalada: 0.3.99 · System Integrity Protection status: disabled.
+  12.4 s     pulsado con el teclado
+  16.6 s  ✓ un paquete cambiado por el camino no se instala (ver u2-tocada)
+  24.4 s  ✓ con Escape se deja para luego (ver u3-luego)
+  26.8 s  ✓ un encargo hecho antes de actualizar
+  38.8 s     pulsado con el teclado
+  39.0 s     a los 2.6 s: versión y procesos: 0.4.0 3682
+  39.1 s  ✓ instalada: 0.4.0
+  39.2 s  ✓ se cierra y se vuelve a abrir sola: 2.8 s en total
+  44.5 s     ventanas: 1, true · delante: unified
+  44.7 s  ✓ hay una sola ventana
+  44.8 s  ✓ y queda delante
+  44.9 s  ✓ en el Dock hay un solo icono de Unified (antes: true; ahora: true)
+  45.0 s  ✓ la app nueva está entera: /Applications/Unified.app: satisfies its Designated Requirement
+  45.0 s     drwxr-xr-x  3 runner  staff  96 Dec 23 16:09 /Applications/Unified.app · x86_64 arm64 · atributos: ninguno
+  45.0 s     en Aplicaciones: Unified.app · temporales: ninguno
+  47.5 s  ✓ el encargo de antes sigue ahí
+  48.7 s  ✓ y se cierra con normalidad
+  50.3 s     en el Dock, con Unified cerrada: false
+  56.7 s     en el Dock, al abrirla otra vez: true
+  56.7 s  ✓ al abrirla otra vez (ver u9-despues) no avisa de nada
+  71.1 s     pulsado con el teclado
+  76.4 s  ✓ abierta desde el instalador, explica cómo arreglarlo (ver u11-desde-el-instalador)
+  86.8 s     pulsado con el teclado
+  90.5 s     ventanas del diálogo: Untitled · dentro: AXImage, AXStaticText, AXStaticText, AXStaticText, AXTextField, AXTextField, AXButton, AXButton, missing value, Unified, Unified wants to make changes., Enter your password to allow this., missing value, missing value, Cancel, OK
+  90.8 s     el botón: button Cancel of window Untitled of application process SecurityAgent
+  96.0 s     Escape: hecho
+ 101.3 s     cerrando a quien la pide: hecho
+ 106.4 s     se ha quitado con cerrando a quien la pide
+ 108.0 s  ✓ si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)
+ 109.2 s  ✓ y se cierra con normalidad
+ 109.3 s  se queda instalada la 0.4.0
+todo bien
