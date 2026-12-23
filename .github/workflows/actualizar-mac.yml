@@ -1,0 +1,82 @@
+name: Actualizar en Mac
+on: { push: { branches: [prueba-instaladores] } }
+permissions: { contents: write }
+env: { TAURI: "@tauri-apps/cli@2.13.1", GH_TOKEN: "${{ github.token }}" }
+defaults: { run: { shell: bash } }
+jobs:
+  # Se hacen una vez y se prueban las mismas en todos, como pasará con las publicadas.
+  dos-versiones:
+    if: contains(github.event.head_commit.message, '[act mac]') && !contains(github.event.head_commit.message, '[paquetes ')
+    runs-on: ${{ contains(github.event.head_commit.message, '[haz intel]') && 'macos-26-intel' || 'macos-15' }}
+    timeout-minutes: 60
+    outputs: { donde: "${{ steps.sube.outputs.donde }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          mkdir -p /tmp/p; rustup target add x86_64-apple-darwin aarch64-apple-darwin; npx --yes "$TAURI" signer generate --ci --write-keys /tmp/p/clave.key > /dev/null; cd app
+          for v in 0.3.99 0.4.0; do
+            time npx --yes "$TAURI" build --target universal-apple-darwin --bundles app,dmg --config "{\"version\":\"$v\",\"plugins\":{\"updater\":{\"pubkey\":\"$(cat /tmp/p/clave.key.pub)\"}}}" 2>&1 | tail -n 5
+            mkdir -p /tmp/p/$v; mv ../target/universal-apple-darwin/release/bundle/dmg/*.dmg /tmp/p/$v/Unified.dmg; (cd ../target/universal-apple-darwin/release/bundle/macos && COPYFILE_DISABLE=1 tar -czf /tmp/p/$v/Unified-mac.app.tar.gz Unified.app)
+          done
+          ls -la /tmp/p/0.*
+      - id: sube
+        run: |
+          mkdir -p /tmp/p/version/{bien,tocada} && cd /tmp/p/version && cp /tmp/p/0.4.0/Unified-mac.app.tar.gz bien/ && cp /tmp/p/0.3.99/Unified.dmg vieja.dmg
+          TAURI_SIGNING_PRIVATE_KEY=$(cat /tmp/p/clave.key) npx --yes "$TAURI" signer sign --password "" --app-version 0.4.0 bien/Unified-mac.app.tar.gz | tail -n 3
+          python3 -c "b=bytearray(open('bien/Unified-mac.app.tar.gz','rb').read()); b[len(b)//2]^=1; open('tocada/Unified-mac.app.tar.gz','wb').write(b)"
+          git init -q -b r && git config user.name prueba && git config user.email prueba@localhost && git add -A && git commit -qm "Los paquetes" && c=$(git rev-parse HEAD)
+          for x in bien tocada; do jq -n --rawfile s bien/Unified-mac.app.tar.gz.sig --rawfile n $GITHUB_WORKSPACE/NOVEDADES.md --arg u "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$c/$x/Unified-mac.app.tar.gz" '{url: $u, signature: $s} as $p | {version: "0.4.0", notes: ($n | gsub("\r"; "") | split("## 0.4.0\n")[1] | split("\n## ")[0]), pub_date: "2026-12-23T12:00:00Z", platforms: {"darwin-aarch64": $p, "darwin-x86_64": $p}}' > $x/latest.json; done
+          git add -A && git commit -qm "Lo que mira Unified" && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" r:prueba-resultados-mac
+          echo "donde=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  en:
+    needs: dos-versiones
+    # [paquetes <commit de prueba-resultados-mac>]: con los de otra vez, sin compilarlos de nuevo.
+    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[act mac]') && (needs.dos-versiones.result == 'success' || contains(github.event.head_commit.message, '[paquetes ')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: ${{ fromJSON(contains(github.event.head_commit.message, '[solo arm]') && '["macos-15","macos-latest"]' || contains(github.event.head_commit.message, '[solo intel]') && '["macos-26-intel"]' || contains(github.event.head_commit.message, '[solo 15]') && '["macos-15"]' || '["macos-15","macos-26-intel","macos-latest"]') }}
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 45
+    env: { DONDE: "${{ needs.dos-versiones.outputs.donde }}", RESULTADOS: /tmp/p/r, VIEJA_DMG: /tmp/p/vieja.dmg, SISTEMA: "${{ matrix.sistema }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - env: { MENSAJE: "${{ github.event.head_commit.message }}" }
+        run: |
+          re='\[paquetes ([0-9a-f]{40})\]'; if [[ "$MENSAJE" =~ $re ]]; then echo "DONDE=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/${BASH_REMATCH[1]}" >> "$GITHUB_ENV"; fi
+      - name: Programas de las IA, en segundo plano
+        run: |
+          mkdir -p /tmp/p/r && cp ui/text.js core/tests/ia-de-prueba.sh .prueba/
+          (A_LA_VEZ=1 nohup node .prueba/programas.js /tmp/p/r > /tmp/p/salida-programas.txt 2>&1; echo listo > /tmp/p/fin-programas.txt) > /dev/null 2>&1 &
+      - name: Instalar la vieja
+        run: |
+          curl -fsSL -o /tmp/p/vieja.dmg "$DONDE/vieja.dmg"; killall Dock
+          {
+            hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/p/vieja.dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
+            lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app; sw_vers -productVersion; sysctl -n machdep.cpu.brand_string
+          } 2>&1 | tee /tmp/p/r/instalado.txt
+      - name: Actualizarse, de la vieja a la nueva
+        run: node .prueba/actualiza-mac.js "$DONDE/bien/latest.json" "$DONDE/tocada/latest.json" 2>&1 | tee /tmp/p/r/actualiza.txt
+      # El del último ensayo de publicar, que se hace en un Mac con Intel: también tiene que valer en uno con chip de Apple.
+      - name: El instalador que saldría publicado, abierto aquí
+        if: always()
+        run: |
+          {
+            curl -fsSL -o /tmp/p/publicado.dmg "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/prueba-resultados-ensayo/Unified-mac.dmg"; shasum -a 256 /tmp/p/publicado.dmg
+            hdiutil attach -quiet -mountpoint /tmp/dmg2 /tmp/p/publicado.dmg; mkdir -p /tmp/p/publicada; cp -R /tmp/dmg2/Unified.app /tmp/p/publicada/; hdiutil detach -quiet /tmp/dmg2
+            app=/tmp/p/publicada/Unified.app; plutil -extract CFBundleShortVersionString raw $app/Contents/Info.plist; lipo -archs $app/Contents/MacOS/unified
+            codesign --verify --deep --strict --verbose=2 $app; codesign -dvv $app 2>&1 | grep -i 'signature\|^identifier'
+            open -n $app --env UNIFIED_HOME=/tmp/p/datos-publicada; sleep 9; pid=$(pgrep -f "$app/Contents/MacOS/unified" || true); echo "proceso: $pid"; screencapture -x /tmp/p/r/publicada.png
+            if [ -z "$pid" ]; then echo "✗ no se abre"; exit 1; fi
+            vmmap "$pid" 2>/dev/null | grep 'Code Type' || true; ls /tmp/p/datos-publicada; kill "$pid"; sleep 2; echo "✓ se abre"
+          } 2>&1 | tee /tmp/p/r/publicada.txt
+      # Lo de antes, ya guardado: el recorrido es largo.
+      - if: always()
+        run: .prueba/guarda.sh "act${{ github.run_number }}-$SISTEMA"
+      - name: Recorrido
+        if: always()
+        run: PROGRAMAS=/tmp/p/fin-programas.txt node .prueba/mac.js 2>&1 | tee /tmp/p/r/recorrido.txt
+      - if: always()
+        run: |
+          cat /tmp/p/salida-programas.txt | tee /tmp/p/r/salida-programas.txt; cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/p/r/ 2>/dev/null || true
+          .prueba/guarda.sh "act${{ github.run_number }}-$SISTEMA"

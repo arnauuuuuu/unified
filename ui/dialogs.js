@@ -1,0 +1,230 @@
+import { html, useEffect, useLayoutEffect, useRef, useState } from "./vendor/preact.js";
+import { api } from "./api.js";
+import { Icon } from "./icons.js";
+import { Model } from "./model.js";
+import { AGENTS, NAME, SETUP, plural } from "./text.js";
+
+/** Con `locked` no se puede cerrar. */
+export function Dialog({ title, onClose, wide, locked, actions, children }) {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    ref.current.showModal();
+    // Al propio diálogo, y no a su primer botón: un Intro de más no pulsa nada.
+    ref.current.focus();
+  }, []);
+  const onBackdrop = (event) => event.target === ref.current && !locked && ref.current.close();
+  const onCancel = (event) => locked && event.preventDefault();
+  return html`
+    <dialog ref=${ref} class=${wide ? "wide" : ""} aria-label=${title} onClose=${onClose} onCancel=${onCancel} onMouseDown=${onBackdrop}>
+      <div class="sheet">
+        <header>
+          <h2>${title}</h2>
+          ${actions}
+          ${!locked && html`<button class="quiet" aria-label="Cerrar" onClick=${() => ref.current.close()}>${Icon.close}</button>`}
+        </header>
+        ${children}
+      </div>
+    </dialog>
+  `;
+}
+
+export function Confirm({ title, text, action, onConfirm, onClose }) {
+  return html`
+    <${Dialog} title=${title} onClose=${onClose}>
+      <p>${text}</p>
+      <div class="buttons end">
+        <button onClick=${onClose}>Cancelar</button>
+        <button class="danger" onClick=${() => (onClose(), onConfirm())}>${action}</button>
+      </div>
+    <//>
+  `;
+}
+
+const STATUS = { added: "nuevo", deleted: "borrado", renamed: "movido", modified: "" };
+
+/** Cambios de una IA, archivo por archivo. */
+export function Diff({ title, load, actions, onClose }) {
+  const [files, setFiles] = useState();
+  const [error, setError] = useState();
+  useEffect(() => void load().then(setFiles, (e) => setError(String(e))), []);
+  const body = useRef();
+  const jump = (index) => body.current.children[index].scrollIntoView({ block: "start" });
+  return html`
+    <${Dialog} title=${title} onClose=${onClose} wide actions=${files?.length > 0 && actions}>
+      ${error && html`<p class="notice">${error}</p>`}
+      ${!files && !error && html`<p class="notice">Cargando los cambios…</p>`}
+      ${files?.length === 0 && html`<p class="notice">No hay cambios.</p>`}
+      ${files?.length > 0 && html`<div class="diff">
+        <nav aria-label="Archivos">
+          ${files.map(
+            (file, index) => html`<button class="quiet" title=${file.path} onClick=${() => jump(index)}>
+              <span class="path">${file.path}</span><${Count} ...${file} />
+            </button>`,
+          )}
+        </nav>
+        <div class="files" ref=${body} tabindex="0">${files.map((file) => html`<${File} ...${file} />`)}</div>
+      </div>`}
+    <//>
+  `;
+}
+
+const Count = ({ added, removed, binary }) =>
+  !binary && html`<span class="count"><span class="added">+${added}</span> <span class="removed">−${removed}</span></span>`;
+
+function File({ path, old_path, status, added, removed, binary, lines, truncated }) {
+  const word = STATUS[status];
+  return html`
+    <section class="file">
+      <h3>
+        <span class="path">${old_path ? `${old_path} → ${path}` : path}</span>
+        ${word && html`<span class="tag">${word}</span>`}
+        <${Count} ...${{ added, removed, binary }} />
+      </h3>
+      ${binary && html`<p class="notice">No es texto o es muy grande: no se puede enseñar aquí.</p>`}
+      ${!binary && !lines.length && html`<p class="notice">Sin cambios en el contenido.</p>`}
+      <div class="lines">
+        ${lines.map((line) =>
+          line.kind === "@"
+            ? html`<div class="hunk">${line.text}</div>`
+            : html`<div class=${line.kind === "+" ? "plus" : line.kind === "-" ? "minus" : ""}>
+                <span class="n">${line.old}</span><span class="n">${line.new}</span><span class="code">${line.kind} ${line.text}</span>
+              </div>`,
+        )}
+      </div>
+      ${truncated && html`<p class="notice">El cambio sigue, pero es demasiado largo para enseñarlo entero.</p>`}
+    </section>
+  `;
+}
+
+const toLines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+
+export function Settings({ settings, tools, models, about, onSave, onClose }) {
+  const [draft, setDraft] = useState(settings);
+  const [lists, setLists] = useState({ copy: settings.copy.join("\n"), link: settings.link.join("\n") });
+  const set = (patch) => setDraft((old) => ({ ...old, ...patch }));
+  const setAgent = (agent, patch) => setDraft((old) => ({ ...old, [agent]: { ...old[agent], ...patch } }));
+  const { team } = draft;
+  const toggle = (agent) =>
+    set({ team: AGENTS.filter((other) => (other === agent ? !team.includes(agent) : team.includes(other))) });
+  const submit = async (event) => {
+    event.preventDefault();
+    if (await onSave({ ...draft, copy: toLines(lists.copy), link: toLines(lists.link) })) onClose();
+  };
+  const agentFields = (agent) => html`
+    <fieldset class=${agent} key=${agent}>
+      <legend>${NAME[agent]}</legend>
+      ${SETUP[agent].guard && html`<p>${SETUP[agent].guard}</p>`}
+      <label>
+        Se le da mejor
+        <textarea rows="4" value=${draft[agent].strengths} onInput=${(e) => setAgent(agent, { strengths: e.target.value })} />
+      </label>
+      ${models[agent]?.list.length
+        ? html`<${Model} ...${{ agent, models: models[agent] }} chosen=${draft[agent]} onChange=${(change) => setAgent(agent, change)} />`
+        : html`<label>
+            Modelo
+            <input value=${draft[agent].model ?? ""} placeholder="El que tengas puesto en ${SETUP[agent].program}" spellcheck="false"
+              onInput=${(e) => setAgent(agent, { model: e.target.value.trim() || null })} />
+          </label>`}
+      <label>
+        Ruta del programa
+        <input value=${draft[agent].program ?? ""} placeholder=${tools?.[agent].program ?? "Se busca sola"} spellcheck="false"
+          onInput=${(e) => setAgent(agent, { program: e.target.value.trim() || null })} />
+      </label>
+    </fieldset>
+  `;
+  return html`
+    <${Dialog} title="Ajustes" onClose=${onClose}>
+      <form onSubmit=${submit}>
+        <fieldset>
+          <legend>Tus IA</legend>
+          <p>Marca las que tengas. Cada una trabaja con tu cuenta y gasta del uso de tu plan.</p>
+          <div class="chips">
+            ${AGENTS.map(
+              (agent) => html`<label class=${agent}>
+                <input type="checkbox" checked=${team.includes(agent)} disabled=${team.length === 1 && team[0] === agent} onChange=${() => toggle(agent)} />
+                <span>${NAME[agent]}</span>
+              </label>`,
+            )}
+          </div>
+        </fieldset>
+        <div class="pair">${team.map(agentFields)}</div>
+        ${team.length > 1 &&
+        html`<fieldset>
+          <legend>Reparto</legend>
+          <label class="inline">
+            Lo propone
+            <select value=${team.includes(draft.planner) ? draft.planner : team[0]} onChange=${(e) => set({ planner: e.target.value })}>
+              ${team.map((agent) => html`<option value=${agent}>${NAME[agent]}</option>`)}
+            </select>
+          </label>
+          <label class="inline">
+            <input type="checkbox" checked=${draft.confirm_plan} onChange=${(e) => set({ confirm_plan: e.target.checked })} />
+            Enseñármelo antes de empezar
+          </label>
+          <${LocalAi} local=${draft.local} onChange=${(local) => set({ local })} />
+        </fieldset>`}
+        <fieldset>
+          <legend>Lo que git ignora</legend>
+          <p>Cada IA trabaja en una copia de tu proyecto, y lo que git ignora no se copia. Esto sí llega, uno por línea:</p>
+          <div class="pair">
+            <label>
+              Archivos que se copian
+              <textarea rows="3" spellcheck="false" value=${lists.copy} onInput=${(e) => setLists({ ...lists, copy: e.target.value })} />
+            </label>
+            <label>
+              Carpetas que se comparten
+              <textarea rows="3" spellcheck="false" value=${lists.link} onInput=${(e) => setLists({ ...lists, link: e.target.value })} />
+            </label>
+          </div>
+        </fieldset>
+        ${about}
+        <div class="buttons end">
+          <button type="button" onClick=${onClose}>Cancelar</button>
+          <button class="primary">Guardar</button>
+        </div>
+      </form>
+    <//>
+  `;
+}
+
+/** Quién dice si merece la pena repartir: quien reparte o, sin gastar uso, una IA de casa. */
+function LocalAi({ local, onChange }) {
+  const [url, setUrl] = useState(null);
+  const [found, setFound] = useState();
+  useEffect(() => {
+    let current = true;
+    setFound(undefined);
+    // Con un respiro, para no preguntar a cada letra que se escribe.
+    const timer = setTimeout(() => api.localModels(url).then((models) => current && setFound(models)), url === null ? 0 : 500);
+    return () => ((current = false), clearTimeout(timer));
+  }, [url]);
+
+  const id = (one) => `${one.model} ${one.url}`;
+  const models = found ?? [];
+  const all = local && !models.some((one) => id(one) === id(local)) ? [local, ...models] : models;
+  const pick = (event) => onChange(all.find((one) => id(one) === event.target.value) ?? null);
+  const hint = !found
+    ? "Buscando…"
+    : url && !models.length
+      ? "En esa dirección no contesta nadie."
+      : models.length || local
+        ? "Lo dice sin gastar uso de ninguna cuenta. Si no contesta, lo dice quien reparte."
+        : "También puede decirlo una IA de tu ordenador, sin gastar uso: abre Ollama o LM Studio con algún modelo.";
+  return html`
+    <div class="local">
+      <label class="inline">
+        Si merece la pena repartir, lo dice
+        <select value=${local ? id(local) : ""} onChange=${pick}>
+          <option value="">Quien reparte</option>
+          ${all.map((one) => html`<option value=${id(one)}>${one.model}, en ${one.url.includes("127.0.0.1") ? "este ordenador" : one.url.split("://").pop()}</option>`)}
+        </select>
+        ${url === null && html`<button type="button" class="link" onClick=${() => setUrl("")}>Está en otro ordenador</button>`}
+      </label>
+      ${url !== null && html`<label class="inline">
+        Su dirección
+        <input value=${url} placeholder="192.168.1.20:11434" spellcheck="false" onInput=${(e) => setUrl(e.target.value.trim())} />
+      </label>`}
+      <p>${hint}</p>
+    </div>
+  `;
+}
