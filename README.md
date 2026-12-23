@@ -41,7 +41,7 @@ Fedora:
 sudo dnf install "$(xdg-user-dir DOWNLOAD)"/Unified-linux.rpm
 ```
 
-Esto es solo la primera vez. Cuando haya [una versión nueva](NOVEDADES.md), Unified te lo dice al abrirse: pulsas «Actualizar», la instala y se vuelve a abrir. En Linux, tu sistema te pide la contraseña.
+Esto es solo la primera vez. Cuando haya [una versión nueva](NOVEDADES.md), Unified te lo dice al abrirse: pulsas «Actualizar», la instala y se vuelve a abrir. En Linux, tu sistema te pide la contraseña. En Mac, puede que te vuelva a preguntar si dejas que Unified entre en tus carpetas: sin un certificado de Apple, la toma por una app nueva.
 
 Unified necesita [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`; en Linux se instala con ella) y el programa oficial de cada IA que quieras usar, con la sesión iniciada. Si falta algo, la propia ventana te lleva paso a paso: qué abrir, qué comando copiar y qué te va a preguntar cada programa.
 
@@ -111,9 +111,9 @@ Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la v
 
 La versión 0.4.0 avisa cuando hay otra y se actualiza sola.
 
-Está probada con las seis a la vez, y también actualizándose, en Ubuntu 26.04 y 24.04, en Debian 13 y 12 y en Fedora 44. En Windows (Server 2025, con la misma base que Windows 11) y en un Mac con chip de Apple (macOS 26) lo está la 0.3.0; falta ver ahí cómo se actualiza.
+Está probada con las seis a la vez, y también actualizándose, en Windows (Server 2025, con la misma base que Windows 11), en Mac con chip de Apple y con Intel (macOS 26 y 15), en Ubuntu 26.04 y 24.04, en Debian 13 y 12 y en Fedora 44.
 
-Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.11.0 y Mistral Vibe 3.2.9. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10, Mac con Intel y tarjetas NVIDIA en Linux.
+Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.11.0 y Mistral Vibe 3.2.9. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10, tarjetas NVIDIA en Linux y actualizarse en un Mac con la protección de integridad del sistema puesta, que es lo normal: los de las pruebas la llevan quitada.
 
 Lo que conviene saber:
 
