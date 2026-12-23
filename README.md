@@ -23,7 +23,7 @@ Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia
 
 ## Instalarla
 
-Descarga el instalador de la [última versión](https://github.com/arnauuuuuu/unified/releases/latest):
+Descarga el instalador de tu sistema de la [rama de descargas](https://github.com/arnauuuuuu/unified/tree/descargas):
 
 - **Windows 10 y 11:** el `.exe`. No pide permisos de administrador. Como no está firmado, Windows avisa de que lo ha protegido: pulsa «Más información» y «Ejecutar de todas formas».
 - **Mac** (macOS 13 o posterior, con chip de Apple o Intel): el `.dmg`. Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: cierra el aviso sin tirarla a la papelera, ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
@@ -139,7 +139,7 @@ cargo test --workspace
 
 Para añadir otra IA cuyo programa hable ACP, empieza por `Agent` en `core/src/agent.rs`: el compilador te lleva por casi todo lo demás. En la ventana, su nombre, cómo se instala y su color están en `ui/text.js` y `ui/app.css`.
 
-Para publicar una versión, cambia `version` en `Cargo.toml`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows, Mac y Linux y los deja en [Releases](https://github.com/arnauuuuuu/unified/releases). Mientras el repositorio sea privado, cada vez gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 10 de Windows, 3 de Mac y otros tantos de Linux, entre 0,30 y 0,45 dólares de los que incluye tu plan.
+Para publicar una versión, cambia `version` en `Cargo.toml`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows, Mac y Linux y, si salen todos, los publica en [Releases](https://github.com/arnauuuuuu/unified/releases). Mientras el repositorio sea privado, cada vez gasta minutos de [GitHub Actions](https://docs.github.com/en/billing/reference/actions-runner-pricing): unos 10 de Windows, 3 de Mac y otros tantos de Linux, entre 0,30 y 0,45 dólares de los que incluye tu plan.
 
 También puedes hacerlos en tu ordenador, que no gasta nada. Con [Node.js](https://nodejs.org) a mano, cada sistema hace el suyo; el de Linux vale en sistemas iguales o más nuevos que el tuyo:
 

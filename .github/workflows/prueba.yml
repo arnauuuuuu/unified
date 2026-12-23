@@ -74,7 +74,7 @@ jobs:
       - name: Programas de las IA, en segundo plano
         run: |
           mkdir -p /tmp/p/r && cp ui/text.js .prueba/
-          (nohup node .prueba/programas.js /tmp/p/r > /tmp/p/salida-programas.txt 2>&1; echo listo > /tmp/p/fin-programas.txt) > /dev/null 2>&1 &
+          (A_LA_VEZ=1 nohup node .prueba/programas.js /tmp/p/r > /tmp/p/salida-programas.txt 2>&1; echo listo > /tmp/p/fin-programas.txt) > /dev/null 2>&1 &
       - name: Pruebas
         if: env.MISMO != 'true'
         run: time cargo test -p unified-core --no-fail-fast 2>&1 | tee /tmp/p/r/pruebas.txt
@@ -96,13 +96,12 @@ jobs:
             plutil -p /Applications/Unified.app/Contents/Info.plist | grep -i version
             sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu; xattr /Applications/Unified.app; du -sh /Applications/Unified.app; spctl --assess -vv /Applications/Unified.app || true   # sin firma de Apple, dice que no
           } 2>&1 | tee /tmp/p/r/instalado.txt
-          for i in $(seq 240); do [ -f /tmp/p/fin-programas.txt ] && break; sleep 1; done; cp /tmp/p/salida-programas.txt /tmp/p/r/; cat /tmp/p/salida-programas.txt
       - name: Recorrido
         if: always()
-        run: node .prueba/mac.js 2>&1 | tee /tmp/p/r/recorrido.txt
+        run: PROGRAMAS=/tmp/p/fin-programas.txt node .prueba/mac.js 2>&1 | tee /tmp/p/r/recorrido.txt
       - name: Resultados
         if: always()
         run: |
-          cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/p/r/ 2>/dev/null || true; tar czf /tmp/p/r/mock-log.tgz -C /tmp/p mock-log 2>/dev/null || true
+          cp /tmp/p/salida-programas.txt /tmp/p/r/ && cat /tmp/p/salida-programas.txt; cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/p/r/ 2>/dev/null || true; tar czf /tmp/p/r/mock-log.tgz -C /tmp/p mock-log 2>/dev/null || true
           cd /tmp/p/r && git init -q -b prueba-resultados-mac && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Resultado"
           git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prueba-resultados-mac

@@ -39,32 +39,30 @@ const quit = async () => { if (pid()) spawnSync('kill', ['-9', String(pid())]); 
 const clickAt = (right, bottom) => { const [x, y, w, h] = `${ui('get position of window 1')}, ${ui('get size of window 1')}`.split(', ').map(Number); return clickOn([x + w - right, y + h - bottom]); };
 const clickOn = (at) => {
   run('osascript', '-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics'); const p = $.CGPointMake(${at}); for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, type, p, $.kCGMouseButtonLeft)); delay(0.1); }`); return at; };
-// Los botones y desplegables de la página, con el nombre que lee VoiceOver: { role, name, value, at }.
-const controls = () => ui('set out to ""', 'repeat with e in (entire contents of window 1)', 'try', 'set r to role of e', 'if r is "AXPopUpButton" or r is "AXButton" then', 'set d to ""', 'set t to ""', 'set v to ""', 'try', 'set d to (description of e) as text', 'end try', 'try', 'set t to (title of e) as text', 'end try', 'try', 'set v to (value of e) as text', 'end try',
-  'set {x, y} to position of e', 'set {w, h} to size of e', 'set out to out & r & tab & d & tab & t & tab & v & tab & x & tab & y & tab & w & tab & h & linefeed', 'end if', 'end try', 'end repeat', 'return out').split('\n').map((l) => l.split('\t')).filter((c) => c.length === 8).map(([role, d, t, value, x, y, w, h]) => ({ role, name: [d, t].filter((s) => s && s !== 'missing value').join(' '), value, at: [Math.round(+x + w / 2), Math.round(+y + h / 2)] }));
+// Lo mismo, desde la de arriba a la izquierda. La página no se puede leer desde fuera en estos Mac: se prueba en varios sitios hasta que hace efecto.
+const clickFrom = (left, top) => { const [x, y] = ui('get position of window 1').split(', ').map(Number); return clickOn([x + left, y + top]); };
+const press = async (what, places, worked) => { for (const place of places) { const at = clickFrom(...place); const done = await worked(); log(`   pulsa en ${at}: ${done ? 'sí' : 'no'}`); if (done) return; } throw new Error(`no acierto con ${what}`); };
 /** Con qué trabaja cada una, según se lo ha dicho su programa a Unified. */
 const known = (p) => Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(`${p.data}/modelos.json`, 'utf8'))).filter(([, m]) => m).map(([a, m]) => [a, (m.models ?? m).own]).filter(([, own]) => own));
-const learnt = async (p, who) => { const t = Date.now(); await until('sabe con qué modelo trabajan', () => who.every((a) => known(p)[a]), 120000).catch((e) => { throw new Error(`${e.message} (${Object.keys(known(p))})`); }); const own = known(p); log(`   sus modelos, a los ${((Date.now() - t) / 1000).toFixed(1)} s de abrirse: ${who.map((a) => `${a}: ${own[a].name} ${own[a].effort ?? '-'}`).join(' · ')}`); return own; };
-const LOG = path.join(R, '..', 'mock-log');
+const learnt = async (p, who) => { const t = Date.now(); await until('sabe con qué modelo trabajan', () => who.every((a) => known(p)[a]), 60000).catch((e) => { throw new Error(`${e.message} (${Object.keys(known(p))})`); }); const own = known(p); log(`   sus modelos, a los ${((Date.now() - t) / 1000).toFixed(1)} s de abrirse: ${who.map((a) => `${a}: ${own[a].name} ${own[a].effort ?? '-'}`).join(' · ')}`); return own; };
+const LOG = path.join(R, '..', 'mock-log'); // Medido en las fotos de estos Mac: 1024 x 768 y la ventana desde el borde del menú
+const GUIA = [[703, 254], [692, 254], [714, 254], [703, 275], [692, 275], [714, 275], [703, 264], [703, 244]], MODELO = [[250, 76], [240, 72], [262, 80], [250, 84], [250, 66]];
 const phases = {
-  async guia() {   // Sin los programas: lo que explica, y que lo que se copia es lo que hay que pegar en la terminal
-    const three = ['grok', 'kimi', 'mistral'], p = project('Proyectos', 'Sin nada', { team: three, ...Object.fromEntries(three.map((a) => [a, { program: '/no/está/programa' }])) });
-    try {
-      await launch(p); await sleep(1200); shot('g1-guia'); let seen = []; try { seen = controls().filter((c) => c.name.startsWith('Copiar')); } catch (e) { log(`sin leer la página: ${e.message.slice(0, 300)}`); } log(`botones de copiar: ${seen.map((c) => c.at).join(' · ')}`);
-      const got = []; for (const c of seen) { clickOn(c.at); await sleep(600); got.push(run('pbpaste')); } log(`copiado:\n            ${got.join('\n            ')}`); shot('g2-copiado');
-      const text = fs.readFileSync(path.join(__dirname, 'text.js'), 'utf8'); for (const order of got) assert(order && text.includes(order), `no es de la guía: ${order}`); assert(new Set(got).size === got.length && got.length, 'no ha copiado cada uno lo suyo'); ok('sin instalar, explica cómo, y «Copiar» deja la orden en el portapapeles del Mac');
-    } finally { await quit(); }
+  async guia() {   // Sin el programa: lo que explica, y que lo que se copia es lo que hay que pegar en la terminal
+    const p = project('Proyectos', 'Sin nada', { team: ['grok'], grok: { program: '/no/está/programa' } });
+    await launch(p); shot('g1-guia'); spawnSync('pbcopy', { input: 'nada' });
+    await press('«Copiar»', GUIA, async () => { await sleep(500); return run('pbpaste') !== 'nada'; }); shot('g2-copiado'); const got = run('pbpaste'); log(`copiado: ${got}`);
+    assert(/^curl .+ \| (ba)?sh$/.test(got) && fs.readFileSync(path.join(__dirname, 'text.js'), 'utf8').includes(got), 'no es la orden de la guía'); ok('sin instalar, explica cómo, y «Copiar» deja la orden en el portapapeles del Mac');
   },
   async modelos() {
     const p = project('Proyectos', 'Con otro modelo'), settings = () => JSON.parse(fs.readFileSync(`${p.data}/ajustes.json`, 'utf8')).claude ?? {};
     try {
-      await launch(p); await learnt(p, ['claude', 'gpt']); await sleep(1200); shot('m1-etiquetas'); let seen = []; try { seen = controls(); } catch (e) { log(`sin leer la página: ${e.message.slice(0, 300)}`); }
-      log(`lo que lee VoiceOver: ${seen.map((c) => `${c.role.slice(2)} «${c.name}» ${c.value} ${c.at}`).join(' · ')}`); const pick = seen.find((c) => c.name.startsWith('Modelo de Claude'));
-      if (pick) clickOn(pick.at); else log(`a ojo: ${clickAt(1280 - 372, 820 - 29)}`); await sleep(1200); shot('m2-lista'); ui('key code 125'); ui('key code 125'); await sleep(300); shot('m3-lista'); ui('key code 36'); await sleep(900); shot('m4-elegido');
+      await launch(p); await learnt(p, ['claude', 'gpt']); await sleep(1200); shot('m1-etiquetas'); let n = 0;
+      await press('el modelo de Claude', MODELO, async () => { n++; await sleep(1200); shot(`m2-lista-${n}`); ui('key code 125'); ui('key code 125'); await sleep(300); shot(`m3-lista-${n}`); ui('key code 36'); await sleep(900); return settings().model; }); shot('m4-elegido');
       await until('se guarda', () => settings().model, 5000); log(`elegido: ${settings().model}`); ok('con el ratón se abre la lista de modelos del Mac, y se elige otro'); const chosen = settings().model;
       await send(p, `Hola. ${`[[json: ${JSON.stringify({ summary: 'Saludar.', tasks: ['claude', 'gpt'].map((agent) => ({ agent, title: 'Saludar', instructions: 'marca-mac «say: Hecho.»' })) })}]]`}`); await until('acaban', () => p.status() === 'done done', 90000); await sleep(500); shot('m5-hecho');
       const got = six.asked(LOG, 'marca-mac'); log(`piden: claude ${six.told(got.claude)} · gpt ${six.told(got.gpt)}`); assert.equal(settings().model, chosen, 'al escribir ha cambiado el modelo'); assert(got.claude.model.includes(chosen), 'no trabaja con el elegido'); ok('se escribe el mensaje sin pulsar en ningún otro sitio, y trabaja con el que se ha elegido');
-    } finally { keep(p, 'modelos'); await quit(); }
+    } finally { keep(p, 'modelos'); }
   },
   async bienvenida() {
     const dir = path.join(HOME, 'Proyectos', 'Elegida á'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${dir}/hola.txt`, 'hola\n');
@@ -75,7 +73,7 @@ const phases = {
       ui('keystroke "g" using {command down, shift down}'); await sleep(1000); spawnSync('pbcopy', { input: dir, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }); ui('keystroke "a" using command down', 'keystroke "v" using command down'); await sleep(900); shot('0-dialogo-2');
       ui('key code 36'); await sleep(1200); ui('key code 36'); await sleep(1500); shot('0-elegida');
       const settings = JSON.parse(fs.readFileSync(`${HOME}/.unified/ajustes.json`, 'utf8')); assert.equal(path.normalize(settings.last_project).normalize('NFC'), dir.normalize('NFC')); ok('elige la carpeta con el diálogo del Mac');
-    } finally { await quit(); six.signIn(HOME); }
+    } finally {}
   },
   async trabajo() {
     const p = project('Proyectos', 'Mi tienda ñ');
@@ -90,7 +88,7 @@ const phases = {
       await until('trabajan las dos', () => p.status() === 'working working'); ok('trabajan a la vez'); for (const n of ['', 'b', 'c', 'd', 'e']) { await sleep(n ? 250 : 800); shot(`3${n}-trabajando`); }
       await until('acaban', () => p.status() === 'done done').catch((e) => { throw new Error(`${e.message} (${p.status()})`); }); await sleep(600); shot('4-terminado'); ok('acaban');
       const copies = run('find', `${p.data}/encargos`, '-name', 'index.html', '-o', '-name', 'iva.js').split('\n'); assert.equal(copies.length, 2); ok('cada una ha escrito en su copia');
-    } finally { keep(p, 'trabajo'); await quit(); }
+    } finally { keep(p, 'trabajo'); }
   },
   async cierres() {
     const p = project('Proyectos', 'Otra');
@@ -105,7 +103,7 @@ const phases = {
       spawnSync('kill', ['-9', String(pid())]); await gone('si Unified muere de golpe, no queda ninguna IA trabajando sola', 7000); await sleep(1000);
       await launch(p); shot('7-reabierto'); ok('al reabrir, el encargo sigue ahí (ver 7-reabierto)');
       ui('keystroke "q" using command down'); await until('se cierra', () => !pid(), 5000); ok('⌘Q sin trabajo en marcha cierra sin preguntar');
-    } finally { keep(p, 'cierres'); await quit(); }
+    } finally { keep(p, 'cierres'); }
   },
   async seis() {
     const p = project('Proyectos', 'Las seis ñ', { team: six.ALL }, { 'tabla.txt': six.table(() => 0) });
@@ -126,13 +124,17 @@ const phases = {
       const five = six.ALL.filter((a) => a !== 'gemini'); await again(); await send(p, `Esperar. ${plan('Esperar.', five, () => '«shell: sleep 74» «shell: sleep 74» «shell: sleep 74»')}`);
       await until('cinco esperando', () => { const j = p.jobs().at(-1); const told = five.every((a) => six.did(j, a).some((x) => /sleep 74/.test(x))); return five.every((a) => j[a].status === 'working') && (told || procs().split('\n').filter((l) => /^\d+ (\S*\/)?sleep 74$/.test(l)).length >= 7); }, 120000); await sleep(1500); shot('s5-esperando'); log(`mientras trabajan:\n            ${procs().replace(/\n/g, '\n            ')}`);
       spawnSync('kill', ['-9', String(pid())]); await gone('si Unified muere de golpe con cinco trabajando, no queda ninguna', 9000);
-    } finally { keep(p, 'seis'); await quit(); }
+    } finally { keep(p, 'seis'); }
   },
 };
 function keep(p, name) { try { p.jobs().forEach((j, n) => fs.writeFileSync(`${R}/${name}-${n}.json`, JSON.stringify(j, null, 1))); } catch {} }
 (async () => {
-  let failed = 0, row = 0;
-  log(`antes de empezar: ${[...all()].map((l) => l.slice(0, 90)).join(' · ') || 'nada'}`); const only = process.env.FASES?.trim().split(' ');
-  for (const [name, phase] of Object.entries(phases).filter(([n]) => !only || only.includes(n))) { if (row === 2) { log('dos fases seguidas con fallos: lo dejo'); break; } log(`--- ${name}`); try { await phase(); row = 0; } catch (e) { failed++; row++; log(`✗ ${name}: ${e.stack}`); shot(`error-${name}`); } }
+  let failed = 0; const only = process.env.FASES?.trim().split(' ').filter(Boolean), order = ['guia', 'bienvenida', 'trabajo', 'cierres', 'seis', 'modelos'].filter((n) => !only?.length || only.includes(n));
+  log(`antes de empezar: ${[...all()].map((l) => l.slice(0, 90)).join(' · ') || 'nada'}`); if (!order.includes('bienvenida')) six.signIn(HOME);
+  for (const name of order) {
+    if (name !== 'guia' && process.env.PROGRAMAS && !fs.existsSync(process.env.PROGRAMAS)) { await until('los programas instalados', () => fs.existsSync(process.env.PROGRAMAS), 240000); log('ya están los seis programas'); }
+    log(`--- ${name}`); try { await phases[name](); } catch (e) { failed++; shot(`error-${name}`); log(`✗ ${name}: ${e.stack}`); }
+    await quit(); if (name === 'bienvenida') six.signIn(HOME);
+  }
   mock.kill(); log(failed ? `${failed} fases con fallos` : 'todo bien'); process.exit(failed ? 1 : 0);
 })();
