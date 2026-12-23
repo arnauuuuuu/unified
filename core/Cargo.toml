@@ -10,8 +10,10 @@ publish.workspace = true
 anyhow.workspace = true
 dirs = "6"
 dunce = "1"
-# Para la IA local. La misma que ya trae Tauri.
-reqwest = { version = "0.13", default-features = false, features = ["json"] }
+# Para la IA local. Las mismas que usa Tauri para actualizarse, y con lo mismo: si no, aquí funcionarían
+# de una manera y dentro de la app de otra.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde.workspace = true
 serde_json.workspace = true
 shlex = "1"

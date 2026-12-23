@@ -6,7 +6,7 @@ defaults: { run: { shell: bash } }
 jobs:
   # Se hacen una vez y se prueban las mismas en todos, como pasará con las publicadas.
   dos-versiones:
-    if: contains(github.event.head_commit.message, '[act mac]')
+    if: contains(github.event.head_commit.message, '[act mac]') && !contains(github.event.head_commit.message, '[paquetes ')
     runs-on: ${{ contains(github.event.head_commit.message, '[haz intel]') && 'macos-26-intel' || 'macos-15' }}
     timeout-minutes: 60
     outputs: { donde: "${{ steps.sube.outputs.donde }}" }
@@ -30,12 +30,20 @@ jobs:
           echo "donde=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   en:
     needs: dos-versiones
-    strategy: { fail-fast: false, matrix: { sistema: [macos-15, macos-26-intel, macos-latest] } }
+    # [paquetes <commit de prueba-resultados-mac>]: con los de otra vez, sin compilarlos de nuevo.
+    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[act mac]') && (needs.dos-versiones.result == 'success' || contains(github.event.head_commit.message, '[paquetes ')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: ${{ fromJSON(contains(github.event.head_commit.message, '[solo arm]') && '["macos-15","macos-latest"]' || contains(github.event.head_commit.message, '[solo intel]') && '["macos-26-intel"]' || contains(github.event.head_commit.message, '[solo 15]') && '["macos-15"]' || '["macos-15","macos-26-intel","macos-latest"]') }}
     runs-on: ${{ matrix.sistema }}
     timeout-minutes: 45
     env: { DONDE: "${{ needs.dos-versiones.outputs.donde }}", RESULTADOS: /tmp/p/r, VIEJA_DMG: /tmp/p/vieja.dmg, SISTEMA: "${{ matrix.sistema }}" }
     steps:
       - uses: actions/checkout@v7
+      - env: { MENSAJE: "${{ github.event.head_commit.message }}" }
+        run: |
+          re='\[paquetes ([0-9a-f]{40})\]'; if [[ "$MENSAJE" =~ $re ]]; then echo "DONDE=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/${BASH_REMATCH[1]}" >> "$GITHUB_ENV"; fi
       - name: Programas de las IA, en segundo plano
         run: |
           mkdir -p /tmp/p/r && cp ui/text.js core/tests/ia-de-prueba.sh .prueba/
