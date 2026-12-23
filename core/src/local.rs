@@ -8,6 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, ensure};
 use reqwest::{Client, StatusCode};
+use rustls::crypto::{CryptoProvider, ring};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -118,6 +119,12 @@ pub async fn advise(
 }
 
 fn client() -> Result<Client> {
+    // Sin algo que cifre no se puede ni crear, aunque la conexión no vaya cifrada. Se pone el mismo
+    // que usa Tauri para actualizarse, y así da igual cuál de los dos vaya antes.
+    if CryptoProvider::get_default().is_none() {
+        #[allow(deprecated)]
+        let _ = ring::default_provider().install_default();
+    }
     // Es de este ordenador o de casa: el proxy del sistema no sabría llegar.
     Ok(Client::builder().no_proxy().build()?)
 }
