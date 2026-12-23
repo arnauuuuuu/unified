@@ -553,6 +553,9 @@ pub fn check_project(project: &Path, data: &Path) -> Result<PathBuf> {
 pub fn check_git() -> Result<()> {
     let missing = if cfg!(target_os = "macos") {
         "Unified necesita git y no lo encuentra. Instálalo desde una terminal con: xcode-select --install"
+    } else if cfg!(target_os = "linux") {
+        "Unified necesita git y no lo encuentra. En Ubuntu, Debian o Mint, instálalo desde una terminal con: \
+         sudo apt install git"
     } else {
         "Unified necesita git y no lo encuentra. Instálalo desde https://git-scm.com"
     };

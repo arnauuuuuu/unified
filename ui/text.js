@@ -152,7 +152,7 @@ export const OPEN_TERMINAL = windows
   ? "Abre PowerShell: pulsa la tecla de Windows, escribe «powershell» y pulsa Intro."
   : navigator.userAgent.includes("Mac")
     ? "Abre la terminal: pulsa ⌘ y espacio, escribe «terminal» y pulsa Intro."
-    : "Abre una terminal.";
+    : "Abre la terminal: pulsa la tecla de Windows, escribe «terminal» y pulsa Intro.";
 
 const BROWSER = "Se abre el navegador: entra con tu cuenta y acepta.";
 
@@ -222,6 +222,13 @@ export const SETUP = {
     docs: "https://docs.mistral.ai/vibe/code/cli",
     guard: "Todo lo que hace lo revisa su propio programa, también si quiere escribir fuera de su copia.",
   },
+};
+
+/** Lo que pide OpenAI para que Ubuntu 24.04 deje a GPT crear su zona protegida. */
+export const UNBLOCK = {
+  command:
+    "sudo apt update && sudo apt install -y bubblewrap apparmor-profiles apparmor-utils && sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict && sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict",
+  docs: "https://learn.chatgpt.com/docs/sandboxing",
 };
 
 /** Con la ruta entera: la terminal no siempre encuentra por su nombre lo recién instalado. */

@@ -8,6 +8,7 @@ import {
   OPEN_TERMINAL,
   SETUP,
   TERMINAL,
+  UNBLOCK,
   clock,
   doing,
   isLocked,
@@ -24,7 +25,7 @@ export function Lane({ agent, team, info, entries, tool, models, settings, propo
   const lane = info?.[agent];
   const working = lane?.status === "working";
   // Si ha fallado por eso, lo que hay que hacer ya sale con el fallo.
-  const lacking = !working && ["missing", "logged_out"].includes(tool?.state);
+  const lacking = !working && (["missing", "logged_out"].includes(tool?.state) || tool?.sandbox_blocked);
   const explained = lane?.status === "failed" && ["not_installed", "logged_out"].includes(lane.failure?.kind);
   const others = team.filter((other) => other !== agent);
   const flow = usePinnedToBottom(Boolean(info));
@@ -71,7 +72,7 @@ export function Lane({ agent, team, info, entries, tool, models, settings, propo
       </header>
       <div class="flow" ref=${flow} tabindex="-1">
         ${blocks.map((block, index) => html`<div class="block" key=${block.id}>${view(block, index)}</div>`)}
-        ${!info && tool?.state === "ready" && html`<${Strengths} text=${settings.strengths} act=${act} />`}
+        ${!info && tool?.state === "ready" && !lacking && html`<${Strengths} text=${settings.strengths} act=${act} />`}
         ${proposal && html`<${Proposal} ...${{ agent, team: info.plan.team, proposal, act }} />`}
         ${lacking && !explained && html`<${Setup} agent=${agent} tool=${tool} act=${act} />`}
       </div>
@@ -220,7 +221,7 @@ function Failure({ block, agent, others, info, tool, act, current }) {
 
 const toolText = (tool) =>
   ({
-    ready: tool?.api_key ? "Listo, con clave de API" : "Listo",
+    ready: tool?.sandbox_blocked ? "Le falta un permiso" : tool?.api_key ? "Listo, con clave de API" : "Listo",
     logged_out: "Sin sesión iniciada",
     missing: "Sin instalar",
   })[tool?.state] ?? "Comprobando";
@@ -233,39 +234,56 @@ const Strengths = ({ text, act }) => html`
   </div>
 `;
 
-/** Lo que falta para que pueda trabajar: primero su programa y luego la sesión. */
+/** Lo que falta para que pueda trabajar: su programa, la sesión y, en algún Linux, un permiso. */
 function Setup({ agent, tool, act }) {
   const { program, account, docs } = SETUP[agent];
-  const missing = tool.state === "missing";
+  const blocked = tool.state === "ready";
+  const { title, text } = {
+    missing: {
+      title: `Falta instalar ${program}`,
+      text: `Es el programa oficial con el que Unified maneja a ${NAME[agent]}. Solo hay que instalarlo una vez.`,
+    },
+    logged_out: { title: "Falta iniciar sesión", text: `${program} ya está. Ahora entra con ${account}.` },
+    ready: {
+      title: "Falta un permiso",
+      text: `${NAME[agent]} trabaja en una zona protegida y tu Linux no le deja crearla, así que no podría hacer nada. Es lo normal en Ubuntu 24.04 y se arregla una sola vez.`,
+    },
+  }[tool.state];
   return html`
     <div class="setup">
-      <h3>${missing ? `Falta instalar ${program}` : "Falta iniciar sesión"}</h3>
-      <p>${missing ? `Es el programa oficial con el que Unified maneja a ${NAME[agent]}. Solo hay que instalarlo una vez.` : `${program} ya está. Ahora entra con ${account}.`}</p>
-      <${Steps} agent=${agent} tool=${tool} />
+      <h3>${title}</h3>
+      <p>${text}</p>
+      <${Steps} ...${{ agent, tool, blocked }} />
       <div class="buttons">
         <button onClick=${act.detectTools}>Comprobar otra vez</button>
-        <a href=${docs}>Instrucciones oficiales</a>
+        <a href=${blocked ? UNBLOCK.docs : docs}>Instrucciones oficiales</a>
       </div>
     </div>
   `;
 }
 
-function Steps({ agent, tool, failed }) {
+function Steps({ agent, tool, blocked, failed }) {
   const { install, enter } = SETUP[agent];
   const paste = `Copia esto, pégalo en ${TERMINAL} y pulsa Intro:`;
   return html`
     <ol class="steps">
       <li>${OPEN_TERMINAL}</li>
-      ${tool?.program
+      ${blocked
         ? html`
-            <li>${paste}<${Command} text=${loginCommand(agent, tool.program)} /></li>
-            <li>${enter}</li>
-            <li>${failed ? "Vuelve aquí y pulsa «Reintentar»." : "Vuelve aquí: Unified ve solo que ya has entrado."}</li>
+            <li>${paste}<${Command} text=${UNBLOCK.command} /></li>
+            <li>Te pide la contraseña del ordenador. Escríbela, aunque no se vea, y pulsa Intro.</li>
+            <li>Cuando acabe, vuelve aquí: Unified lo ve solo.</li>
           `
-        : html`
-            <li>${paste}<${Command} text=${install} /></li>
-            <li>Cuando acabe, vuelve aquí: Unified lo ve solo y te dice cómo entrar con tu cuenta.</li>
-          `}
+        : tool?.program
+          ? html`
+              <li>${paste}<${Command} text=${loginCommand(agent, tool.program)} /></li>
+              <li>${enter}</li>
+              <li>${failed ? "Vuelve aquí y pulsa «Reintentar»." : "Vuelve aquí: Unified ve solo que ya has entrado."}</li>
+            `
+          : html`
+              <li>${paste}<${Command} text=${install} /></li>
+              <li>Cuando acabe, vuelve aquí: Unified lo ve solo y te dice cómo entrar con tu cuenta. Si al final sale un aviso sobre el «PATH», no tienes que hacer nada.</li>
+            `}
     </ol>
   `;
 }
