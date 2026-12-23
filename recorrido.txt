@@ -1,0 +1,82 @@
+   0.1 s  antes de empezar: nada
+   0.1 s  --- guia
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x818c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+   0.8 s  ✗ guia: Error: Command failed: open -a /Applications/Unified.app --env UNIFIED_HOME=/Users/runner/datos Sin nada --env ANTHROPIC_BASE_URL=http://127.0.0.1:8787 --env ANTHROPIC_API_KEY=sk-ant-mock --env MOCK_KEY=x --env CLAVE_DE_MENTIRA=x --env GEMINI_API_KEY=x --env GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8787
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x818c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:1010:11)
+    at execFileSync (node:child_process:1046:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at launch (/Users/runner/work/unified/unified/.prueba/mac.js:31:3)
+    at Object.guia (/Users/runner/work/unified/unified/.prueba/mac.js:57:11)
+    at /Users/runner/work/unified/unified/.prueba/mac.js:140:49
+    at Object.<anonymous> (/Users/runner/work/unified/unified/.prueba/mac.js:144:3)
+    at Module._compile (node:internal/modules/cjs/loader:1941:14)
+   2.4 s  --- bienvenida
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x778c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+   2.6 s  ✗ bienvenida: Error: Command failed: open -a /Applications/Unified.app
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x778c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:1010:11)
+    at execFileSync (node:child_process:1046:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at launch (/Users/runner/work/unified/unified/.prueba/mac.js:31:3)
+    at Object.bienvenida (/Users/runner/work/unified/unified/.prueba/mac.js:74:13)
+    at /Users/runner/work/unified/unified/.prueba/mac.js:140:49
+   4.2 s  --- trabajo
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x8e8c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+   4.5 s  ✗ trabajo: Error: Command failed: open -a /Applications/Unified.app --env UNIFIED_HOME=/Users/runner/datos Mi tienda ñ --env ANTHROPIC_BASE_URL=http://127.0.0.1:8787 --env ANTHROPIC_API_KEY=sk-ant-mock --env MOCK_KEY=x --env CLAVE_DE_MENTIRA=x --env GEMINI_API_KEY=x --env GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8787
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x8e8c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:1010:11)
+    at execFileSync (node:child_process:1046:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at launch (/Users/runner/work/unified/unified/.prueba/mac.js:31:3)
+    at Object.trabajo (/Users/runner/work/unified/unified/.prueba/mac.js:85:13)
+    at /Users/runner/work/unified/unified/.prueba/mac.js:140:49
+   6.1 s  --- cierres
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x7b2c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+   6.4 s  ✗ cierres: Error: Command failed: open -a /Applications/Unified.app --env UNIFIED_HOME=/Users/runner/datos Otra --env ANTHROPIC_BASE_URL=http://127.0.0.1:8787 --env ANTHROPIC_API_KEY=sk-ant-mock --env MOCK_KEY=x --env CLAVE_DE_MENTIRA=x --env GEMINI_API_KEY=x --env GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8787
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x7b2c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:1010:11)
+    at execFileSync (node:child_process:1046:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at launch (/Users/runner/work/unified/unified/.prueba/mac.js:31:3)
+    at Object.cierres (/Users/runner/work/unified/unified/.prueba/mac.js:101:13)
+    at /Users/runner/work/unified/unified/.prueba/mac.js:140:49
+   8.0 s  --- seis
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x942c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+   8.3 s  ✗ seis: Error: Command failed: open -a /Applications/Unified.app --env UNIFIED_HOME=/Users/runner/datos Las seis ñ --env ANTHROPIC_BASE_URL=http://127.0.0.1:8787 --env ANTHROPIC_API_KEY=sk-ant-mock --env MOCK_KEY=x --env CLAVE_DE_MENTIRA=x --env GEMINI_API_KEY=x --env GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8787
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0x942c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:1010:11)
+    at execFileSync (node:child_process:1046:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at launch (/Users/runner/work/unified/unified/.prueba/mac.js:31:3)
+    at Object.seis (/Users/runner/work/unified/unified/.prueba/mac.js:119:13)
+    at /Users/runner/work/unified/unified/.prueba/mac.js:140:49
+   9.9 s  --- modelos
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0xa16c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+  10.2 s  ✗ modelos: Error: Command failed: open -a /Applications/Unified.app --env UNIFIED_HOME=/Users/runner/datos Con otro modelo --env ANTHROPIC_BASE_URL=http://127.0.0.1:8787 --env ANTHROPIC_API_KEY=sk-ant-mock --env MOCK_KEY=x --env CLAVE_DE_MENTIRA=x --env GEMINI_API_KEY=x --env GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8787
+The application /Applications/Unified.app cannot be opened for an unexpected reason, error=Error Domain=NSCocoaErrorDomain Code=260 "The file “Unified.app” couldn’t be opened because there is no such file." UserInfo={NSURL=file:///Applications/Unified.app, NSFilePath=/Applications/Unified.app, NSUnderlyingError=0xa16c14090 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}
+
+    at genericNodeError (node:internal/errors:986:15)
+    at wrappedFn (node:internal/errors:540:14)
+    at checkExecSyncError (node:child_process:1010:11)
+    at execFileSync (node:child_process:1046:15)
+    at run (/Users/runner/work/unified/unified/.prueba/mac.js:5:31)
+    at launch (/Users/runner/work/unified/unified/.prueba/mac.js:31:3)
+    at Object.modelos (/Users/runner/work/unified/unified/.prueba/mac.js:64:13)
+    at /Users/runner/work/unified/unified/.prueba/mac.js:140:49
+  11.7 s  6 fases con fallos

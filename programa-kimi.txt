@@ -1,0 +1,11 @@
+==> Detected target: darwin-arm64
+==> Resolving latest version from https://code.kimi.ai/kimi-code/latest
+==> Latest version: 2.11.0
+==> Fetching manifest https://code.kimi.ai/kimi-code/binaries/2.11.0/manifest.json
+==> Downloading https://code.kimi.ai/kimi-code/binaries/2.11.0/kimi-code-darwin-arm64.tar.gz
+==> Extracting tarball
+==> Verifying checksum
+==> Installed to /Users/runner/.kimi-code/bin/kimi
+==> Added /Users/runner/.kimi-code/bin to PATH in /Users/runner/.bashrc
+==> Done. Run: kimi --version
+==> If `kimi` is not found, restart your shell or run: source /Users/runner/.bashrc
