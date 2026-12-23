@@ -493,6 +493,49 @@ async fn se_sabe_con_que_modelo_trabaja_cada_una_y_se_le_puede_poner_otro() {
     assert_eq!(asked(&dir), 4);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn cada_proyecto_puede_decir_con_que_modelo_trabaja_claude() {
+    let scene = Scene::new().await;
+    let own = || scene.engine.models().claude.own.clone().map(|own| (own.id, own.effort.unwrap()));
+    let open = async |project: &Path, expected: (&str, &str)| {
+        scene.engine.open_project(project).unwrap();
+        let expected = Some((expected.0.to_owned(), expected.1.to_owned()));
+        for _ in 0..1500 {
+            if own() == expected {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("sigue con {:?}", own());
+    };
+    let other = scene.dir.join("otro proyecto");
+    fs::create_dir_all(other.join(".claude")).unwrap();
+    fs::write(other.join(".claude/settings.json"), "{}").unwrap();
+    open(&scene.project, ("default", "medium")).await;
+    open(&other, ("haiku", "high")).await;
+    open(&scene.project, ("default", "medium")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn si_su_modelo_ya_no_existe_basta_con_reintentar() {
+    let scene = Scene::new().await;
+    scene.set_team(&[Agent::Kimi], |_| {}).await;
+    assert_eq!(scene.models(Agent::Kimi).await.own.unwrap().id, "listo");
+    let id = scene.send(None, &[Agent::Kimi], "Hola");
+    scene.idle(&id).await;
+
+    fs::write(scene.dir.join("kimi-renovado"), "").unwrap();
+    scene.send(Some(&id), &[Agent::Kimi], "Sigue");
+    let failure = scene.idle(&id).await.info.lanes.kimi.failure.unwrap();
+    assert_eq!(failure.message, "Kimi no tiene el modelo «listo». Puedes poner: nuevo, rapido.");
+    while scene.models(Agent::Kimi).await.own.unwrap().id != "nuevo" {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    scene.engine.retry(&id, Agent::Kimi, None).unwrap();
+    assert_eq!(scene.idle(&id).await.info.lanes.kimi.status, Status::Done);
+    assert!(scene.log("kimi").contains("modelo=nuevo"));
+}
+
 /// No hay otra manera de saber si Mistral tiene la sesión iniciada.
 #[tokio::test(flavor = "multi_thread")]
 async fn al_preguntar_por_sus_modelos_se_sabe_si_mistral_ha_entrado() {

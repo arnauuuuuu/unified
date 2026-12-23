@@ -209,7 +209,7 @@ function Failure({ block, agent, others, info, tool, act, current }) {
     <div class="card failure ${block.kind}">
       <h3>${title}</h3>
       ${!stopped && html`<p class="text">${block.message}</p>`}
-      ${current && ["not_installed", "logged_out"].includes(block.kind) && html`<${Steps} agent=${agent} tool=${tool} />`}
+      ${current && ["not_installed", "logged_out"].includes(block.kind) && html`<${Steps} agent=${agent} tool=${tool} failed />`}
       ${current && html`<div class="buttons">
         <button onClick=${() => act.retry(agent)}>Reintentar</button>
         ${known && html`<${Give} label="Pasárselo a" among=${able} isBusy=${(other) => isLocked(info, other)} onGive=${(other) => act.retry(agent, other)} />`}
@@ -250,7 +250,7 @@ function Setup({ agent, tool, act }) {
   `;
 }
 
-function Steps({ agent, tool }) {
+function Steps({ agent, tool, failed }) {
   const { install, enter } = SETUP[agent];
   const paste = `Copia esto, pégalo en ${TERMINAL} y pulsa Intro:`;
   return html`
@@ -260,7 +260,7 @@ function Steps({ agent, tool }) {
         ? html`
             <li>${paste}<${Command} text=${loginCommand(agent, tool.program)} /></li>
             <li>${enter}</li>
-            <li>Vuelve aquí: Unified ve solo que ya has entrado.</li>
+            <li>${failed ? "Vuelve aquí y pulsa «Reintentar»." : "Vuelve aquí: Unified ve solo que ya has entrado."}</li>
           `
         : html`
             <li>${paste}<${Command} text=${install} /></li>

@@ -29,6 +29,9 @@ use crate::{
 
 const NO_PLAN: &str = "Este encargo no tiene un reparto pendiente.";
 
+/// Lo que vale una respuesta sobre los modelos, en milisegundos. Se pregunta cada vez que el
+/// usuario vuelve a la ventana, y hay quien va y viene sin parar.
+const MOMENT: u64 = 20 * 1000;
 const DAY: u64 = 24 * 60 * 60 * 1000;
 
 /// Lo que cambia y hay que reflejar en pantalla. Llegan en orden.
@@ -187,16 +190,19 @@ impl Engine {
     pub async fn detect_tools(&self) -> Tools {
         let mut tools = Tools::detect(&self.settings()).await;
         let mut state = self.state();
-        for agent in &state.settings.team {
-            let (tool, before) = (&mut tools.agents[*agent], &state.tools.agents[*agent]);
+        for agent in state.settings.team.clone() {
+            let (tool, before) = (&mut tools.agents[agent], &state.tools.agents[agent]);
             if tool.state == ToolState::Unchecked {
                 // Hasta que se le vuelva a preguntar, vale lo último que se supo.
-                let known = state.models[*agent].as_ref();
+                let known = state.models[agent].as_ref();
                 if known.is_some_and(|known| known.version == tool.version) {
                     tool.state = ToolState::Ready;
                 } else if before.state == ToolState::LoggedOut && before.program == tool.program {
                     tool.state = ToolState::LoggedOut;
                 }
+            }
+            if tool.state == ToolState::LoggedOut {
+                self.know(&mut state, agent, None); // Puede volver a entrar con otra cuenta.
             }
         }
         state.tools = tools.clone();
@@ -228,14 +234,14 @@ impl Engine {
             return None;
         }
         // Menos a Claude y a GPT, hay que abrirles una conversación: con una vez al día basta.
-        if !matches!(agent, Agent::Claude | Agent::Gpt)
-            && let Some(known) = &state.models[agent]
+        let lasts = if matches!(agent, Agent::Claude | Agent::Gpt) { MOMENT } else { DAY };
+        if let Some(known) = &state.models[agent]
             && known.version == version
-            && now().saturating_sub(known.at) < DAY
+            && now().saturating_sub(known.at) < lasts
         {
             return None;
         }
-        // Claude Code hace caso también a lo que diga cada proyecto.
+        // Ver [`Engine::open_project`].
         let project = state.settings.last_project.clone().filter(|_| agent == Agent::Claude);
         let cwd = project.filter(|dir| dir.is_dir()).unwrap_or_else(|| self.inner.data.join("modelos"));
         std::fs::create_dir_all(&cwd).ok()?;
@@ -306,7 +312,10 @@ impl Engine {
         let mut settings = self.settings();
         settings.last_project = Some(project.clone());
         self.save_settings(settings)?;
-        // Es la única que hace caso a lo que diga cada proyecto.
+        // Claude Code hace caso también a lo que diga cada proyecto: lo que se sabía ya no vale.
+        if let Some(known) = &mut self.state().models.claude {
+            known.at = 0;
+        }
         self.ask(Agent::Claude);
         Ok(project)
     }
@@ -597,8 +606,6 @@ impl Engine {
         let chosen = &state.settings.agents[agent];
         let (model, effort) = (chosen.model.clone(), chosen.effort.clone());
         let lane = &mut state.job_mut(id)?.info.lanes[agent];
-        // La revisión va en una conversación aparte.
-        lane.tuned |= (model.is_some() || effort.is_some()) && !matches!(order, Order::Review { .. });
         (lane.model, lane.effort) = (model, effort);
         lane.status = Status::Working;
         lane.since = now();
@@ -741,9 +748,8 @@ impl Engine {
         };
         // La revisión va aparte: mirar con ojos nuevos y sin mezclar conversaciones.
         let session = lane.session.clone().filter(|_| !reviewing);
-        let back = session.is_some() && lane.tuned;
         let models = models_in(&state.models[agent]);
-        let (model, effort) = models.settle(lane.model.as_deref(), lane.effort.as_deref(), back);
+        let (model, effort) = models.pick(lane.model.as_deref(), lane.effort.as_deref(), session.is_some());
         let run = Run {
             agent,
             program: tool.program.clone().unwrap_or_else(|| agent.program().into()),
@@ -881,8 +887,17 @@ impl Engine {
         if let Some(found) = result.as_ref().err().and_then(state_after) {
             self.found(&mut state, agent, found);
         }
+        // Puede que ya no tenga el modelo que se le ha pedido.
+        let doubt = matches!(&result, Err(failure) if failure.kind == FailureKind::Other);
+        if let (true, Some(known)) = (doubt, &mut state.models[agent]) {
+            known.at = 0;
+        }
         if let Err(e) = self.settle(&mut state, id, agent, &order, result, changed_files) {
             eprintln!("unified: no se ha podido cerrar el turno de {}: {e:#}", agent.name());
+        }
+        drop(state);
+        if doubt {
+            self.ask(agent);
         }
     }
 

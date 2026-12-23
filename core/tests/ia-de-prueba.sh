@@ -55,7 +55,11 @@ case "$me $*" in
         while IFS= read -r line; do
             case "$line" in
                 *'"initialize"'*) answer="{\"models\":[{\"value\":\"default\",$opus},{\"value\":\"opus\",$opus},{\"value\":\"haiku\",$haiku}]}" ;;
-                *'"get_settings"'*) answer='{"effective":{},"applied":{"model":"claude-opus-5-6","effort":"medium"}}' ;;
+                *'"get_settings"'*)
+                    answer='{"effective":{},"applied":{"model":"claude-opus-5-6","effort":"medium"}}'
+                    # Un proyecto puede decir con cuál hay que trabajar en él.
+                    [ -e .claude/settings.json ] &&
+                        answer='{"effective":{"model":"haiku"},"applied":{"model":"claude-haiku-5-5","effort":"high"}}' ;;
                 *) answer='{}' ;;
             esac
             echo "{\"type\":\"control_response\",\"response\":{\"request_id\":\"$(numero "$line")\",\"response\":$answer}}"
@@ -111,10 +115,12 @@ case $me in
         acaba() { dice "$1"; responde '{"stopReason":"end_turn"}'; exit; }
         sin_uso() { echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32000,\"message\":\"usage limit\"}}"; exit; }
         # El modelo «rapido» no deja elegir cuánto razona.
-        modelo=listo razona=low
+        primero=listo razona=low
+        [ -e "$here/$me-renovado" ] && primero=nuevo
+        modelo=$primero
         pon() {
             niveles="{\"id\":\"thinking\",\"category\":\"thought_level\",\"currentValue\":\"$razona\",\"options\":[{\"value\":\"high\"},{\"value\":\"low\"}]}"
-            opciones="{\"id\":\"model\",\"category\":\"model\",\"currentValue\":\"$modelo\",\"options\":[{\"value\":\"listo\",\"name\":\"Listo 1\"},{\"value\":\"rapido\",\"name\":\"Rápido 1\"}]}"
+            opciones="{\"id\":\"model\",\"category\":\"model\",\"currentValue\":\"$modelo\",\"options\":[{\"value\":\"$primero\",\"name\":\"Listo 1\"},{\"value\":\"rapido\",\"name\":\"Rápido 1\"}]}"
             [ "$modelo" = rapido ] && opciones="[$opciones]" || opciones="[$opciones,$niveles]"
         }
         pon

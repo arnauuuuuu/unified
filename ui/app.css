@@ -442,6 +442,7 @@ main {
   --left: 4px;
   --right: 0px;
   --dim: 0.32;
+  container-type: inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -537,8 +538,9 @@ main {
 
 .lane > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 0 10px;
   min-height: 52px;
   padding: 10px 12px 6px 20px;
 }
@@ -551,10 +553,34 @@ main {
 /* Con qué modelo trabaja y cuánto razona: se lee como texto, y al pulsarlo se elige otro. */
 .lane .model {
   display: flex;
+  flex: 1 0 100%;
+  order: 1;
+  gap: 4px;
   min-width: 0;
-  margin-left: -6px;
+  margin-left: -4px;
   color: var(--muted);
   font-size: 12.5px;
+}
+/* Si cabe, al lado del nombre. */
+@container (min-width: 480px) {
+  .lane > header {
+    flex-wrap: nowrap;
+  }
+  .lane .model {
+    flex: 0 1 auto;
+    order: 0;
+    margin: 2px 0 0 -6px;
+  }
+}
+@container (max-width: 300px) {
+  .lane .word {
+    display: none;
+  }
+}
+@container (min-width: 480px) and (max-width: 660px) {
+  .lane.working .word {
+    display: none;
+  }
 }
 .lane .pick {
   position: relative;
@@ -565,8 +591,8 @@ main {
   padding: 1px 4px;
   border-radius: 6px;
 }
-.lane .pick:first-child {
-  flex-shrink: 1;
+.lane .pick + .pick {
+  flex: none;
 }
 .lane .pick:hover:not(:has(:disabled)) {
   background: var(--raised);
@@ -599,6 +625,7 @@ main {
 }
 .state {
   flex: 1;
+  min-width: 5.5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -941,21 +968,12 @@ details[open] > .line code {
   grid-column: span 3;
 }
 :is(.n3, .n4, .n5, .n6) .lane > header {
-  gap: 6px;
+  gap: 0 6px;
   min-height: 46px;
   padding: 8px 8px 4px 18px;
 }
 :is(.n3, .n4, .n5, .n6) .lane > header h2 {
   font-size: 16px;
-}
-/* Sin sitio al lado del nombre, el modelo va debajo. */
-:is(.n3, .n4, .n5, .n6) .lane > header {
-  flex-wrap: wrap;
-}
-:is(.n3, .n4, .n5, .n6) .lane .model {
-  flex-basis: 100%;
-  order: 1;
-  margin: -4px 0 0 -4px;
 }
 :is(.n3, .n4, .n5, .n6) .flow {
   padding: 4px 16px 0 18px;
@@ -1215,13 +1233,8 @@ dialog .pick :is(.shown, .icon) {
   display: none;
 }
 dialog form .model {
-  display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: 9px;
+  display: block;
   margin: 9px 0;
-}
-dialog form .model label {
-  margin: 0;
 }
 dialog form label.inline {
   display: flex;

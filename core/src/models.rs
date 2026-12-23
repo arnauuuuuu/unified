@@ -65,20 +65,20 @@ impl Default for Each<Option<Known>> {
 
 impl Models {
     /// Qué modelo y qué razonamiento hay que pedirle para que trabaje con lo elegido. Nada es lo
-    /// que tenga puesto su programa, salvo si es `back`: en una conversación en la que ya se le ha
-    /// puesto otro, hay que decírselo.
-    pub fn settle(
+    /// que tenga puesto su programa; pero si `resumed`, hay que decírselo: en una conversación
+    /// empezada sigue con lo de antes.
+    pub fn pick(
         &self,
         model: Option<&str>,
         effort: Option<&str>,
-        back: bool,
+        resumed: bool,
     ) -> (Option<String>, Option<String>) {
         let model = model.map(str::trim).filter(|model| !model.is_empty());
         let used = match model {
             Some(model) => self.list.iter().find(|one| one.is(model)),
             None => self.own.as_ref(),
         };
-        let own = self.own.as_ref().filter(|_| back).map(|own| own.id.as_str());
+        let own = self.own.as_ref().filter(|_| resumed).map(|own| own.id.as_str());
         let model = used.filter(|_| model.is_some()).map(|used| used.id.as_str()).or(model).or(own);
         let effort = match used {
             // El que ese modelo no admite no se manda: Codex, por ejemplo, lo pediría y fallaría.
@@ -176,7 +176,8 @@ fn from_claude(offered: &[(Value, Value)], own: &Value) -> Models {
         let is_default = |one: &&Value| one["value"] == DEFAULT;
         // Si el usuario no ha puesto ninguno, sigue el que le recomienden: puede cambiar solo.
         let id = text(&own["effective"]["model"]);
-        let id = id.or_else(|| same.filter(is_default).map(|_| DEFAULT.into())).unwrap_or_else(|| real.clone());
+        let id =
+            id.or_else(|| same.filter(is_default).map(|_| DEFAULT.into())).unwrap_or_else(|| real.clone());
         let efforts = same.map(|one| sorted(strings(&one["supportedEffortLevels"]))).unwrap_or_default();
         let name = claude_name(&real).unwrap_or(real);
         models.own = Some(Model { id, name, effort: text(&own["applied"]["effort"]), efforts });
@@ -192,7 +193,8 @@ fn claude_name(id: &str) -> Option<String> {
     let (id, long) = id.strip_suffix("[1m]").map_or((id, ""), |id| (id, " (1M)"));
     // Los antiguos llevan la fecha al final.
     let parts = id.strip_prefix("claude-")?.split('-').filter(|part| part.len() < 8);
-    let (version, family): (Vec<_>, Vec<_>) = parts.partition(|part| part.bytes().all(|c| c.is_ascii_digit()));
+    let (version, family): (Vec<_>, Vec<_>) =
+        parts.partition(|part| part.bytes().all(|c| c.is_ascii_digit()));
     let mut family = family.join(" ");
     family.get_mut(..1)?.make_ascii_uppercase();
     Some(format!("{family} {}{long}", version.join(".")))
@@ -344,7 +346,8 @@ mod tests {
             one("haiku", "Haiku", "claude-haiku-4-5-20251001", &[]),
         ];
         let own = |model: Value, real: &str, effort: Value| {
-            json!({ "effective": { "model": model }, "applied": { "model": real, "effort": effort } })
+            let applied = json!({ "model": real, "effort": effort });
+            json!({ "effective": { "model": model }, "applied": applied })
         };
         let models = from_claude(&offered, &own(Value::Null, "claude-opus-5-6", json!("medium")));
         let expected = [
@@ -409,12 +412,12 @@ mod tests {
         };
         let list = vec![model("uno", Some("low"), &["low", "high"]), model("dos", None, &[])];
         let models = Models { own: Some(model("suyo", Some("low"), &["low", "high"])), list };
-        let ask = |model: Option<&str>, effort: Option<&str>, back: bool| {
-            let (model, effort) = models.settle(model, effort, back);
+        let ask = |model: Option<&str>, effort: Option<&str>, resumed: bool| {
+            let (model, effort) = models.pick(model, effort, resumed);
             format!("{} {}", model.as_deref().unwrap_or("-"), effort.as_deref().unwrap_or("-"))
         };
         assert_eq!(ask(None, None, false), "- -", "lo que tenga puesto en su programa");
-        assert_eq!(ask(None, None, true), "suyo low", "se vuelve a lo de antes");
+        assert_eq!(ask(None, None, true), "suyo low", "en una conversación empezada");
         assert_eq!(ask(None, Some("high"), false), "- high");
         assert_eq!(ask(None, Some("max"), false), "- -");
         assert_eq!(ask(Some("uno"), None, false), "uno low");

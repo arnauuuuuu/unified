@@ -1,40 +1,42 @@
 import { html } from "./vendor/preact.js";
 import { Icon } from "./icons.js";
-import { NAME, SETUP, effortName } from "./text.js";
+import { NAME, SETUP, effortName, isLevel } from "./text.js";
 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** El modelo con el que trabaja si se le pide `id`, que puede estar escrito a mano. Sin él, el suyo. */
-function find({ own, list }, id) {
+/** Con cuál trabaja si se le pide esto, que puede estar escrito a mano o no saberse nada de él. */
+function find({ own, list }, { model: id, effort }) {
   if (!id) return own;
-  return list.find((one) => same(one.id, id) || same(one.name, id)) ?? { id, name: id, effort: null, efforts: [] };
+  const unknown = { id, name: id, effort: null, efforts: effort ? [effort] : [] };
+  return list.find((one) => same(one.id, id) || same(one.name, id)) ?? unknown;
 }
 
 /** Con qué modelo trabaja una IA y cuánto razona. Se cambia ahí mismo, y vale desde el próximo mensaje. */
 export function Model({ agent, models, chosen, disabled, onChange }) {
-  const model = find(models, chosen.model);
-  // Al arrancar puede que aún no se sepa.
-  if (!model) return null;
-  const { list, own } = models;
+  const { own, list } = models;
+  const model = find(models, chosen);
+  // Al arrancar puede que aún no se sepa nada.
+  if (!model && !list.length) return null;
   const supports = (one, effort) => one?.efforts.includes(effort);
-  const effort = supports(model, chosen.effort) ? chosen.effort : null;
-  const pickModel = (id) => {
-    const next = find(models, id);
-    onChange({ model: id, effort: supports(next, chosen.effort) ? chosen.effort : null });
-  };
+  const picked = supports(model, chosen.effort) ? chosen.effort : null;
+  const effort = picked ?? model?.effort;
+  const pickModel = (id) =>
+    onChange({ model: id, effort: supports(find(models, { model: id }), chosen.effort) ? chosen.effort : null });
   const its = `El de ${SETUP[agent].program}`;
-  const known = !chosen.model || list.includes(model);
+  const when = disabled ? "Se puede cambiar cuando acabe." : "Si lo cambias, vale desde el próximo mensaje.";
   return html`
     <span class="model">
-      <${Pick} label="Modelo" of=${agent} shown=${model.name} value=${chosen.model ? model.id : ""} disabled=${disabled} onPick=${pickModel}>
+      <${Pick} label="Modelo" of=${agent} title=${`${model ? `Modelo: ${model.name}. ` : ""}${when}`} value=${chosen.model ? model.id : ""} disabled=${disabled} onPick=${pickModel}
+        shown=${model?.name ?? "Modelo"}>
         <option value="">${own ? `${its} (${own.name})` : its}</option>
         ${list.map((one) => html`<option value=${one.id}>${one.name}</option>`)}
-        ${!known && html`<option value=${model.id}>${model.name}</option>`}
+        ${chosen.model && !list.includes(model) && html`<option value=${model.id}>${model.name}</option>`}
       <//>
-      ${(effort ?? model.effort) &&
-      html`<${Pick} label="Razonamiento" of=${agent} shown=${effortName(effort ?? model.effort)} value=${effort ?? ""}
-        disabled=${disabled || model.efforts.length < 2} onPick=${(effort) => onChange({ model: chosen.model, effort })}>
-        <option value="">Por defecto (${effortName(model.effort)})</option>
+      ${effort &&
+      html`<${Pick} label="Razonamiento" of=${agent} title=${`Razonamiento: ${effortName(effort)}. ${when}`} value=${picked ?? ""}
+        disabled=${disabled || !model.efforts.length} onPick=${(effort) => onChange({ model: chosen.model, effort })}
+        shown=${html`${isLevel(effort) && html`<span class="word">razonamiento </span>`}${effortName(effort)}`}>
+        <option value="">${model.effort ? `Por defecto (${effortName(model.effort)})` : "Por defecto"}</option>
         ${model.efforts.map((one) => html`<option value=${one}>${effortName(one)}</option>`)}
       <//>`}
     </span>
@@ -42,8 +44,8 @@ export function Model({ agent, models, chosen, disabled, onChange }) {
 }
 
 /** Un desplegable que, cerrado, solo enseña lo elegido. */
-const Pick = ({ label, of, shown, value, disabled, onPick, children }) => html`
-  <label class="pick" title=${`${label}: ${shown}`}>
+const Pick = ({ label, of, title, shown, value, disabled, onPick, children }) => html`
+  <label class="pick" title=${title}>
     <span class="label">${label}</span>
     <span class="shown" aria-hidden="true">${shown}</span>
     ${!disabled && Icon.down}

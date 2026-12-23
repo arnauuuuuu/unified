@@ -131,10 +131,9 @@ export const FAILURE = {
   other: (agent) => `${NAME[agent]} no ha podido acabar.`,
 };
 
+/** Los que son solo sí o no se explican sin decir «razonamiento» delante. */
+const SWITCH = { off: "sin razonar", none: "sin razonar", on: "razonando" };
 const EFFORT = {
-  off: "sin razonar",
-  none: "sin razonar",
-  on: "razonando",
   minimal: "mínimo",
   low: "bajo",
   medium: "medio",
@@ -144,7 +143,8 @@ const EFFORT = {
   persistent: "persistente",
 };
 /** Cuánto razona, como lo llama su programa y dicho en español. */
-export const effortName = (effort) => EFFORT[effort] ?? effort;
+export const effortName = (effort) => SWITCH[effort] ?? EFFORT[effort] ?? effort;
+export const isLevel = (effort) => !SWITCH[effort];
 
 const windows = navigator.userAgent.includes("Windows");
 export const TERMINAL = windows ? "PowerShell" : "la terminal";
