@@ -19,26 +19,13 @@ defaults:
 
 jobs:
   # Lo que puede impedir publicar, antes de ponerse a compilar.
-  clave:
-    if: contains(github.event.head_commit.message, '[ensayo]')
-    runs-on: ubuntu-latest
-    outputs:
-      privada: ${{ steps.crea.outputs.privada }}
-      publica: ${{ steps.crea.outputs.publica }}
-    steps:
-      - id: crea
-        run: |
-          npx --yes "$TAURI" signer generate --ci --write-keys "$RUNNER_TEMP/k" > /dev/null
-          echo "privada=$(tr -d '[:space:]' < "$RUNNER_TEMP/k")" >> "$GITHUB_OUTPUT"; echo "publica=$(tr -d '[:space:]' < "$RUNNER_TEMP/k.pub")" >> "$GITHUB_OUTPUT"
-
   antes:
-    needs: clave
+    if: contains(github.event.head_commit.message, '[ensayo]')
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - run: perl -pi -e 's|FALTA|${{ needs.clave.outputs.publica }}|' app/tauri.conf.json
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,10 +42,10 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: .github/firma.sh NOVEDADES.md
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.clave.outputs.privada }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
 
   instalador:
-    needs: [antes, clave]
+    needs: antes
     strategy:
       matrix:
         include:
@@ -78,7 +65,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - run: perl -pi -e 's|FALTA|${{ needs.clave.outputs.publica }}|' app/tauri.conf.json
       - if: runner.os == 'Linux'
         run: |
           apt-get update
@@ -106,7 +92,7 @@ jobs:
           retention-days: 1
 
   publicar:
-    needs: [antes, instalador, clave]
+    needs: [antes, instalador]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -114,7 +100,6 @@ jobs:
       VERSION: ${{ needs.antes.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - run: perl -pi -e 's|FALTA|${{ needs.clave.outputs.publica }}|' app/tauri.conf.json
       - uses: actions/download-artifact@v8
         with:
           path: instaladores
@@ -129,7 +114,7 @@ jobs:
         working-directory: instaladores
       - run: .github/firma.sh instaladores/*.{exe,tar.gz,deb,rpm}
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.clave.outputs.privada }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       # Lo que mira Unified para saber si hay una versión nueva, cuál le toca y si está firmada.
       - run: |
           awk -v title="## $VERSION" '/^## /{on = $0 == title; next} on' NOVEDADES.md > novedades.md
