@@ -33,7 +33,8 @@
             }
             if (-not (Test-Path $key)) { throw "No se ha podido crear la clave. $log" }
         }
-        finally { Remove-Item -Recurse -Force $temp }
+        # Si el antivirus lo está mirando, no se deja borrar: es temporal y no pasa nada.
+        finally { Remove-Item -Recurse -Force $temp -ErrorAction SilentlyContinue }
     }
 
     Set-Clipboard (Get-Content -Raw $key)
