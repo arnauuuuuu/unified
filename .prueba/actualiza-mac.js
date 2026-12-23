@@ -1,7 +1,7 @@
 // Con la 0.3.99 en Aplicaciones: sale el aviso, rechaza lo que no va firmado, se actualiza a la 0.4.0 y se vuelve a abrir sola.
 // Uso: actualiza-mac.js <dirección de la versión buena> <dirección de la tocada>. La página no se puede leer desde fuera en estos Mac: se maneja con el teclado y se mira en las fotos.
 const { spawnSync, execFileSync } = require('child_process'); const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const [GOOD, BAD] = process.argv.slice(2), VIEJA = '0.3.99', NUEVA = '0.4.0', R = process.env.RESULTADOS, HOME = process.env.HOME, APP = '/Applications/Unified.app', OLD = '/tmp/p/vieja.app'; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const [GOOD, BAD] = process.argv.slice(2), VIEJA = '0.3.99', NUEVA = '0.4.0', R = process.env.RESULTADOS, HOME = process.env.HOME, APP = '/Applications/Unified.app', OLD = '/tmp/p/vieja.app', UPDATED = '/tmp/p/nueva.app'; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now(), log = (m) => console.log(`${String(((Date.now() - t0) / 1000).toFixed(1)).padStart(6)} s  ${m}`); let bad = 0; const ok = (c, m) => { log(`${c ? '✓' : '✗'} ${m}`); if (!c) bad++; };
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 25000, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } }).trim(), soft = (...a) => { try { return run(...a); } catch (e) { return `(${e.message.split('\n')[0].slice(0, 160)})`; } };
 const tell = (...lines) => run('osascript', ...['tell application "System Events" to tell (first process whose bundle identifier is "dev.unified.desktop")', ...lines, 'end tell'].flatMap((l) => ['-e', l]));
@@ -53,6 +53,13 @@ const jobs = () => { try { return fs.readdirSync(`${data}/encargos`).map((id) =>
     await sleep(1500); log(`   en el Dock, con Unified cerrada: ${dock()}`); await launch(GOOD); shot('u9-despues'); log(`   en el Dock, al abrirla otra vez: ${dock()}`); ok(true, 'al abrirla otra vez (ver u9-despues) no avisa de nada'); await quit();
   } catch (e) { bad++; log(`✗ ${e.stack.slice(0, 1200)}`); shot('u-error'); log(`   a la vista: ${soft('osascript', '-e', 'tell application "System Events" to get name of every process whose visible is true')}`); }
   for (const p of pids()) spawnSync('kill', ['-9', p]); await sleep(1500);
+  if (version() === NUEVA) { run('rm', '-rf', UPDATED); run('cp', '-R', APP, UPDATED); }   // para dejarla puesta al acabar: el recorrido va con la ya actualizada
+  // Abierta desde el instalador, sin moverla a Aplicaciones: ahí no se puede cambiar, y tiene que decir qué hacer.
+  if (process.env.VIEJA_DMG) try {
+    run('mkdir', '-p', '/tmp/dmg3'); run('hdiutil', 'attach', '-quiet', '-mountpoint', '/tmp/dmg3', process.env.VIEJA_DMG); run('open', '-n', '/tmp/dmg3/Unified.app', '--env', `UNIFIED_UPDATES=${GOOD}`);
+    await until('ventana abierta', () => ui('count windows') !== '0'); ui('set frontmost to true'); place(); await sleep(4500); await press('u11'); await sleep(5000); shot('u11-desde-el-instalador'); ok(pids().length === 1, 'abierta desde el instalador, explica cómo arreglarlo (ver u11-desde-el-instalador)');
+    await quit().catch(async () => { ui('key code 53'); await sleep(500); await quit(); }); soft('hdiutil', 'detach', '-force', '-quiet', '/tmp/dmg3');
+  } catch (e) { bad++; log(`✗ desde el instalador: ${e.stack.slice(0, 700)}`); shot('u11-error'); for (const p of pids()) spawnSync('kill', ['-9', p]); await sleep(1500); }
   // Si el Mac no deja cambiarla: la app es de otro usuario, pide la contraseña y se cancela. Mientras la pide, Unified espera.
   try {
     run('rm', '-rf', APP); run('cp', '-R', OLD, APP); run('sudo', 'chown', '-R', 'root:wheel', APP); await launch(GOOD); await press('u10');
@@ -63,7 +70,7 @@ const jobs = () => { try { return fs.readdirSync(`${data}/encargos`).map((id) =>
     await sleep(1500); shot('u10-explicado'); ok(version() === VIEJA && pids().length === 1, 'si macOS no deja cambiarla, sigue la que había y lo explica (ver u10-explicado)');
     await quit().catch(async () => { ui('key code 53'); await sleep(500); await quit(); }); ok(true, 'y se cierra con normalidad');
   } catch (e) { bad++; log(`✗ la contraseña: ${e.stack.slice(0, 700)}`); shot('u10-error'); }
-  spawnSync('sudo', ['rm', '-rf', APP]); run('cp', '-R', OLD, APP); for (const p of pids()) spawnSync('kill', ['-9', p]); run('defaults', 'delete', '-g', 'AppleKeyboardUIMode');
+  spawnSync('sudo', ['rm', '-rf', APP]); run('cp', '-R', fs.existsSync(UPDATED) ? UPDATED : OLD, APP); log(`se queda instalada la ${version()}`); for (const p of pids()) spawnSync('kill', ['-9', p]); run('defaults', 'delete', '-g', 'AppleKeyboardUIMode');
   // Como recién instalada, para el recorrido que viene detrás.
   for (const d of ['.unified', 'Library/WebKit/dev.unified.desktop', 'Library/Caches/dev.unified.desktop', 'Library/Application Support/dev.unified.desktop', 'Library/WebKit/unified', 'Library/Caches/unified']) fs.rmSync(`${HOME}/${d}`, { recursive: true, force: true });
   console.log(bad ? `con fallos: ${bad}` : 'todo bien'); process.exit(bad ? 1 : 0);

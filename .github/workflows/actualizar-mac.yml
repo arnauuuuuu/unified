@@ -32,22 +32,43 @@ jobs:
     needs: dos-versiones
     strategy: { fail-fast: false, matrix: { sistema: [macos-15, macos-26-intel, macos-latest] } }
     runs-on: ${{ matrix.sistema }}
-    timeout-minutes: 20
-    env: { DONDE: "${{ needs.dos-versiones.outputs.donde }}", RESULTADOS: /tmp/p/r, SISTEMA: "${{ matrix.sistema }}" }
+    timeout-minutes: 45
+    env: { DONDE: "${{ needs.dos-versiones.outputs.donde }}", RESULTADOS: /tmp/p/r, VIEJA_DMG: /tmp/p/vieja.dmg, SISTEMA: "${{ matrix.sistema }}" }
     steps:
       - uses: actions/checkout@v7
+      - name: Programas de las IA, en segundo plano
+        run: |
+          mkdir -p /tmp/p/r && cp ui/text.js core/tests/ia-de-prueba.sh .prueba/
+          (A_LA_VEZ=1 nohup node .prueba/programas.js /tmp/p/r > /tmp/p/salida-programas.txt 2>&1; echo listo > /tmp/p/fin-programas.txt) > /dev/null 2>&1 &
       - name: Instalar la vieja
         run: |
-          mkdir -p /tmp/p/r && cp core/tests/ia-de-prueba.sh .prueba/ && curl -fsSL -o /tmp/p/vieja.dmg "$DONDE/vieja.dmg"; killall Dock
+          curl -fsSL -o /tmp/p/vieja.dmg "$DONDE/vieja.dmg"; killall Dock
           {
             hdiutil attach -quiet -mountpoint /tmp/dmg /tmp/p/vieja.dmg; cp -R /tmp/dmg/Unified.app /Applications/; hdiutil detach -quiet /tmp/dmg
             lipo -archs /Applications/Unified.app/Contents/MacOS/unified; codesign --verify --deep --strict --verbose=2 /Applications/Unified.app; sw_vers -productVersion; sysctl -n machdep.cpu.brand_string
           } 2>&1 | tee /tmp/p/r/instalado.txt
       - name: Actualizarse, de la vieja a la nueva
         run: node .prueba/actualiza-mac.js "$DONDE/bien/latest.json" "$DONDE/tocada/latest.json" 2>&1 | tee /tmp/p/r/actualiza.txt
+      # El del último ensayo de publicar, que se hace en un Mac con Intel: también tiene que valer en uno con chip de Apple.
+      - name: El instalador que saldría publicado, abierto aquí
+        if: always()
+        run: |
+          {
+            curl -fsSL -o /tmp/p/publicado.dmg "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/prueba-resultados-ensayo/Unified-mac.dmg"; shasum -a 256 /tmp/p/publicado.dmg
+            hdiutil attach -quiet -mountpoint /tmp/dmg2 /tmp/p/publicado.dmg; mkdir -p /tmp/p/publicada; cp -R /tmp/dmg2/Unified.app /tmp/p/publicada/; hdiutil detach -quiet /tmp/dmg2
+            app=/tmp/p/publicada/Unified.app; plutil -extract CFBundleShortVersionString raw $app/Contents/Info.plist; lipo -archs $app/Contents/MacOS/unified
+            codesign --verify --deep --strict --verbose=2 $app; codesign -dvv $app 2>&1 | grep -i 'signature\|^identifier'
+            open -n $app --env UNIFIED_HOME=/tmp/p/datos-publicada; sleep 9; pid=$(pgrep -f "$app/Contents/MacOS/unified" || true); echo "proceso: $pid"; screencapture -x /tmp/p/r/publicada.png
+            if [ -z "$pid" ]; then echo "✗ no se abre"; exit 1; fi
+            vmmap "$pid" 2>/dev/null | grep 'Code Type' || true; ls /tmp/p/datos-publicada; kill "$pid"; sleep 2; echo "✓ se abre"
+          } 2>&1 | tee /tmp/p/r/publicada.txt
+      # Lo de antes, ya guardado: el recorrido es largo.
+      - if: always()
+        run: .prueba/guarda.sh "act-$SISTEMA"
+      - name: Recorrido
+        if: always()
+        run: PROGRAMAS=/tmp/p/fin-programas.txt node .prueba/mac.js 2>&1 | tee /tmp/p/r/recorrido.txt
       - if: always()
         run: |
-          for i in 1 2 3 4 5; do
-            cd /tmp/p && rm -rf rep && git clone -q --depth 1 -b prueba-resultados-explora "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" rep && rm -rf "rep/act-$SISTEMA" && mkdir -p "rep/act-$SISTEMA" && cp -R r/. "rep/act-$SISTEMA/" && cd rep
-            git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Actualizarse en $SISTEMA" && git push -q && break; sleep 3
-          done
+          cat /tmp/p/salida-programas.txt | tee /tmp/p/r/salida-programas.txt; cp ~/Library/Logs/DiagnosticReports/*nified* /tmp/p/r/ 2>/dev/null || true
+          .prueba/guarda.sh "act-$SISTEMA"
