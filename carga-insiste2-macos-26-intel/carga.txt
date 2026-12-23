@@ -1,0 +1,40 @@
+   3.7 s  macOS 26.7.3 · x86_64 · 4 núcleos · instalada: 0.3.99
+  44.0 s     pulsado con el teclado
+  59.6 s  1: ✓ vuelve · versión 0.4.0 · carga 129.0 · se cierra 1798046496.89 · vuelve 1798046512.41
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+  91.1 s     pulsado con el teclado
+  93.6 s  2: ✓ vuelve · versión 0.4.0 · carga 117.3 · se cierra 1798046544.70 · vuelve 1798046546.30
+ 227.5 s     pulsado con el teclado
+ 232.6 s  3: ✓ vuelve · versión 0.4.0 · carga 323.3 · se cierra 1798046681.09 · vuelve 1798046685.05
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 334.6 s     pulsado con el teclado
+ 338.6 s  4: ✓ vuelve · versión 0.4.0 · carga 401.3 · se cierra 1798046788.73 · vuelve 1798046791.20
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -609.
+ 434.2 s     pulsado con el teclado
+ 440.4 s  5: ✓ vuelve · versión 0.4.0 · carga 434.3 · se cierra 1798046888.57 · vuelve 1798046893.16
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -609.
+ 542.6 s     pulsado con el teclado
+ 546.8 s  6: ✓ vuelve · versión 0.4.0 · carga 456.4 · se cierra 1798046996.65 · vuelve 1798046999.52
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 649.4 s     pulsado con el teclado
+ 654.6 s  7: ✓ vuelve · versión 0.4.0 · carga 493.1 · se cierra 1798047104.13 · vuelve 1798047107.32
+ 747.8 s     pulsado con el teclado
+ 751.5 s  8: ✓ vuelve · versión 0.4.0 · carga 523.7 · se cierra 1798047201.19 · vuelve 1798047204.10
+ 851.4 s     pulsado con el teclado
+ 856.2 s  9: ✓ vuelve · versión 0.4.0 · carga 542.9 · se cierra 1798047304.71 · vuelve 1798047309.00
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+ 953.0 s     pulsado con el teclado
+ 957.0 s  10: ✓ vuelve · versión 0.4.0 · carga 556.5 · se cierra 1798047406.08 · vuelve 1798047409.71
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+1052.4 s     pulsado con el teclado
+1055.3 s  11: ✓ vuelve · versión 0.4.0 · carga 559.2 · se cierra 1798047506.01 · vuelve 1798047508.05
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+1147.3 s     pulsado con el teclado
+1150.9 s  12: ✓ vuelve · versión 0.4.0 · carga 558.2 · se cierra 1798047601.28 · vuelve 1798047603.65
+1252.1 s     pulsado con el teclado
+1256.0 s  13: ✓ vuelve · versión 0.4.0 · carga 557.8 · se cierra 1798047706.14 · vuelve 1798047708.76
+1349.7 s     pulsado con el teclado
+1354.4 s  14: ✓ vuelve · versión 0.4.0 · carga 568.9 · se cierra 1798047802.59 · vuelve 1798047807.15
+    dice: _LSOpenURLsWithCompletionHandler() failed with error -600.
+1354.4 s  ACTUALIZÁNDOSE: vuelve 14 de 14 · 9 de ellas insistiendo
+1354.7 s  LISTO
