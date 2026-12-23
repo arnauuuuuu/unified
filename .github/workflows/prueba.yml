@@ -12,6 +12,25 @@ env:
 
 # En el mensaje: [windows] o [mac]; [fases: seis fuera] para no hacerlas todas; [solo actualizar] para no pasar el recorrido.
 jobs:
+  # Con la clave de verdad y la app tal como está: lo que hace «Instaladores» antes de ponerse a compilar. Y firma los paquetes
+  # de Linux del último ensayo, para ver aquí a Unified aceptarlos.
+  firma:
+    if: contains(github.event.head_commit.message, '[firma]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/firma.sh NOVEDADES.md
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      - run: |
+          mkdir -p firmados/linux; for x in deb rpm; do curl -fsSL -o firmados/linux/Unified-linux.$x "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/prueba-resultados-ensayo/Unified-linux.$x"; done; sha256sum firmados/linux/*
+          .github/firma.sh firmados/linux/*
+          cd firmados/linux && rm Unified-linux.deb Unified-linux.rpm && ls -la && git init -q -b r && git add -A && git -c user.name=prueba -c user.email=prueba@localhost commit -qm "Las firmas"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" r:prueba-resultados-clave
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
   # La mitad pública de la clave que hay en el secreto, para ponerla en la app. De la privada no sale nada de aquí.
   clave:
     if: contains(github.event.head_commit.message, '[clave]')
