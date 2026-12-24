@@ -1,7 +1,8 @@
 import { html, render, useEffect, useRef, useState } from "./vendor/preact.js";
 import { api, onEngine } from "./api.js";
-import { Confirm, Diff, Settings } from "./dialogs.js";
+import { Confirm, Dialog, Diff, Settings } from "./dialogs.js";
 import { Icon, Mark } from "./icons.js";
+import { Dashboard, Header, Rail, preferences } from "./panel.js";
 import { Lane } from "./lane.js";
 import { AGENTS, NAME, involved, isLocked, isMany, jobState, lanesOf, names, number, statusText } from "./text.js";
 import { About, Update } from "./update.js";
@@ -57,6 +58,24 @@ function App() {
   const [draftPlan, setDraftPlan] = useState(null);
   const [removing, setRemoving] = useState([]);
   const [choices, setChoices] = useState({});
+  const [appearance, setAppearance] = useState(preferences);
+  const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = appearance.theme === "auto" ? systemDark : appearance.theme === "dark";
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const change = () => setSystemDark(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+  const saveAppearance = (value) => {
+    localStorage.setItem("vista", value.view);
+    localStorage.setItem("tema", value.theme);
+    localStorage.setItem("animar", value.motion ? "sí" : "no");
+    setAppearance(value);
+  };
   const [zoom, setZoom] = useState(null);
   const [release, setRelease] = useState(null);
   const [news, setNews] = useState(null);
@@ -116,6 +135,7 @@ function App() {
 
   useEffect(() => {
     const onKey = (event) => {
+      if (document.querySelector("dialog[open]")) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
         event.preventDefault();
         select(null);
@@ -138,6 +158,7 @@ function App() {
 
   const select = (id) => {
     setZoom(null);
+    setDialog((open) => open === "projects" ? null : open);
     patch({ current: id, entries: {} });
     if (!id) return;
     attempt(async () => {
@@ -152,6 +173,8 @@ function App() {
     attempt(async () => {
       const opened = await api.openProject(path);
       if (!opened) return;
+      setZoom(null);
+      setDialog(null);
       const projects = [opened.path, ...state.projects.filter((other) => other !== opened.path)];
       patch({ project: opened, projects, jobs: opened.jobs, current: null, entries: {} });
     });
@@ -236,7 +259,21 @@ function App() {
 
   if (!settings) return error && html`<${Toast} text=${error} />`;
   const lanes = lanesNow();
-  const shown = lanes.length > 2 && lanes.includes(zoom) ? [zoom] : lanes;
+  const view = appearance.view;
+  const switchView = (view) => {
+    setZoom(null);
+    saveAppearance({ ...appearance, view });
+  };
+  const focus = (agent) => {
+    setDialog(null);
+    setZoom(agent);
+  };
+  const focused = lanes.includes(zoom) || (team.includes(zoom) && !info?.plan);
+  const shown = focused ? [zoom] : lanes;
+  const files = info ? AGENTS.filter((agent) => info[agent].changes.length) : [];
+  const close = () => setDialog(null);
+  // El reparto se edita en los carriles antes de empezar.
+  const classic = focused || view === "chats" || info?.plan;
   // Con muchas, ir una por una a pasar lo que han hecho se hace largo.
   const ready = info && lanes.length > 2 ? lanes.filter((agent) => info[agent].changes.length && !isLocked(info, agent)) : [];
   const lane = (agent) => html`<${Lane}
@@ -250,22 +287,30 @@ function App() {
     settings=${settings[agent]}
     proposal=${info?.plan && draftPlan}
     conflicts=${conflicts[`${current}/${agent}`]}
-    zoomed=${shown.length < lanes.length}
-    onZoom=${lanes.length > 2 && (() => setZoom(zoom ? null : agent))}
+    zoomed=${focused}
+    onZoom=${(focused || lanes.length > 2) && (() => setZoom(focused ? null : agent))}
     act=${act}
   />`;
 
   return html`
-    <${Sidebar} ...${{ state, team, removing, release, select, openProject, removeJob, openSettings: act.openSettings }}
-      openUpdate=${() => setDialog({ release })} />
+    <${Rail} ...${{ project, select, dark, release, open: setDialog }} hasChanges=${files.length > 0}
+      toggleTheme=${() => saveAppearance({ ...appearance, theme: dark ? "light" : "dark" })} />
     <main>
-      <div class="lanes n${shown.length}">
+      <${Header} ...${{ project, info, view, switchView, open: setDialog }} zoom=${focused} />
+      ${classic ? html`
+        <div class="lanes n${shown.length}">
         <div class="grid">${shown.map(lane)}</div>
         <p class="project-node" title=${project?.path}>
           <span>${project?.name ?? "Tu proyecto"}</span>
           ${ready.length > 1 && html`<button class="link" title="Lo de ${names(ready)}" onClick=${() => act.apply(...ready)}>Pasar todo</button>`}
         </p>
       </div>
+      ` : html`<${Dashboard} key=${current ?? project?.path} agents=${lanes.length ? lanes : team}
+        ...${{ info, project, tools, models, focus, view }} entries=${state.entries} motion=${appearance.motion} />`}
+      ${!classic && files.length > 0 && html`<div class="changes-summary">
+        <button class="quiet" onClick=${() => setDialog("files")}>Ver cambios de ${names(files)} ${Icon.right}</button>
+        ${ready.length > 1 && html`<button onClick=${() => act.apply(...ready)}>Pasar todo</button>`}
+      </div>`}
       ${tools?.git_problem && html`<p class="notice" role="alert">${tools.git_problem}</p>`}
       ${!project
         ? html`<${OpenProject} onOpen=${() => openProject()} />`
@@ -278,13 +323,34 @@ function App() {
               onStart=${() => attempt(() => api.startPlan(current, draftPlan))}
             />`
           : html`<${Composer} key=${current ?? project.path} ...${{ project, info, tools, settings, choice, choose, attempt, select }}
-              onHelp=${lanes.length > 2 && setZoom} />`}
+              onHelp=${focus} />`}
     </main>
     ${error
       ? html`<${Toast} text=${error} onClose=${() => setError(null)} />`
       : news && html`<${Toast} text=${news} onClose=${() => setNews(null)} />`}
+    ${dialog === "projects" && html`<${Dialog} title="Proyectos y encargos" onClose=${close}>
+      <${Sidebar} ...${{ state, team, removing, release, select, openProject, removeJob, openSettings: act.openSettings }}
+        openUpdate=${() => setDialog({ release })} />
+    <//>`}
+    ${dialog === "team" && html`<${Dialog} title="Equipo" onClose=${close}>
+      ${team.map(agent => html`<button class="team-row ${agent}" onClick=${() => focus(agent)}>
+        <strong>${NAME[agent]}</strong> ${models[agent]?.own?.name}
+        ${info && statusText(info, agent)} ${Icon.right}
+      </button>`)}
+      <button onClick=${act.openSettings}>Configurar equipo</button>
+    <//>`}
+    ${dialog === "files" && html`<${Dialog} title="Archivos con cambios" onClose=${close}>
+      ${files.map(agent => html`<button class="team-row ${agent}" onClick=${() => act.showDiff(agent)}>
+        <strong>${NAME[agent]}</strong> ${info[agent].changes.map(file => file.path).join(", ")} ${Icon.right}
+      </button>`)}
+    <//>`}
     ${dialog === "settings" &&
-    html`<${Settings} ...${{ settings, tools, models }} onSave=${saveSettings} onClose=${() => setDialog((now) => (now === "settings" ? null : now))}
+    html`<${Settings} ...${{ settings, tools, models, appearance }} onSave=${async (settings, next) => {
+      if (!(await saveSettings(settings))) return false;
+      saveAppearance(next);
+      setZoom(null);
+      return true;
+    }} onClose=${() => setDialog((now) => (now === "settings" ? null : now))}
       about=${html`<${About} ...${{ version, release }} onFind=${findUpdate} onUpdate=${() => setDialog({ release })} />`} />`}
     ${dialog?.release && html`<${Update} release=${dialog.release} version=${version} onClose=${() => setDialog(null)} />`}
     ${dialog?.confirm &&
@@ -461,7 +527,7 @@ function Composer({ project, info, tools, settings, choice, choose, attempt, sel
     <form class="composer" onSubmit=${(event) => (event.preventDefault(), send())}>
       <textarea
         ref=${area}
-        rows="2"
+        rows="1"
         value=${text}
         aria-label="Mensaje"
         placeholder=${info ? "Sigue con este encargo" : `¿Qué hay que hacer en ${project.name}?`}

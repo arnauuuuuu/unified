@@ -2,7 +2,19 @@
 
 Tus IA trabajando a la vez en el mismo proyecto, desde una sola ventana y en tu ordenador. Cada una en lo que se le da mejor, con tus cuentas y las que tú elijas: Claude, GPT, Gemini, Grok, Kimi y Mistral.
 
-![Claude y GPT trabajando a la vez en una tienda de ejemplo](docs/trabajando.png)
+![Panel de Unified con seis IA y actividad de ejemplo](docs/panel.png)
+
+## Seguir un encargo
+
+**Panel** reúne el flujo de las IA y su cronología. Pulsa una IA para abrir su conversación actual, ver el modelo o revisar sus cambios. Con **Volver** regresas al panel. La carpeta de la barra lateral abre tus proyectos y encargos.
+
+- **Flujo** amplía el mapa y muestra las IA que están trabajando. Las conexiones representan actividad. Los archivos siguen en las copias de cada IA hasta que pases los cambios.
+- **Tiempo** amplía la cronología. Pulsa un tramo, arrastra la escala de tiempo o reproduce el historial. Cada tramo muestra el último evento registrado hasta el siguiente. Las acciones muy próximas se agrupan. La reproducción solo cambia lo que ves y puedes regresar con **Volver al presente**.
+- **Chats** muestra las conversaciones en paralelo. Cuando hay un reparto pendiente, aparecen los carriles para que puedas cambiar las tareas antes de empezar.
+
+En **Ajustes → Apariencia** eliges la vista, el tema y si se animan las conexiones. Unified recuerda estas preferencias en la ventana de la aplicación.
+
+![Claude y GPT en la vista Chats](docs/trabajando.png)
 
 ## Qué puedes hacer
 
@@ -105,7 +117,7 @@ Si está en otro ordenador de casa, pulsa «Está en otro ordenador» y pon su d
 
 Lo que git ignora no se copia, salvo lo que digas ahí. De serie se copian `.env`, `.env.local` y `.claude/settings.local.json`, y se comparten `node_modules` y `.venv` en vez de duplicarse.
 
-Todo se guarda en `~/.unified`: los ajustes, los encargos y las copias. Con la variable `UNIFIED_HOME` puedes usar otra carpeta.
+Los ajustes del motor, los encargos y las copias se guardan en `~/.unified`. Con la variable `UNIFIED_HOME` puedes usar otra carpeta.
 
 ## Estado
 

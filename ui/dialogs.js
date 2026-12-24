@@ -1,6 +1,7 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from "./vendor/preact.js";
 import { api } from "./api.js";
 import { Icon } from "./icons.js";
+import { Appearance } from "./panel.js";
 import { Model } from "./model.js";
 import { AGENTS, NAME, SETUP, plural } from "./text.js";
 
@@ -98,7 +99,8 @@ function File({ path, old_path, status, added, removed, binary, lines, truncated
 
 const toLines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
-export function Settings({ settings, tools, models, about, onSave, onClose }) {
+export function Settings({ settings, tools, models, about, onSave, onClose, appearance }) {
+  const [visual, setVisual] = useState(appearance);
   const [draft, setDraft] = useState(settings);
   const [lists, setLists] = useState({ copy: settings.copy.join("\n"), link: settings.link.join("\n") });
   const set = (patch) => setDraft((old) => ({ ...old, ...patch }));
@@ -108,7 +110,7 @@ export function Settings({ settings, tools, models, about, onSave, onClose }) {
     set({ team: AGENTS.filter((other) => (other === agent ? !team.includes(agent) : team.includes(other))) });
   const submit = async (event) => {
     event.preventDefault();
-    if (await onSave({ ...draft, copy: toLines(lists.copy), link: toLines(lists.link) })) onClose();
+    if (await onSave({ ...draft, copy: toLines(lists.copy), link: toLines(lists.link) }, visual)) onClose();
   };
   const agentFields = (agent) => html`
     <fieldset class=${agent} key=${agent}>
@@ -135,6 +137,7 @@ export function Settings({ settings, tools, models, about, onSave, onClose }) {
   return html`
     <${Dialog} title="Ajustes" onClose=${onClose}>
       <form onSubmit=${submit}>
+        <${Appearance} value=${visual} change=${setVisual} />
         <fieldset>
           <legend>Tus IA</legend>
           <p>Marca las que tengas. Cada una trabaja con tu cuenta y gasta del uso de tu plan.</p>

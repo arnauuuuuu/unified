@@ -3,7 +3,7 @@
    quién es algo; lo que es del usuario (botones principales, su proyecto) va en tinta. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --canvas: #e4e8ec;
   --surface: #fff;
   --raised: #f0f3f5;
@@ -31,26 +31,26 @@
   font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #101317;
-    --surface: #1a1f25;
-    --raised: #242b33;
-    --picked: #3b4550;
-    --line: #313a44;
-    --text: #e7ebef;
-    --muted: #9ba6b2;
-    --claude-text: #f2a585;
-    --gpt-text: #6bcfc0;
-    --gemini-text: #93b8f8;
-    --grok-text: #f0a3cc;
-    --kimi-text: #bfb0f7;
-    --mistral-text: #ecc65a;
-    --good: #7bd6a2;
-    --good-soft: #17301f;
-    --bad: #f6a59f;
-    --bad-soft: #3b1e1c;
-  }
+/* Tema elegido o heredado del sistema. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #101317;
+  --surface: #1a1f25;
+  --raised: #242b33;
+  --picked: #3b4550;
+  --line: #313a44;
+  --text: #e7ebef;
+  --muted: #9ba6b2;
+  --claude-text: #f2a585;
+  --gpt-text: #6bcfc0;
+  --gemini-text: #93b8f8;
+  --grok-text: #f0a3cc;
+  --kimi-text: #bfb0f7;
+  --mistral-text: #ecc65a;
+  --good: #7bd6a2;
+  --good-soft: #17301f;
+  --bad: #f6a59f;
+  --bad-soft: #3b1e1c;
 }
 
 * {
