@@ -1,204 +1,233 @@
-# Unified
+<h1 align="center">
+  <img src="docs/unified.svg" width="100%" alt="Unified">
+</h1>
 
-Tus IA trabajando a la vez en el mismo proyecto, desde una sola ventana y en tu ordenador. Cada una en lo que se le da mejor, con tus cuentas y las que tú elijas: Claude, GPT, Gemini, Grok, Kimi y Mistral.
+<p align="center">
+  <strong>Run coding agents in parallel. Review their changes in one desktop app.</strong><br>
+  Claude · GPT · Gemini · Grok · Kimi · Mistral
+</p>
 
-![Panel de Unified con seis IA y actividad de ejemplo](docs/panel.png)
+<p align="center">
+  <a href="https://github.com/arnauuuuuu/unified/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/arnauuuuuu/unified?style=flat-square&amp;color=315eea&amp;label=release"></a>
+  <a href="https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml"><img alt="Installer workflow" src="https://img.shields.io/github/actions/workflow/status/arnauuuuuu/unified/instaladores.yml?branch=main&amp;style=flat-square&amp;label=installers"></a>
+  <a href="#download"><img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/desktop-Windows%20%7C%20macOS%20%7C%20Linux-087f73?style=flat-square"></a>
+</p>
 
-## Seguir un encargo
+<p align="center">
+  <a href="#download"><strong>Download</strong></a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#supported-agents">Agents</a> ·
+  <a href="#how-changes-reach-your-project">How it works</a> ·
+  <a href="#development">Development</a>
+</p>
 
-**Panel** reúne el flujo de las IA y su cronología. Pulsa una IA para abrir su conversación actual, ver el modelo o revisar sus cambios. Con **Volver** regresas al panel. La carpeta de la barra lateral abre tus proyectos y encargos.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
+  <img src="docs/panel.png" width="100%" alt="Unified's dashboard showing six coding agents working on a shopping cart, with a shared project map and an activity timeline for each agent">
+</picture>
 
-- **Flujo** amplía el mapa y muestra las IA que están trabajando. Las conexiones representan actividad. Los archivos siguen en las copias de cada IA hasta que pases los cambios.
-- **Tiempo** amplía la cronología. Pulsa un tramo, arrastra la escala de tiempo o reproduce el historial. Cada tramo muestra el último evento registrado hasta el siguiente. Las acciones muy próximas se agrupan. La reproducción solo cambia lo que ves y puedes regresar con **Volver al presente**.
-- **Chats** muestra las conversaciones en paralelo. Cuando hay un reparto pendiente, aparecen los carriles para que puedas cambiar las tareas antes de empezar.
+<p align="center"><sub>Six agents working on a sample project. The current desktop interface is in Spanish.</sub></p>
 
-En **Ajustes → Apariencia** eliges la vista, el tema y si se animan las conexiones. Unified recuerda estas preferencias en la ventana de la aplicación.
+Give Claude the checkout screen and GPT the tax calculations. Ask a third agent to review the result, or give two agents the same bug and compare their fixes.
 
-![Claude y GPT en la vista Chats](docs/trabajando.png)
+Unified runs each agent’s **official CLI** using your existing account. Each agent gets a **separate working copy** of your project, including uncommitted changes. Inspect the diffs, apply the work you want, and keep editing on your current branch.
 
-## Qué puedes hacer
+## Download
 
-- **Elegir con cuántas trabajas.** De serie están Claude y GPT, y las demás se activan en Ajustes. Con más de dos, en cada encargo marcas cuáles quieres.
-- **Ver y cambiar el modelo de cada una.** Al lado de su nombre pone con qué modelo trabaja y cuánto razona, y ahí mismo eliges otro.
-- **Repartir un encargo.** Escribes lo que quieres. Una de ellas mira el proyecto y propone quién hace qué, según los puntos fuertes de cada una. Lo retocas si hace falta y empiezan a la vez.
-- **Saber cuándo sobran.** Si para algo basta con una, Unified te lo dice, con el motivo. Puedes hacerle caso o ponerlas a trabajar igualmente.
-- **Pedir lo mismo a varias** y quedarte con la versión que más te guste.
-- **Hablar solo con una**, dentro del mismo encargo.
-- **Que una revise a otra** y le pase lo que encuentre para que lo corrija.
-- **Pasarle el trabajo a otra** cuando a una se le acaba el uso.
+| Platform | Requirements | Latest installer |
+| --- | --- | --- |
+| Windows | Windows 10 or 11, x64 | [Download .exe](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-windows.exe) |
+| macOS | macOS 13+, Apple silicon or Intel | [Download .dmg](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-mac.dmg) |
+| Ubuntu / Debian | Ubuntu 24.04+ or Debian 12+, x86-64 | [Download .deb](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-linux.deb) |
+| Fedora | x86-64 | [Download .rpm](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-linux.rpm) |
 
-![Cuatro de seis IA trabajando en el mismo encargo](docs/varias.png)
+You’ll also need [Git 2.38+](https://git-scm.com/downloads) and at least one [supported CLI](#supported-agents). Unified checks for missing tools and walks you through setup.
 
-Tu proyecto no cambia hasta que tú lo dices. Cada IA trabaja en su propia copia: ves sus cambios archivo por archivo, los pasas a tu proyecto con un botón y los puedes deshacer. Unified no hace commits ni cambia de rama.
+<details>
+<summary><strong>Windows</strong> · SmartScreen, WSL and Codex setup</summary>
 
-![El reparto propuesto, a la espera de tu visto bueno](docs/plan.png)
+The installer runs without administrator privileges. It does not have a Windows code-signing certificate. If SmartScreen warns you, verify that you downloaded the installer from this repository’s [Releases](https://github.com/arnauuuuuu/unified/releases) page before choosing **More info → Run anyway**. [Smart App Control](https://support.microsoft.com/en-us/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003) can block the installer entirely.
 
-## Instalarla
+Install Git and the agent CLIs directly on Windows. Unified cannot detect tools installed only inside WSL. For GPT, run `codex` once in a Windows terminal and configure its [Windows sandbox](https://learn.chatgpt.com/docs/windows/windows-sandbox). The fallback sandbox has weaker network restrictions.
 
-Descarga el instalador de tu sistema:
+</details>
 
-- **Windows 10 y 11:** [Unified-windows.exe](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-windows.exe). No pide permisos de administrador. Como no lleva un certificado de los que Windows conoce, avisa de que ha protegido tu PC: pulsa «Más información» y «Ejecutar de todas formas».
-- **Mac** (macOS 13 o posterior, con chip de Apple o Intel): [Unified-mac.dmg](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-mac.dmg). Arrastra Unified a Aplicaciones y ábrela. La primera vez macOS no te deja: cierra el aviso sin tirarla a la papelera, ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».
-- **Linux** (de 64 bits, x86): [Unified-linux.deb](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-linux.deb) en Ubuntu, desde 24.04, y en Debian, desde 12; [Unified-linux.rpm](https://github.com/arnauuuuuu/unified/releases/latest/download/Unified-linux.rpm) en Fedora. Descárgalo, abre la terminal y pega la orden que te toque. Después, Unified está en el menú de aplicaciones.
+<details>
+<summary><strong>macOS</strong> · First launch and Git setup</summary>
 
-Ubuntu y Debian:
+Drag Unified into **Applications** and open it. The app is distributed without Apple notarization. If macOS blocks it, verify the download source, dismiss the warning, and go to **System Settings → Privacy & Security → Open Anyway**. macOS may ask for folder access again after an update.
+
+If you need Git, run `xcode-select --install` in Terminal.
+
+</details>
+
+<details>
+<summary><strong>Linux</strong> · Package commands and Ubuntu permissions</summary>
+
+Open a terminal in the folder where you saved the package. The package manager installs Git as a dependency.
+
+**Ubuntu or Debian**
 
 ```bash
-sudo apt install "$(xdg-user-dir DOWNLOAD)"/Unified-linux.deb
+sudo apt install ./Unified-linux.deb
 ```
 
-Fedora:
+**Fedora**
 
 ```bash
-sudo dnf install "$(xdg-user-dir DOWNLOAD)"/Unified-linux.rpm
+sudo dnf install ./Unified-linux.rpm
 ```
 
-Esto es solo la primera vez. Cuando haya [una versión nueva](NOVEDADES.md), Unified te lo dice al abrirse: pulsas «Actualizar», la instala y se vuelve a abrir. En Linux, tu sistema te pide la contraseña. En Mac, puede que te vuelva a preguntar si dejas que Unified entre en tus carpetas: sin un certificado de Apple, la toma por una app nueva.
+On Ubuntu 24.04, Codex may need a one-time [sandbox permission](https://learn.chatgpt.com/docs/sandboxing). If it does, Unified shows the command to run.
 
-Unified necesita [git](https://git-scm.com) 2.38 o posterior (en Mac, `xcode-select --install`; en Linux se instala con ella) y el programa oficial de cada IA que quieras usar, con la sesión iniciada. Si falta algo, la propia ventana te lleva paso a paso: qué abrir, qué comando copiar y qué te va a preguntar cada programa.
+</details>
 
-| IA | Programa | Con qué cuenta |
-|---|---|---|
-| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | La de Claude, [de pago](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) |
-| GPT | [Codex](https://learn.chatgpt.com/docs/codex/cli) | La de [ChatGPT](https://learn.chatgpt.com/docs/auth.md) |
-| Gemini | [Antigravity CLI](https://antigravity.google/docs/cli) | La de [Google](https://antigravity.google/docs/plans) |
-| Grok | [Grok Build](https://docs.x.ai/build/overview) | La de [Grok](https://docs.x.ai/x-subscription/usage-limits) |
-| Kimi | [Kimi Code](https://www.kimi.com/code/docs/en/) | La de Kimi, [desde el plan Plus](https://www.kimi.com/code/docs/en/kimi-code/membership.html) |
-| Mistral | [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli) | La de Mistral, [también la gratuita](https://mistral.ai/pricing), con menos uso |
+**Updates.** Unified checks GitHub at startup and every six hours while open. Choose **Actualizar** to install a signed update and restart. You can also check from **Ajustes**. [Release notes](https://github.com/arnauuuuuu/unified/releases) are in Spanish.
 
-En Windows, además:
+## Quickstart
 
-- Los programas tienen que estar en Windows. Los que tengas dentro de WSL no los ve.
-- Si usas GPT, abre `codex` una vez en la terminal y acepta la [protección que te propone](https://learn.chatgpt.com/docs/windows/windows-sandbox). Mientras no elijas ninguna, Unified usa la que no necesita permisos de administrador, que corta peor el acceso a internet.
-- Si Windows bloquea Unified sin dejarte seguir, es el [Control Inteligente de Aplicaciones](https://support.microsoft.com/es-es/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions), que no admite excepciones: solo deja pasar programas firmados o muy conocidos.
+1. **Connect your tools.** Sign in to the CLIs you want to use. Open **Ajustes** (Settings) and enable them under **Tus IA**. Claude and GPT are selected by default.
+2. **Open a project.** Choose **Abrir un proyecto** and select a folder. Use the folder icon to switch projects or reopen a task. A Git repository is optional. Start with a project you trust and check the [file access defaults](#permissions-and-privacy).
+3. **Describe the task.** Select two agents, choose **Repartir** (split the work), and press **Enviar** (send). Try this in a storefront project.
 
-En Ubuntu 24.04, GPT no puede hacer nada hasta que le des [un permiso](https://learn.chatgpt.com/docs/sandboxing). Si te pasa, la ventana te da la orden que lo arregla. Es una sola vez.
+   > Add a shopping cart with an itemized tax breakdown. Round tax per line item. Cover an empty cart and a discounted item with tests.
 
-## Cómo funciona
+4. **Review the plan.** Edit the proposed tasks or move them between agents, then choose **Empezar** (start). If one agent can handle the task, Unified explains why and lets you decide.
+5. **Review the result.** Open an agent and click the changed file count to inspect its diff. Use **Que lo revise** to request a second opinion or **Pasar a mi proyecto** to apply that agent’s changes. Choose **Deshacer** to undo applied changes if they still revert cleanly.
 
-**Los programas oficiales.** Unified maneja el programa de cada IA tal como lo instalas, con tu sesión y tu configuración (`CLAUDE.md`, `AGENTS.md`, servidores MCP…). No ve ni guarda credenciales. Con Gemini, Grok, Kimi y Mistral habla por [ACP](https://agentclientprotocol.com), que es como los usan los editores.
+<details>
+<summary>See an example task split before the agents start</summary>
 
-**El modelo.** Si no eliges ninguno, cada programa trabaja con el que tengas puesto en él. Unified se lo pregunta sin gastar uso, y te lo enseña. Lo que cambies en la ventana vale desde el siguiente mensaje y solo en Unified: tus programas se quedan como estaban.
+![Claude takes the cart page while GPT takes tax rounding and tests. The plan can be edited before approval.](docs/plan.png)
 
-**Las copias.** Cuando empieza un encargo, cada IA recibe una copia de tu proyecto tal como está, con lo que aún no tenga commit. Las copias salen de un repositorio git aparte, así que tu `.git` solo se lee, y también funciona en carpetas sin git. Cuando pasas los cambios a tu proyecto se fusionan con lo que hayas tocado tú mientras tanto. Si algo choca no se toca nada, y puedes pedirle a la IA que lo resuelva.
+</details>
 
-**Los permisos.** Para repartir y para revisar solo pueden leer. Para trabajar editan su copia y ejecutan comandos sin preguntarte, y no todas se protegen igual:
+### Other ways to work
 
-| IA | Escribir archivos fuera de su copia | Ejecutar comandos |
-|---|---|---|
-| Claude | Lo juzga [su revisión automática](https://code.claude.com/docs/en/permission-modes) | Los juzga su revisión |
-| GPT | No puede, salvo que lo apruebe [su revisión automática](https://learn.chatgpt.com/docs/agent-approvals-security) | En una zona protegida |
-| Gemini | Con su [modo automático](https://antigravity.google/docs/permissions), puede si lo considera seguro. Sin él, lo para Unified | Con ese modo, en una [zona protegida](https://antigravity.google/docs/sandbox). Sin él, solo los que miran sin cambiar nada |
-| Grok | Lo para Unified | Los juzga su revisión |
-| Kimi | Lo para Unified | Nadie los revisa: solo se paran los que su programa da por peligrosos |
-| Mistral | Lo juzga [su revisión automática](https://docs.mistral.ai/vibe/code/safety-approvals-permissions) | Los juzga su revisión |
+| Goal | In Unified |
+| --- | --- |
+| Compare two solutions | Choose **Las dos** with two configured agents or **Lo mismo** with a larger team. Each selected agent gets the same request. |
+| Follow up with one agent | Select only that agent in the message controls. The conversation stays in the same task. |
+| Get a second opinion | Have another agent review a diff, then send its findings back to the author for a fix. |
+| Recover from a usage limit | Hand the request to another available agent. |
 
-Leer sí pueden, también fuera de su copia, según lo que deje el programa de cada una. Todo esto reduce el riesgo, no lo elimina: los comandos se ejecutan en tu ordenador. En Windows, el modo automático de Gemini necesita Windows 11 al día.
+## Follow the work
 
-**El uso.** Cada una gasta del límite de tu plan, igual que en la terminal. Cuantas más trabajen, más gastas, porque cada una lee el proyecto por su cuenta. Si una va con clave de API, que se paga aparte, la ventana lo avisa.
+| View | What you can see |
+| --- | --- |
+| **Panel** · Dashboard | A project map, a timeline, and counts of active agents, reads, edits, and commands. Select an agent to open its conversation. |
+| **Flujo** · Flow | A larger map. Animated connections show which agents are working. Select **Volver** to return from a conversation. |
+| **Tiempo** · Timeline | Scrub through recorded events or press play. Each segment shows the last recorded event. Nearby events may be grouped. Replay never reruns a command. |
+| **Chats** | Side-by-side conversations with model controls, tool output, and changes for each agent. |
 
-**Las versiones nuevas.** Al abrirse, y cada seis horas si la dejas abierta, Unified pregunta a GitHub si hay otra. Es lo único que consulta por su cuenta en internet; lo demás lo hacen los programas de cada IA. Solo instala versiones con la firma de este repositorio.
+Choose your preferred view, theme, and animation settings under **Ajustes → Apariencia**. Unified remembers them. A pending plan opens in editable columns so you can reassign work before it starts.
 
-**Cuántas hacen falta.** Lo dice quien propone el reparto, después de mirar el proyecto. Si prefieres no gastar uso ni en eso, puede decirlo antes una IA pequeña en tu ordenador.
+<details>
+<summary>See parallel conversations</summary>
 
-## Ajustes
+![Two agents working on the same storefront request in separate conversations](docs/trabajando.png)
 
-Desde la ventana puedes cambiar qué IA usas, qué se le da mejor a cada una (es lo que se lee para repartir), el modelo y cuánto razona, quién propone el reparto y si quieres verlo antes de empezar.
+![Four agents with separate task assignments, tool activity and review controls](docs/varias.png)
 
-**La IA de tu ordenador** es opcional. Con [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) abierto y algún modelo descargado, en «Si merece la pena repartir, lo dice» eliges cuál. Solo lee tu encargo y los nombres de los archivos, y contesta si conviene repartirlo o basta con una. Si no contesta en dos minutos, lo decide quien reparte.
+</details>
 
-Van bien los de 12 a 14 mil millones de parámetros (14B). He probado [qwen3:14b](https://ollama.com/library/qwen3:14b) y [gemma4:12b](https://ollama.com/library/gemma4:12b) con doce encargos, y los dos aciertan en todos. Sin tarjeta gráfica tardan uno o dos minutos, y a veces no llegan a tiempo. Para descargar el primero en Ollama, que ocupa 9,3 GB:
+## Supported agents
+
+Install only the tools you plan to use. Each CLI uses its own sign-in and configuration, including project instructions such as `CLAUDE.md` and `AGENTS.md` and any configured MCP servers.
+
+| Agent | Official CLI | Account and access |
+| --- | --- | --- |
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | [Eligible paid Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) |
+| GPT | [Codex](https://learn.chatgpt.com/docs/codex/cli) | [ChatGPT account](https://learn.chatgpt.com/docs/auth.md) |
+| Gemini | [Antigravity CLI](https://antigravity.google/docs/cli) | [Google account](https://antigravity.google/docs/plans) |
+| Grok | [Grok Build](https://docs.x.ai/build/overview) | [Grok account](https://docs.x.ai/x-subscription/usage-limits) |
+| Kimi | [Kimi Code](https://www.kimi.com/code/docs/en/) | [Kimi Plus or higher](https://www.kimi.com/code/docs/en/kimi-code/membership.html) |
+| Mistral | [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli) | [Mistral account](https://mistral.ai/pricing), including the free tier with lower limits |
+
+**Models and usage.** Each agent starts with its CLI’s default model. Change the model or reasoning level in Unified to affect the next message while keeping your terminal settings intact. Each agent reads the project independently and counts toward your provider’s usage limits. Unified warns you when it detects separately billed API key usage.
+
+**Planning.** In **Ajustes**, describe each agent’s strengths, choose who proposes the plan, and decide whether to approve it before work begins. Two agents are a good starting point when the tasks touch different files.
+
+<details>
+<summary>Use Ollama or LM Studio to decide whether to split a task</summary>
+
+A local model can recommend whether to use one agent or several. It receives the request, file names, and team descriptions. File contents stay out of this check. Your chosen coding agents still perform the work.
+
+Start [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) with a downloaded model. For example, with Ollama you can run the following command.
 
 ```bash
 ollama pull qwen3:14b
 ```
 
-Si está en otro ordenador de casa, pulsa «Está en otro ordenador» y pon su dirección. Ollama solo acepta conexiones de fuera [si se lo dices](https://docs.ollama.com/faq).
+Select the model under **Ajustes → Si merece la pena repartir, lo dice**. For a server on another computer, choose **Está en otro ordenador** and enter its address. See [Ollama’s network settings](https://docs.ollama.com/faq) before exposing the service.
 
-Lo que git ignora no se copia, salvo lo que digas ahí. De serie se copian `.env`, `.env.local` y `.claude/settings.local.json`, y se comparten `node_modules` y `.venv` en vez de duplicarse.
+If the model takes more than two minutes, the configured planner makes the decision. On CPU-only machines, a 12B–14B model can approach that limit.
 
-Los ajustes del motor, los encargos y las copias se guardan en `~/.unified`. Con la variable `UNIFIED_HOME` puedes usar otra carpeta.
+</details>
 
-## Estado
+## How changes reach your project
 
-La versión 0.4.0 avisa cuando hay otra y se actualiza sola.
+1. **Snapshot.** Unified records your current files, including uncommitted edits, in a separate local Git repository. The original repository’s branch, index, and commit history stay intact.
+2. **Parallel work.** Each agent works in its own copy of that snapshot. You can keep editing the original files while the agents run.
+3. **Review and apply.** Unified performs a three-way merge using the original snapshot, the agent’s work, and your current files. If the merge conflicts, that application leaves your files untouched. You can ask the agent to resolve the conflict and review the result again.
 
-Está probada con las seis a la vez, y también actualizándose, en Windows (Server 2025, con la misma base que Windows 11), en Mac con chip de Apple y con Intel (macOS 26 y 15), en Ubuntu 26.04 y 24.04, en Debian 13 y 12 y en Fedora 44.
+The [workspace implementation](core/src/mirror.rs) also handles folders without Git. Git submodules appear as empty directories in agent copies.
 
-Las pruebas son con los programas de verdad y respuestas simuladas: Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.11.0 y Mistral Vibe 3.2.9. La IA local, con Ollama. Sin probar todavía: cuentas de verdad, el modo automático de Gemini, LM Studio, Windows 10, tarjetas NVIDIA en Linux y actualizarse en un Mac con la protección de integridad del sistema puesta, que es lo normal: los de las pruebas la llevan quitada.
+## Permissions and privacy
 
-Lo que conviene saber:
+> [!IMPORTANT]
+> Agents can run commands on your computer without asking for approval each time. Separate working copies are not a security sandbox. Review the project, CLI permissions, and shared files before you start.
 
-- Para un encargo normal, dos o tres IA son de sobra. Con más hay más cambios que juntar, y es más fácil que choquen.
-- Lo que una IA cambie en archivos que git ignora, como `.env`, se queda en su copia. Se le pide que te diga qué tienes que poner tú.
-- `node_modules` y `.venv` son los mismos en tu proyecto y en las copias: si una IA instala o quita paquetes, también cambian en el tuyo.
-- Si tu proyecto tiene submódulos de git, en las copias están vacíos.
-- Unified no es de ninguna de estas empresas ni tiene relación con ellas. Usa sus programas tal como los publican, y cada persona entra en ellos con su propia cuenta. Si quieres distribuir algo hecho con este código, mira antes qué pide cada una. [Anthropic](https://code.claude.com/docs/en/legal-and-compliance), por ejemplo, pide aceptar sus condiciones comerciales a quien publica un producto que use Claude Code.
+- **Secrets.** By default, Unified copies `.env`, `.env.local`, and `.claude/settings.local.json` into agent workspaces when present. Review **Ajustes → Lo que git ignora** before opening a sensitive project. Edits to ignored files stay in the agent’s copy.
+- **Shared dependencies.** Unified links `node_modules` and `.venv` by default. Installing or removing a package in a linked directory can affect your project immediately.
+- **Network access.** Unified runs on your desktop and checks GitHub for updates. Each CLI communicates with its provider according to its own configuration. Provider requests can include code and prompts.
+- **Storage.** Engine settings, task history, and working copies live in `~/.unified`. Set `UNIFIED_HOME` to use another directory. Display preferences and message drafts use the app’s local storage.
 
-## Para seguir desarrollándolo
+<details>
+<summary>Compare permissions across agents</summary>
 
-| Carpeta | Qué hay |
-|---|---|
-| `core/` | El motor: lanza a las IA, hace las copias, junta los cambios. No sabe nada de la ventana. |
-| `app/` | La app de escritorio, con [Tauri](https://tauri.app). Une el motor con la interfaz. |
-| `ui/` | La interfaz: HTML, CSS y JavaScript que el navegador lee tal cual, sin paso de compilación. |
+Planning and review use read-only access. During implementation, the CLI and its permission mode determine what an agent can do. Agents may also read files outside their copies.
 
-Para compilarla necesitas [Rust](https://rustup.rs) 1.91 o posterior y lo que pide tu sistema para las apps de escritorio ([lista completa](https://v2.tauri.app/start/prerequisites/)):
+| Agent | Writes outside the working copy | Command execution |
+| --- | --- | --- |
+| Claude | [Claude’s automatic review](https://code.claude.com/docs/en/permission-modes) decides | Automatic review |
+| GPT | Blocked unless [Codex review](https://learn.chatgpt.com/docs/agent-approvals-security) approves | Sandboxed |
+| Gemini | Automatic mode evaluates writes. Otherwise Unified blocks them. | [Sandboxed](https://antigravity.google/docs/sandbox) in [automatic mode](https://antigravity.google/docs/permissions). Otherwise limited to read-only commands. |
+| Grok | Unified blocks direct writes | Grok reviews commands |
+| Kimi | Unified blocks direct writes | Kimi blocks commands it flags as dangerous. There is no separate review. |
+| Mistral | [Mistral’s automatic review](https://docs.mistral.ai/vibe/code/safety-approvals-permissions) decides | Automatic review |
 
-- **Windows:** Microsoft C++ Build Tools, con la opción «Desktop development with C++».
-- **Mac:** `xcode-select --install`
-- **Debian y Ubuntu:** `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`
+Gemini’s automatic mode on Windows requires an up-to-date Windows 11 installation.
+
+</details>
+
+## Development
+
+Unified uses **Rust**, **Tauri 2**, and **Preact**. The desktop app loads HTML, CSS, and JavaScript directly. There’s no frontend build step.
+
+Install [Rust 1.91+](https://rustup.rs), Git 2.38+, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform.
 
 ```bash
+git clone https://github.com/arnauuuuuu/unified.git
+cd unified
 cargo run --release
 ```
 
-Las pruebas del motor usan git de verdad e IA de mentira (`core/tests/ia-de-prueba.sh`), así que no gastan uso:
+| Directory | Responsibility |
+| --- | --- |
+| [`core/`](core/) | Agent processes, task planning, project copies, diffs, and merges |
+| [`app/`](app/) | Desktop window, native commands, and updater |
+| [`ui/`](ui/) | Dashboard, timeline, conversations, and settings |
+| [`tests/`](tests/) | Frontend activity and replay tests |
 
-```bash
-cargo test --workspace
-```
+See the [development guide](docs/development.md) for platform setup, tests, agent integrations, and release builds.
 
-Para añadir otra IA cuyo programa hable ACP, empieza por `Agent` en `core/src/agent.rs`: el compilador te lleva por casi todo lo demás. En la ventana, su nombre, cómo se instala y su color están en `ui/text.js` y `ui/app.css`.
+### Feedback and contributions
 
-### Publicar una versión
+[Report a bug](https://github.com/arnauuuuuu/unified/issues/new) with your OS, Unified version, CLI version, and the smallest steps that reproduce it. Please remove secrets and private code from logs and screenshots.
 
-Cambia `version` en `Cargo.toml`, cuenta qué trae en `NOVEDADES.md`, súbelo y pulsa «Run workflow» en [Actions → Instaladores](https://github.com/arnauuuuuu/unified/actions/workflows/instaladores.yml). GitHub hace los instaladores de Windows, Mac y Linux, los firma y, si salen todos, los publica en [Releases](https://github.com/arnauuuuuu/unified/releases). A quien ya tenga Unified le sale el aviso la próxima vez que la abra. En un repositorio público, GitHub [no cobra](https://docs.github.com/en/billing/concepts/product-billing/github-actions) por esto.
+For a pull request, describe the user-facing change and how you tested it. Include a screenshot for visual changes.
 
-Para firmar hace falta una clave, que se crea una sola vez. En Windows, abre PowerShell, pega esto y sigue lo que te dice:
+---
 
-```powershell
-irm https://raw.githubusercontent.com/arnauuuuuu/unified/main/.github/clave.ps1 | iex
-```
-
-La clave privada queda en tus Documentos y en un secreto del repositorio; la pública va en `app/tauri.conf.json`. No la pierdas: quien ya tenga Unified solo acepta versiones firmadas con ella, y con otra tendría que volver a instalarla a mano.
-
-### Hacer los instaladores en tu ordenador
-
-Con [Node.js](https://nodejs.org) a mano, cada sistema hace el suyo; el de Linux vale en sistemas iguales o más nuevos que el tuyo:
-
-```bash
-cd app
-npx @tauri-apps/cli@2 build
-```
-
-El de Windows sale también desde Linux, con `sudo apt install nsis mingw-w64` y `rustup target add x86_64-pc-windows-gnu`:
-
-```bash
-cd app
-npx @tauri-apps/cli@2 build --target x86_64-pc-windows-gnu --bundles nsis
-```
-
-`ui/vendor/preact.js` es [Preact](https://preactjs.com) con [htm](https://github.com/developit/htm) en un solo archivo. Para rehacerlo:
-
-```bash
-npm install preact@11.3.0 htm@3.1.1 esbuild
-cat > entrada.js <<'EOF'
-import { h } from "preact";
-import htm from "htm";
-export { render, createContext } from "preact";
-export { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-export const html = htm.bind(h);
-EOF
-npx esbuild entrada.js --bundle --format=esm --minify --legal-comments=none --target=es2021 --outfile=preact.js
-```
+Unified is an independent project. Each provider’s terms apply to its CLI and services. Review those terms before redistributing integrations, including [Anthropic’s commercial terms](https://code.claude.com/docs/en/legal-and-compliance).
