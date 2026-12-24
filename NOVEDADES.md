@@ -2,6 +2,18 @@
 
 Lo que cambia en cada versión. Al publicarla, su apartado sale también en el aviso de la ventana.
 
+## 0.5.0
+
+### Sigue a tus IA desde el nuevo panel
+
+Ahora ves en una sola pantalla qué hace cada IA y cuántas lecturas, ediciones y órdenes de terminal lleva el equipo. Pulsa una IA para abrir su conversación y «Volver» para regresar al panel.
+
+- En «Flujo» puedes ampliar el mapa y ver quién está trabajando.
+- En «Tiempo» puedes recorrer el historial o reproducirlo sin volver a ejecutar ninguna acción.
+- Si prefieres ver todas las conversaciones en paralelo, elige «Chats».
+
+En Ajustes → Apariencia puedes elegir la vista, cambiar entre el tema claro y el oscuro o seguir el del sistema, y desactivar las animaciones del mapa.
+
 ## 0.4.0
 
 ### Se actualiza sola
