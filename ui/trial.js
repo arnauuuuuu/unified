@@ -130,7 +130,7 @@ export function Trial({ info, agents, onDone, onClose }) {
             ${!current ? error ? "Ensayo interrumpido" : "Preparando la combinación…"
               : !clean ? html`<span class="removed">Conflicto en ${conflicts.join(", ")}. Cambia la selección.</span>`
               : !current.files.length ? "Ya está en tu proyecto."
-              : html`<span>${plural(current.files.length, "archivo", "archivos")} · Sin conflictos ·
+              : html`<span>${plural(current.files.length, "archivo", "archivos")} · Sin conflictos ·${" "}
                 ${!checked ? "Sin probar" : checked.passed ? "Prueba superada" : "Prueba fallida"}</span>`}
           </div>
         </div>

@@ -2,7 +2,7 @@
 
 Lo que cambia en cada versión. Al publicarla, su apartado sale también en el aviso de la ventana.
 
-## En desarrollo
+## 0.6.0
 
 ### Prueba los cambios antes de pasarlos a tu proyecto
 
