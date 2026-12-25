@@ -72,7 +72,7 @@ export function Diff({ title, load, actions, onClose }) {
 const Count = ({ added, removed, binary }) =>
   !binary && html`<span class="count"><span class="added">+${added}</span> <span class="removed">−${removed}</span></span>`;
 
-function File({ path, old_path, status, added, removed, binary, lines, truncated }) {
+export function File({ path, old_path, status, added, removed, binary, lines, truncated }) {
   const word = STATUS[status];
   return html`
     <section class="file">
@@ -168,7 +168,7 @@ export function Settings({ settings, tools, models, about, onSave, onClose, appe
         </fieldset>`}
         <fieldset>
           <legend>Lo que git ignora</legend>
-          <p>Cada IA trabaja en una copia de tu proyecto, y lo que git ignora no se copia. Esto sí llega, uno por línea:</p>
+          <p>Estos son los extras propuestos para nuevos proyectos. Puedes cambiarlos en «Copias del proyecto». Escribe una ruta por línea.</p>
           <div class="pair">
             <label>
               Archivos que se copian
@@ -230,4 +230,67 @@ function LocalAi({ local, onChange }) {
       <p>${hint}</p>
     </div>
   `;
+}
+
+/** El perfil se muestra al enviar el primer encargo de una carpeta. */
+export function Copies({ project, settings, sending, onSave, onClose }) {
+  const [profile, setProfile] = useState(settings.profiles?.[project.path] ?? settings);
+  const [error, setError] = useState();
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await onSave({ copy: toLines(profile.copy.join("\n")), link: toLines(profile.link.join("\n")) });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return html`<${Dialog} title=${"Copias de " + project.name} onClose=${onClose} locked=${busy}>
+    <p>Estos extras llegarán a las copias nuevas. Las que ya existen conservan sus ajustes.</p>
+    <div class="buttons">
+      <button onClick=${() => setProfile({ copy: [], link: [] })}>Sin extras</button>
+      <button onClick=${() => setProfile(settings)}>Usar ajustes generales</button>
+    </div>
+    <label>Archivos que se copian
+      <textarea rows="3" spellcheck="false" value=${profile.copy.join("\n")} placeholder="Ninguno"
+        onInput=${(e) => setProfile({ ...profile, copy: e.target.value.split("\n") })} />
+    </label>
+    <label>Carpetas que se comparten
+      <textarea rows="3" spellcheck="false" value=${profile.link.join("\n")} placeholder="Ninguna"
+        onInput=${(e) => setProfile({ ...profile, link: e.target.value.split("\n") })} />
+    </label>
+    <p>Usa una ruta por línea. Compartir una carpeta permite modificar el original. «Sin extras» mantiene los archivos versionados y no limita lo que cada programa puede leer fuera de su copia.</p>
+    ${error && html`<p class="removed" role="alert">${error}</p>`}
+    <div class="buttons end">
+      <button disabled=${busy} onClick=${onClose}>Cancelar</button>
+      <button disabled=${busy} class="primary" onClick=${save}>${sending ? "Guardar y enviar" : "Guardar para este proyecto"}</button>
+    </div>
+  <//>`;
+}
+
+export function Handoff({ from, to, changes, onClose, onStart }) {
+  const [error, setError] = useState();
+  const [busy, setBusy] = useState(false);
+  const start = async (include) => {
+    setBusy(true);
+    try {
+      await onStart(include);
+      onClose();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return html`<${Dialog} title=${"Pasárselo a " + NAME[to]} onClose=${onClose} locked=${busy}>
+    <p>${NAME[from]} dejó estos cambios. Puedes juntarlos con la copia de ${NAME[to]} o pasarle solo el encargo. La copia de ${NAME[from]} se conserva.</p>
+    <ul class="handoff-files">${changes.map((file) => html`<li><code>${file.path}</code> <${Count} ...${file} /></li>`)}</ul>
+    ${error && html`<p class="removed" role="alert">${error}</p>`}
+    <div class="buttons end">
+      <button disabled=${busy} onClick=${() => start(false)}>Solo el encargo</button>
+      <button class="primary" disabled=${busy} onClick=${() => start(true)}>Continuar con los archivos</button>
+    </div>
+  <//>`;
 }

@@ -794,3 +794,226 @@ async fn lo_que_se_ve_en_pantalla_coincide_con_lo_guardado() {
     assert_eq!(shown.into_values().collect::<Vec<_>>(), saved);
     assert_eq!(info, Some(serde_json::to_value(&job.info).unwrap()));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ensayo_conflicto_y_entrega_conjunta_con_un_solo_deshacer() {
+    use Agent::*;
+    let scene = Scene::new().await;
+    let id = scene.send(None, THREE, "claude: echo 1 > envio\ngpt: echo 2 > envio\nkimi: echo 3 > vista");
+    scene.idle(&id).await;
+    let trial = scene.engine.trial(&id, THREE).await.unwrap();
+    assert_eq!(trial.conflicts, ["envio"]);
+    assert!(scene.engine.deliver(&id, trial.stamp).await.is_err());
+    assert!(!scene.project.join("envio").exists() && !scene.project.join("vista").exists());
+
+    let trial = scene.engine.trial(&id, &[Gpt, Kimi]).await.unwrap();
+    assert_eq!(trial.files.len(), 2);
+    fs::write(scene.project.join("local"), "mío").unwrap();
+    assert!(scene.engine.deliver(&id, trial.stamp).await.is_err());
+    let trial = scene.engine.trial(&id, &[Gpt, Kimi]).await.unwrap();
+    let job = scene.engine.job(&id).unwrap();
+    let copy = &job.info.lanes.gpt.workspace.as_ref().unwrap().dir;
+    fs::write(copy.join("envio"), "edición").unwrap();
+    assert!(scene.engine.deliver(&id, trial.stamp).await.is_err());
+    assert!(!scene.project.join("vista").exists());
+    let trial = scene.engine.trial(&id, &[Gpt, Kimi]).await.unwrap();
+    assert!(matches!(scene.engine.deliver(&id, trial.stamp).await.unwrap(), Apply::Done { .. }));
+    assert_eq!(fs::read_to_string(scene.project.join("envio")).unwrap(), "edición");
+    let job = scene.engine.job(&id).unwrap();
+    assert_eq!(files(&job, Claude), ["envio"]);
+    assert!(files(&job, Gpt).is_empty() && files(&job, Kimi).is_empty());
+    let entry = job.entries.last().unwrap();
+    assert_eq!(entry.participants, [Gpt, Kimi]);
+    fs::write(scene.project.join("local"), "otro").unwrap();
+    scene.engine.undo(&id, entry.id).await.unwrap();
+    assert!(!scene.project.join("vista").exists() && !scene.project.join("envio").exists());
+    assert_eq!(fs::read_to_string(scene.project.join("local")).unwrap(), "otro");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn pruebas_temporales_separadas_cancelables_y_sin_extras() {
+    let scene = Scene::new().await;
+    fs::write(scene.project.join(".gitignore"), ".env\n").unwrap();
+    fs::write(scene.project.join(".env"), "privado").unwrap();
+    let id = scene.send(None, CLAUDE, "claude: echo nuevo > cambio");
+    scene.idle(&id).await;
+    let trial = scene.engine.trial(&id, CLAUDE).await.unwrap();
+    let command = "sh -c 'test ! -e .git && test ! -e .env && echo local > temporal && cat cambio'";
+    let report = scene.engine.check(&id, trial.stamp.clone(), command, true).await.unwrap();
+    assert!(!report.passed);
+    let report = scene.engine.check(&id, trial.stamp.clone(), command, false).await.unwrap();
+    assert!(report.passed, "{}", report.output);
+    assert_eq!(report.output, "nuevo");
+    assert!(!scene.project.join("temporal").exists());
+    let check = scene.engine.check(&id, trial.stamp, "sleep 60", false);
+    let cancel = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        scene.engine.stop_check(&id);
+    };
+    let (result, ()) = tokio::join!(check, cancel);
+    assert!(result.err().unwrap().to_string().contains("cancelada"));
+    assert_eq!(scene.engine.working(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn relevo_conserva_las_dos_copias_y_bloquea_choques() {
+    use Agent::*;
+    let scene = Scene::new().await;
+    let id = scene.send(None, GPT, "gpt: echo previo > estilos");
+    scene.idle(&id).await;
+    scene.send(Some(&id), CLAUDE, "claude: echo parcial > menu; sin_uso\ngpt: cat menu estilos > completo");
+    scene.idle(&id).await;
+    scene.engine.handoff(&id, Claude, Gpt).await.unwrap();
+    let job = scene.idle(&id).await;
+    let copy = &job.info.lanes.gpt.workspace.as_ref().unwrap().dir;
+    assert_eq!(fs::read_to_string(copy.join("completo")).unwrap().replace('\r', ""), "parcial\nprevio\n");
+    assert_eq!(files(&job, Claude), ["menu"]);
+    assert!(!scene.project.join("menu").exists());
+
+    let id = scene.send(None, PAIR, "claude: echo parcial > menu; sin_uso\ngpt: echo otro > menu");
+    let job = scene.idle(&id).await;
+    let copy = &job.info.lanes.gpt.workspace.as_ref().unwrap().dir;
+    assert!(scene.engine.handoff(&id, Claude, Gpt).await.is_err());
+    assert_eq!(fs::read_to_string(copy.join("menu")).unwrap().trim(), "otro");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn una_revision_antigua_no_encarga_otra_correccion() {
+    let scene = Scene::new().await;
+    let id = scene.send(None, CLAUDE, "claude: echo versión > menu\ngpt: acaba 'Falta algo'");
+    scene.idle(&id).await;
+    scene.engine.review(&id, Agent::Claude, Agent::Gpt).unwrap();
+    let job = scene.idle(&id).await;
+    let entry = job.entries.iter().find(|e| matches!(e.content, Content::Review { .. })).unwrap();
+    assert!(entry.reviewed.is_some());
+    assert!(scene.engine.review_diff(&id, entry.id).await.unwrap().is_empty());
+    let copy = &job.info.lanes.claude.workspace.as_ref().unwrap().dir;
+    fs::write(copy.join("menu"), "corregido").unwrap();
+    let diff = scene.engine.review_diff(&id, entry.id).await.unwrap();
+    assert_eq!(diff[0].file.path, "menu");
+    assert!(scene.engine.fix(&id, entry.id).is_err());
+    assert_eq!(scene.engine.working(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn perfil_por_proyecto_sin_extras_incluso_sin_git() {
+    let scene = Scene::new().await;
+    fs::write(scene.project.join(".env"), "secreto").unwrap();
+    fs::create_dir(scene.project.join("node_modules")).unwrap();
+    let mut settings = scene.engine.settings();
+    settings.profiles.insert(scene.project.clone(), Default::default());
+    scene.engine.save_settings(settings).unwrap();
+    let saved = Settings::load(&scene.dir.join("datos/ajustes.json")).unwrap();
+    assert!(saved.profile(&scene.project).copy.is_empty());
+    assert!(!saved.profile(&scene.dir).copy.is_empty());
+    let id = scene.send(None, CLAUDE, "Hola");
+    let job = scene.idle(&id).await;
+    let copy = &job.info.lanes.claude.workspace.as_ref().unwrap().dir;
+    assert!(!copy.join(".env").exists() && !copy.join("node_modules").exists());
+    assert_eq!(fs::read_to_string(scene.project.join(".env")).unwrap(), "secreto");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn etapas_transmiten_archivos_y_la_ultima_solo_revisa() {
+    let scene = Scene::new().await;
+    let (id, mut plan) = scene.split(THREE, "Una tienda").await;
+    plan.tasks[0].instructions = "claude: echo contrato > api".into();
+    plan.tasks[1].stage = 2;
+    plan.tasks[1].instructions = "gpt: cat api > cliente; echo ampliado >> api".into();
+    plan.tasks.push(unified_core::job::Task {
+        agent: Agent::Kimi,
+        stage: 7,
+        title: "Revisar".into(),
+        instructions: "kimi: cat api cliente > \"$here/visto\"".into(),
+    });
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert!(job.info.pipeline.is_none(), "{:?}", job.info);
+    assert_eq!(
+        fs::read_to_string(scene.dir.join("visto")).unwrap().replace('\r', ""),
+        "contrato\nampliado\ncontrato\n"
+    );
+    assert!(job.info.lanes.kimi.workspace.is_none());
+    assert!(!scene.project.join("api").exists());
+    let trial = scene.engine.trial(&id, PAIR).await.unwrap();
+    assert!(trial.conflicts.is_empty());
+    assert_eq!(trial.files.len(), 2);
+    let copy = &job.info.lanes.claude.workspace.as_ref().unwrap().dir;
+    fs::write(copy.join("api"), "otro contrato").unwrap();
+    assert!(scene.engine.trial(&id, PAIR).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn un_fallo_para_las_etapas_pendientes_y_se_pueden_cancelar() {
+    let scene = Scene::new().await;
+    let (id, mut plan) = scene.split(PAIR, "Una tienda").await;
+    plan.tasks[0].instructions = "claude: sin_uso".into();
+    plan.tasks[1].stage = 2;
+    plan.tasks[1].instructions = "gpt: echo no > cliente".into();
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(job.info.pipeline.unwrap().current, 1);
+    assert!(job.info.lanes.gpt.workspace.is_none());
+    scene.engine.cancel_stages(&id).unwrap();
+    assert!(scene.engine.job(&id).unwrap().info.pipeline.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn recupera_el_deshacer_si_se_interrumpe_el_guardado_de_la_entrega() {
+    let scene = Scene::new().await;
+    let id = scene.send(None, PAIR, "claude: echo uno > uno\ngpt: echo dos > dos");
+    scene.idle(&id).await;
+    let dir = scene.dir.join("datos/encargos").join(&id);
+    let file = dir.join("encargo.json");
+    let before = fs::read(&file).unwrap();
+    let trial = scene.engine.trial(&id, PAIR).await.unwrap();
+    scene.engine.deliver(&id, trial.stamp).await.unwrap();
+    let entry = scene.engine.job(&id).unwrap().entries.pop().unwrap();
+    drop(scene.engine);
+    // El disco conserva el historial anterior y el registro provisional.
+    fs::write(&file, before).unwrap();
+    fs::write(dir.join("entrega.json"), serde_json::to_vec(&entry).unwrap()).unwrap();
+    let engine = Scene::open(&scene.dir, scene.events.clone()).await;
+    let job = engine.job(&id).unwrap();
+    assert!(job.info.lanes.claude.changes.is_empty() && job.info.lanes.gpt.changes.is_empty());
+    assert_eq!(job.entries.last().unwrap().participants, PAIR);
+    engine.undo(&id, entry.id).await.unwrap();
+    assert!(!scene.project.join("uno").exists() && !scene.project.join("dos").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reintentar_una_etapa_desbloquea_la_siguiente_solo_si_acaba_bien() {
+    let scene = Scene::new().await;
+    let (id, mut plan) = scene.split(PAIR, "Una tienda").await;
+    plan.tasks[0].instructions = "claude: [ -e \"$here/lista\" ] || sin_uso; echo listo > api".into();
+    plan.tasks[1].stage = 2;
+    plan.tasks[1].instructions = "gpt: cat api > cliente".into();
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert_eq!(job.info.lanes.claude.status, Status::Failed);
+    assert!(job.info.lanes.gpt.workspace.is_none());
+    fs::write(scene.dir.join("lista"), "").unwrap();
+    scene.engine.retry(&id, Agent::Claude, None).unwrap();
+    let job = scene.idle(&id).await;
+    assert!(job.info.pipeline.is_none());
+    let copy = &job.info.lanes.gpt.workspace.as_ref().unwrap().dir;
+    assert_eq!(fs::read_to_string(copy.join("cliente")).unwrap().trim(), "listo");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn una_etapa_de_revision_no_sustituye_la_copia_previa_de_la_revisora() {
+    let scene = Scene::new().await;
+    let id = scene.send(None, GPT, "gpt: echo original > previo");
+    scene.idle(&id).await;
+    scene.engine.send(&scene.project, Some(&id), PAIR, true, "Un menú").unwrap();
+    let mut plan = scene.wait(&id, |job| job.info.plan.is_some()).await.info.plan.unwrap();
+    plan.tasks[0].instructions = "claude: echo menu > menu".into();
+    plan.tasks[1].stage = 7;
+    plan.tasks[1].instructions = "gpt: acaba 'Revisado'".into();
+    scene.engine.start_plan(&id, plan.tasks).unwrap();
+    let job = scene.idle(&id).await;
+    assert!(job.info.lanes.gpt.inputs.is_empty());
+    assert_eq!(files(&job, Agent::Gpt), ["previo"]);
+    assert_eq!(scene.engine.trial(&id, PAIR).await.unwrap().files.len(), 2);
+}

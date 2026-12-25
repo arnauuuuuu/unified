@@ -32,6 +32,8 @@ Give Claude the checkout screen and GPT the tax calculations. Ask a third agent 
 
 Unified runs each agent’s **official CLI** using your existing account. Each agent gets a **separate working copy** of your project, including uncommitted changes. Inspect the diffs, apply the work you want, and keep editing on your current branch.
 
+<a id="instalarla"></a>
+
 ## Download
 
 | Platform | Requirements | Latest installer |
@@ -88,12 +90,12 @@ On Ubuntu 24.04, Codex may need a one-time [sandbox permission](https://learn.ch
 
 1. **Connect your tools.** Sign in to the CLIs you want to use. Open **Ajustes** (Settings) and enable them under **Tus IA**. Claude and GPT are selected by default.
 2. **Open a project.** Choose **Abrir un proyecto** and select a folder. Use the folder icon to switch projects or reopen a task. A Git repository is optional. Start with a project you trust and check the [file access defaults](#permissions-and-privacy).
-3. **Describe the task.** Select two agents, choose **Repartir** (split the work), and press **Enviar** (send). Try this in a storefront project.
+3. **Describe the task.** Select two agents, choose **Repartir** (split the work), and press **Enviar** (send). The first time you send a task, choose which ignored files and folders to include in new copies. Try this in a storefront project.
 
    > Add a shopping cart with an itemized tax breakdown. Round tax per line item. Cover an empty cart and a discounted item with tests.
 
-4. **Review the plan.** Edit the proposed tasks or move them between agents, then choose **Empezar** (start). If one agent can handle the task, Unified explains why and lets you decide.
-5. **Review the result.** Open an agent and click the changed file count to inspect its diff. Use **Que lo revise** to request a second opinion or **Pasar a mi proyecto** to apply that agent’s changes. Choose **Deshacer** to undo applied changes if they still revert cleanly.
+4. **Review the plan.** Edit the proposed tasks, move them between agents or assign stages, then choose **Empezar** (start). If one agent can handle the task, Unified explains why and lets you decide.
+5. **Review the result.** Open an agent and click the changed file count to inspect its diff. Use **Ensayar** to [preview and test a combined change](#preview-and-test-changes). Use **Que lo revise** to request a second opinion or **Pasar a mi proyecto** to apply that agent’s changes. Choose **Deshacer** to undo applied changes if they still revert cleanly.
 
 <details>
 <summary>See an example task split before the agents start</summary>
@@ -106,10 +108,19 @@ On Ubuntu 24.04, Codex may need a one-time [sandbox permission](https://learn.ch
 
 | Goal | In Unified |
 | --- | --- |
-| Compare two solutions | Choose **Las dos** with two configured agents or **Lo mismo** with a larger team. Each selected agent gets the same request. |
+| Compare two solutions | Choose **Las dos** with two configured agents or **Lo mismo** with a larger team. Each selected agent gets the same request. Use **Comparar** to view their diffs side by side. |
 | Follow up with one agent | Select only that agent in the message controls. The conversation stays in the same task. |
-| Get a second opinion | Have another agent review a diff, then send its findings back to the author for a fix. |
-| Recover from a usage limit | Hand the request to another available agent. |
+| Get a second opinion | Ask another agent to review a diff. Use **Ver qué cambió** to check for edits since the review before requesting a fix. |
+| Recover from a usage limit | Hand off the request alone or include the unfinished changes. Unified keeps the first agent’s copy intact. |
+
+## Preview and test changes
+
+1. **Set the order.** In an editable plan, agents in the same stage work in parallel. Each agent’s tasks stay together. The next stage receives the combined changes. Reserve an agent for **Revisión final** to review the result in a temporary read-only session. If a turn fails, retry it or cancel the remaining stages.
+2. **Preview the merge.** Choose **Ensayar** or **Comparar** in the dashboard or Chats. Select the proposals to combine. Use **Por IA** to compare files side by side. If the changes conflict, adjust your selection. **Combinaciones** keeps a summary while the dialog is open.
+3. **Run checks.** Under **Pruebas**, enter a program and its arguments, such as `cargo test`. Run it against the current project and the proposed result separately. Each run requires confirmation, can be stopped, and times out after two minutes.
+4. **Apply the result.** **Pasar a mi proyecto** checks that the preview is still current. If files changed, repeat the preview. Use **Deshacer** in the first selected agent’s conversation to undo the whole delivery. Unselected proposals stay available.
+
+Tests run with your user permissions in temporary copies without Git history or ignored extras. Prepare any required dependencies in the temporary copy. Use direct arguments without pipes or redirects. Review the command and project code before confirming, since the program can access other files and the network.
 
 ## Follow the work
 
@@ -178,8 +189,8 @@ The [workspace implementation](core/src/mirror.rs) also handles folders without 
 > [!IMPORTANT]
 > Agents can run commands on your computer without asking for approval each time. Separate working copies are not a security sandbox. Review the project, CLI permissions, and shared files before you start.
 
-- **Secrets.** By default, Unified copies `.env`, `.env.local`, and `.claude/settings.local.json` into agent workspaces when present. Review **Ajustes → Lo que git ignora** before opening a sensitive project. Edits to ignored files stay in the agent’s copy.
-- **Shared dependencies.** Unified links `node_modules` and `.venv` by default. Installing or removing a package in a linked directory can affect your project immediately.
+- **Secrets.** Unified initially suggests copying `.env`, `.env.local`, and `.claude/settings.local.json` if present. Choose **Sin extras** to skip ignored files and shared folders. Tracked files remain included. Open **Proyectos y encargos → Copias del proyecto** to change the selection for future copies. Existing copies keep their settings.
+- **Shared dependencies.** Unified suggests linking `node_modules` and `.venv`. Installing or removing a package in a linked directory can affect your project immediately.
 - **Network access.** Unified runs on your desktop and checks GitHub for updates. Each CLI communicates with its provider according to its own configuration. Provider requests can include code and prompts.
 - **Storage.** Engine settings, task history, and working copies live in `~/.unified`. Set `UNIFIED_HOME` to use another directory. Display preferences and message drafts use the app’s local storage.
 

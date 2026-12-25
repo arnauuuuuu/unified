@@ -2,6 +2,17 @@
 
 Lo que cambia en cada versión. Al publicarla, su apartado sale también en el aviso de la ventana.
 
+## En desarrollo
+
+### Prueba los cambios antes de pasarlos a tu proyecto
+
+Pulsa «Ensayar» en el panel o en Chats para juntar propuestas y detectar conflictos. Si pediste lo mismo a varias IA, pulsa «Comparar» para ver sus cambios lado a lado. Puedes ejecutar las mismas pruebas sobre dos copias temporales, una con tu proyecto actual y otra con los cambios elegidos. Cuando pases el conjunto a tu proyecto, podrás deshacerlo de una vez.
+
+- Organiza el reparto por etapas y reserva una IA para revisar el resultado final.
+- Si una IA se queda a medias, otra puede continuar con sus archivos.
+- Comprueba qué cambió desde una revisión antes de pedir correcciones.
+- Elige para cada proyecto qué archivos se copian y qué carpetas se comparten.
+
 ## 0.5.0
 
 ### Sigue a tus IA desde el nuevo panel

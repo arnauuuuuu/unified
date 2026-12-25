@@ -22,9 +22,12 @@ use serde::{Deserialize, Serialize};
 use crate::{
     diff::{self, FileDiff},
     disk,
-    settings::Settings,
+    settings::{CopyProfile, Settings},
     tools,
 };
+
+mod ensemble;
+pub use ensemble::{Stamp, Trial};
 
 /// `git merge-tree --write-tree` llegó en la 2.38.
 const MIN_GIT: (u32, u32) = (2, 38);
@@ -54,6 +57,8 @@ pub struct Mirror {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Workspace {
     pub dir: PathBuf,
+    #[serde(default)]
+    pub profile: Option<CopyProfile>,
     /// Estado del proyecto del que parte.
     pub base: String,
     /// Ese estado más el trabajo de la IA.
@@ -146,8 +151,18 @@ impl Mirror {
             exclude += HEAVY;
         }
         // Un enlace a `node_modules` no lo tapa la regla habitual `node_modules/`.
-        for link in settings.link.iter().filter(|name| is_plain(name)) {
-            let path = self.prefix.join(link).to_string_lossy().replace('\\', "/");
+        let project = self.root.join(&self.prefix);
+        let profile = settings.profile(&project);
+        let mut extras: BTreeSet<&str> = settings.link.iter().map(String::as_str).collect();
+        if settings.profiles.contains_key(&project) {
+            // Aunque falte un .gitignore, «Sin extras» excluye las rutas de serie.
+            // follow_ignored conserva lo que sí esté versionado en el git del usuario.
+            extras.extend(crate::settings::DEFAULT_COPY);
+            extras.extend(crate::settings::DEFAULT_LINK);
+            extras.extend(settings.copy.iter().chain(&profile.copy).chain(&profile.link).map(String::as_str));
+        }
+        for name in extras.into_iter().filter(|name| is_plain(name)) {
+            let path = self.prefix.join(name).to_string_lossy().replace('\\', "/");
             exclude += &format!("/{path}\n");
         }
         fs::write(info.join("exclude"), exclude)?;
@@ -188,8 +203,9 @@ impl Mirror {
         fs::create_dir_all(dir.parent().context("copia sin carpeta")?)?;
         run(self.git().args(["worktree", "add", "--quiet", "--detach"]).arg(&dir).arg(&base))
             .context("No se ha podido crear la copia del proyecto")?;
-        let workspace = Workspace { dir, head: base.clone(), base };
-        self.bring_ignored(&workspace, settings)?;
+        let profile = settings.profile(&self.root.join(&self.prefix));
+        let workspace = Workspace { dir, head: base.clone(), base, profile: Some(profile.clone()) };
+        self.bring_ignored(&workspace, &profile)?;
         Ok(workspace)
     }
 
@@ -308,6 +324,7 @@ impl Mirror {
         if merged == tree {
             return Ok(Apply::Nothing);
         }
+        self.protect_ignored(&tree, &merged)?;
         self.write_project(&tree, &merged)?;
         let after = self.commit(&merged, &[&now, &target], "Proyecto sin cambios")?;
         Ok(Apply::Done { before: now, after })
@@ -482,7 +499,7 @@ impl Mirror {
     }
 
     /// Copia o enlaza lo que git ignora pero hace falta para trabajar: `.env`, `node_modules`…
-    fn bring_ignored(&self, workspace: &Workspace, settings: &Settings) -> Result<()> {
+    fn bring_ignored(&self, workspace: &Workspace, settings: &CopyProfile) -> Result<()> {
         let (project, copy) = (self.root.join(&self.prefix), self.cwd(workspace));
         for name in settings.copy.iter().filter(|name| is_plain(name)) {
             let (from, to) = (project.join(name), copy.join(name));

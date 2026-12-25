@@ -20,10 +20,10 @@ use tauri_plugin_opener::OpenerExt;
 use unified_core::{
     agent::Agent,
     diff::FileDiff,
-    engine::{Engine, Event},
+    engine::{Check, Engine, Event},
     job::{JobInfo, Status, Task},
     local::{self, Local},
-    mirror::Apply,
+    mirror::{Apply, Stamp, Trial},
     settings::Settings,
     tools::Tools,
 };
@@ -62,7 +62,7 @@ fn main() {
                 && engine.working() > 0
             {
                 api.prevent_close();
-                confirm_close(window, engine.working());
+                confirm_close(window, engine.working(), engine.checking());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -83,6 +83,13 @@ fn main() {
             resolve,
             retry,
             diff,
+            trial,
+            deliver,
+            check,
+            stop_check,
+            review_diff,
+            handoff,
+            cancel_stages,
             apply,
             undo,
             discard,
@@ -189,9 +196,12 @@ fn fatal(app: &AppHandle, message: &str) {
     dialog.show(move |_| app.exit(1));
 }
 
-fn confirm_close(window: &Window, working: usize) {
+fn confirm_close(window: &Window, working: usize, checking: bool) {
     let app = window.app_handle().clone();
     let message = match working {
+        _ if checking => {
+            "Hay una prueba en curso. Al cerrar se detendrán la prueba y las IA que estén trabajando."
+        }
         1 => "Hay una IA trabajando. Si cierras, se para; lo que lleve hecho se conserva.",
         _ => "Hay varias IA trabajando. Si cierras, se paran; lo que lleven hecho se conserva.",
     };
@@ -399,6 +409,68 @@ async fn diff(
     entry: Option<u64>,
 ) -> Answer<Vec<FileDiff>> {
     engine.diff(&id, agent, entry).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn trial(engine: State<'_, Engine>, id: String, agents: Vec<Agent>) -> Answer<Trial> {
+    engine.trial(&id, &agents).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn deliver(engine: State<'_, Engine>, id: String, stamp: Stamp) -> Answer<Apply> {
+    engine.deliver(&id, stamp).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn check(
+    window: WebviewWindow,
+    engine: State<'_, Engine>,
+    id: String,
+    stamp: Stamp,
+    command: String,
+    baseline: bool,
+) -> Answer<Check> {
+    let project = engine.job(&id).map_err(explain)?.info.project;
+    let version = if baseline { "del proyecto actual" } else { "de la propuesta" };
+    let message = format!(
+        "{}\n\n{command}\n\nSe ejecutará en una copia temporal {version}, con tus permisos. El programa puede acceder a otros archivos y a internet. Solo continúa si confías en el código.",
+        project.display()
+    );
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .message(message)
+        .title("¿Ejecutar esta prueba?")
+        .parent(&window)
+        .buttons(MessageDialogButtons::OkCancelCustom("Ejecutar".into(), "Cancelar".into()))
+        .show(move |ok| {
+            let _ = tx.send(ok);
+        });
+    if !rx.await.unwrap_or(false) {
+        return Err("Prueba cancelada.".into());
+    }
+    engine.check(&id, stamp, &command, baseline).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn stop_check(engine: State<'_, Engine>, id: String) -> Answer<()> {
+    engine.stop_check(&id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn handoff(engine: State<'_, Engine>, id: String, agent: Agent, to: Agent) -> Answer<()> {
+    engine.handoff(&id, agent, to).await.map_err(explain)
+}
+
+#[tauri::command]
+async fn cancel_stages(engine: State<'_, Engine>, id: String) -> Answer<()> {
+    engine.cancel_stages(&id).map_err(explain)
+}
+
+#[tauri::command]
+async fn review_diff(engine: State<'_, Engine>, id: String, entry: u64) -> Answer<Vec<FileDiff>> {
+    engine.review_diff(&id, entry).await.map_err(explain)
 }
 
 #[tauri::command]

@@ -21,8 +21,11 @@ import {
 } from "./text.js";
 
 /** El carril de una IA: su conversación, lo que hace ahora y los cambios que tiene listos. */
-export function Lane({ agent, team, info, entries, tool, models, settings, proposal, conflicts, zoomed, onZoom, act }) {
+export function Lane({ agent, team, info, entries, tool, models, settings, profile, proposal, conflicts, zoomed, onZoom, act }) {
   const lane = info?.[agent];
+  const previous = lane?.workspace?.profile;
+  const oldProfile = lane?.workspace && profile && (!previous || ["copy", "link"].some((key) =>
+    JSON.stringify(profile[key]) !== JSON.stringify(previous[key])));
   const working = lane?.status === "working";
   // Si ha fallado por eso, lo que hay que hacer ya sale con el fallo.
   const lacking = !working && (["missing", "logged_out"].includes(tool?.state) || tool?.sandbox_blocked);
@@ -71,6 +74,7 @@ export function Lane({ agent, team, info, entries, tool, models, settings, propo
           title=${zoomed ? "Ver todas" : "Ampliar"}>${zoomed ? Icon.shrink : Icon.expand}</button>`}
       </header>
       <div class="flow" ref=${flow} tabindex="-1">
+        ${oldProfile && html`<p class="notice">Esta copia conserva los ajustes anteriores.</p>`}
         ${blocks.map((block, index) => html`<div class="block" key=${block.id}>${view(block, index)}</div>`)}
         ${!info && tool?.state === "ready" && !lacking && html`<${Strengths} text=${settings.strengths} act=${act} />`}
         ${proposal && html`<${Proposal} ...${{ agent, team: info.plan.team, proposal, act }} />`}
@@ -182,27 +186,37 @@ function Give({ label, among, isBusy = () => false, onGive }) {
 
 function Review({ block, info, act, current }) {
   const { author } = block;
+  const stale = block.reviewed !== info[author].workspace?.head || !block.reviewed;
+  const locked = isLocked(info, author) || !!info.pipeline;
   return html`
     <div class="card">
       <h3>Lo que ve en el trabajo de ${NAME[author]}</h3>
       <div class="prose" dangerouslySetInnerHTML=${{ __html: block.html }} />
-      ${current && html`<button disabled=${isLocked(info, author)} onClick=${() => act.fix(block.id)}>Que lo corrija ${NAME[author]}</button>`}
+      ${current && info[author].changes.length > 0 && html`
+        ${stale && html`<p class="notice">${block.reviewed ? "La copia cambió desde esta revisión." : "Esta revisión antigua no guarda la versión."}</p>`}
+        <div class="buttons">
+          ${block.reviewed && html`<button disabled=${locked} onClick=${() => act.since(block.id)}>Ver qué cambió</button>`}
+          ${stale
+            ? html`<button disabled=${locked || isLocked(info, block.lane)} onClick=${() => act.review(author, block.lane)}>Revisar de nuevo</button>`
+            : html`<button disabled=${locked} onClick=${() => act.fix(block.id)}>Que lo corrija ${NAME[author]}</button>`}
+        </div>`}
+
     </div>
   `;
 }
 
 const Applied = ({ block, agent, act }) => html`
   <p class="applied ${block.undone ? "undone" : ""}">
-    <span>${block.undone ? "Deshecho en tu proyecto: " : "En tu proyecto: "}${plural(block.files, "archivo", "archivos")}</span>
-    <button class="link" onClick=${() => act.showDiff(agent, block.id)}>Ver</button>
+    <span>${block.participants?.length > 1 && names(block.participants) + " · "}${block.undone ? "Deshecho en tu proyecto: " : "En tu proyecto: "}${plural(block.files, "archivo", "archivos")}</span>
+    <button class="link" onClick=${() => act.showDiff(agent, block.id, block.participants)}>Ver</button>
     ${!block.undone && html`<button class="link" onClick=${() => act.undo(block.id)}>Deshacer</button>`}
   </p>
 `;
 
 function Failure({ block, agent, others, info, tool, act, current }) {
   const { order } = info[agent];
-  // Lo que toca su propia copia solo puede hacerlo ella, y nadie revisa lo suyo.
-  const able = ["fix", "resolve"].includes(order?.type) ? [] : others.filter((other) => other !== order?.author);
+  // Las revisiones y correcciones se reintentan con la misma IA.
+  const able = info.pipeline || ["review", "fix", "resolve"].includes(order?.type) || order?.mine?.[0]?.stage === 7 ? [] : others;
   const stopped = block.kind === "stopped";
   const known = block.kind !== "other" && !stopped;
   const title = stopped ? block.message : FAILURE[block.kind](agent);
@@ -316,6 +330,11 @@ function Proposal({ agent, team, proposal, act }) {
                 onInput=${(e) => act.editTask(task.index, { instructions: e.target.value })} />
             </details>
             <div class="buttons">
+              <select class="give" aria-label="Etapa de ${NAME[agent]}" value=${task.stage ?? 1}
+                onChange=${(e) => act.editTask(task.index, { stage: Number(e.target.value) })}>
+                ${[1, 2, 3, 4, 5, 6].map((n) => html`<option value=${n}>Etapa ${n}</option>`)}
+                <option value="7">Revisión final</option>
+              </select>
               ${others.length === 1
                 ? html`<button class="quiet" onClick=${() => give(task, others[0])}>
                     ${!toRight && Icon.left}Pasar a ${NAME[others[0]]}${toRight && Icon.right}
@@ -332,10 +351,15 @@ function Proposal({ agent, team, proposal, act }) {
 
 function Changes({ agent, others, info, conflicts, act }) {
   const { changes } = info[agent];
-  const locked = isLocked(info, agent);
+  const locked = isLocked(info, agent) || !!info.pipeline;
   const total = (key) => changes.reduce((sum, file) => sum + file[key], 0);
   return html`
     <footer>
+      ${info[agent].inputs?.length > 0 && html`<p class="inherited">
+        ${info[agent].inputs.some(([a, head]) => info[a].workspace?.head !== head)
+          ? "Ha cambiado una etapa anterior. Revisa esta copia antes de entregarla."
+          : "Incluye lo de " + names(info[agent].inputs.map(([a]) => a)) + "."}
+      </p>`}
       ${conflicts && html`<div class="clash" role="alert">
         <p>No se ha pasado nada: choca con lo que ya hay en tu proyecto en ${conflicts.map((file, i) => html`${i > 0 && ", "}<code>${file}</code>`)}.</p>
         <div class="buttons">

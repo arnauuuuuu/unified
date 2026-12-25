@@ -29,6 +29,10 @@ pub struct JobInfo {
     pub lanes: Each<Lane>,
     /// Reparto a la espera del visto bueno del usuario.
     pub plan: Option<Plan>,
+    #[serde(default)]
+    pub pipeline: Option<Pipeline>,
+    #[serde(default)]
+    pub alternatives: bool,
 }
 
 /// Lo que lleva una IA dentro de un encargo.
@@ -53,6 +57,9 @@ pub struct Lane {
     pub discarded: bool,
     /// Hasta cuándo está al corriente de lo que han contado las demás.
     pub heard: u64,
+    /// Versiones de las etapas anteriores incluidas en la copia.
+    pub inputs: Vec<(Agent, String)>,
+    pub review_head: Option<String>,
 }
 
 impl Default for Each<Lane> {
@@ -108,6 +115,8 @@ pub enum Order {
     },
     /// Corregir lo que encontró `reviewer`.
     Fix {
+        #[serde(default)]
+        head: Option<String>,
         review: String,
         reviewer: Agent,
     },
@@ -116,9 +125,13 @@ pub enum Order {
 }
 
 impl Order {
+    pub fn final_review(&self) -> bool {
+        matches!(self, Order::Tasks { mine, .. } if mine.first().is_some_and(|t| t.stage == FINAL_REVIEW))
+    }
+
     /// Si deja cambios en su copia, o solo mira.
     pub fn edits(&self) -> bool {
-        !matches!(self, Order::Plan { .. } | Order::Review { .. })
+        !self.final_review() && !matches!(self, Order::Plan { .. } | Order::Review { .. })
     }
 }
 
@@ -137,7 +150,22 @@ pub struct Plan {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pipeline {
+    pub request: String,
+    pub tasks: Vec<Task>,
+    pub current: u8,
+}
+
+pub const FINAL_REVIEW: u8 = 7;
+
+fn first_stage() -> u8 {
+    1
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Task {
+    #[serde(default = "first_stage")]
+    pub stage: u8,
     pub agent: Agent,
     pub title: String,
     pub instructions: String,
@@ -150,6 +178,10 @@ pub struct Entry {
     /// De quién es. `None`: de todas.
     pub lane: Option<Agent>,
     pub at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub participants: Vec<Agent>,
     #[serde(flatten)]
     pub content: Content,
 }

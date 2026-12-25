@@ -1,5 +1,6 @@
 //! Ajustes del usuario. Se guardan en `ajustes.json`, en la carpeta de datos.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -28,6 +29,8 @@ pub struct Settings {
     pub copy: Vec<String>,
     /// Carpetas pesadas que git ignora: se enlazan en vez de copiarse.
     pub link: Vec<String>,
+    /// Ajustes de las copias nuevas, por ruta canónica.
+    pub profiles: BTreeMap<PathBuf, CopyProfile>,
     pub last_project: Option<PathBuf>,
 }
 
@@ -44,6 +47,9 @@ pub struct AgentSettings {
     pub program: Option<PathBuf>,
 }
 
+pub(crate) const DEFAULT_COPY: [&str; 3] = [".env", ".env.local", ".claude/settings.local.json"];
+pub(crate) const DEFAULT_LINK: [&str; 2] = ["node_modules", ".venv"];
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -52,8 +58,9 @@ impl Default for Settings {
             planner: Agent::Claude,
             local: None,
             confirm_plan: true,
-            copy: [".env", ".env.local", ".claude/settings.local.json"].map(Into::into).into(),
-            link: ["node_modules", ".venv"].map(Into::into).into(),
+            copy: DEFAULT_COPY.map(Into::into).into(),
+            link: DEFAULT_LINK.map(Into::into).into(),
+            profiles: BTreeMap::new(),
             last_project: None,
         }
     }
@@ -89,7 +96,20 @@ impl Default for Each<AgentSettings> {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopyProfile {
+    pub copy: Vec<String>,
+    pub link: Vec<String>,
+}
+
 impl Settings {
+    pub fn profile(&self, project: &Path) -> CopyProfile {
+        self.profiles
+            .get(project)
+            .cloned()
+            .unwrap_or_else(|| CopyProfile { copy: self.copy.clone(), link: self.link.clone() })
+    }
+
     /// Quién reparte cuando van a trabajar estas.
     pub fn planner_among(&self, team: &[Agent]) -> Agent {
         if team.contains(&self.planner) { self.planner } else { *team.first().unwrap_or(&self.planner) }

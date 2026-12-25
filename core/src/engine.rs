@@ -27,6 +27,10 @@ use crate::{
     tools::{Tool, ToolState, Tools},
 };
 
+mod delivery;
+mod stages;
+pub use delivery::Check;
+
 const NO_PLAN: &str = "Este encargo no tiene un reparto pendiente.";
 
 /// Lo que vale una respuesta sobre los modelos, en milisegundos. Se pregunta cada vez que el
@@ -84,6 +88,7 @@ struct State {
     /// A quién se le están preguntando sus modelos, y desde qué carpeta.
     asking: HashMap<Agent, PathBuf>,
     jobs: HashMap<String, Job>,
+    checks: HashMap<String, CancellationToken>,
     running: HashMap<(String, Agent), CancellationToken>,
 }
 
@@ -153,9 +158,14 @@ impl Engine {
         self.state().job(id).cloned()
     }
 
-    /// Cuántas IA están trabajando ahora mismo, en el proyecto que sea.
+    /// Cuántas IA y pruebas hay en marcha, en el proyecto que sea.
     pub fn working(&self) -> usize {
-        self.state().running.len()
+        let state = self.state();
+        state.running.len() + state.checks.len()
+    }
+
+    pub fn checking(&self) -> bool {
+        !self.state().checks.is_empty()
     }
 
     /// Cambios de una IA que aún no están en el proyecto, o los de una entrega anterior.
@@ -341,6 +351,10 @@ impl Engine {
         state.check_installed(&agents)?;
         let id = match job {
             Some(id) => {
+                ensure!(
+                    state.job(id)?.info.pipeline.is_none(),
+                    "Espera a que acaben las etapas o cancela las pendientes."
+                );
                 state.check_free(id, &agents)?;
                 id.to_owned()
             }
@@ -348,6 +362,9 @@ impl Engine {
         };
 
         state.job_mut(&id)?.info.plan = None; // Un mensaje nuevo sustituye al reparto pendiente.
+        if agents.len() > 1 {
+            state.job_mut(&id)?.info.alternatives = !split;
+        }
         let lane = (agents.len() == 1).then(|| agents[0]);
         self.push(&mut state, &id, lane, Content::Request { text: text.clone(), to: agents.clone() })?;
         if split && agents.len() > 1 {
@@ -369,6 +386,7 @@ impl Engine {
         let mut state = self.state();
         state.check_installed(&agents)?;
         state.check_free(id, &agents)?;
+        stages::validate(&tasks)?;
         let plan = state.job_mut(id)?.info.plan.take().context(NO_PLAN)?;
         self.start_tasks(&mut state, id, plan.request, tasks)
     }
@@ -388,6 +406,7 @@ impl Engine {
     pub fn drop_plan(&self, id: &str) -> Result<()> {
         let mut state = self.state();
         state.job_mut(id)?.info.plan = None;
+        self.save(state.job(id)?);
         self.changed(&state, id)
     }
 
@@ -408,16 +427,28 @@ impl Engine {
     /// Pasa a su autora la revisión `entry`, para que corrija.
     pub fn fix(&self, id: &str, entry: u64) -> Result<()> {
         let mut state = self.state();
-        let entry = state.job(id)?.entries.iter().find(|e| e.id == entry).cloned();
-        let Some(Entry { lane: Some(reviewer), content: Content::Review { text: review, author }, .. }) =
-            entry
+        let selected = state.job(id)?.entries.iter().find(|e| e.id == entry).cloned();
+        let Some(Entry {
+            lane: Some(reviewer),
+            reviewed: head,
+            content: Content::Review { text: review, author },
+            ..
+        }) = selected
         else {
             return Err(anyhow!("Esa revisión ya no existe."));
         };
         state.check_free(id, &[author])?;
+        let job = state.job(id)?;
+        let lane = &job.info.lanes[author];
+        ensure!(
+            !lane.changes.is_empty()
+                && head.is_some()
+                && head.as_ref() == lane.workspace.as_ref().map(|w| &w.head),
+            "La revisión ya no corresponde a la copia. Vuelve a revisarla."
+        );
         let text = format!("Corrige lo que ha encontrado {} en su revisión.", reviewer.name());
         self.push(&mut state, id, Some(author), Content::Notice { text })?;
-        self.start(&mut state, id, author, Order::Fix { review, reviewer })
+        self.start(&mut state, id, author, Order::Fix { review, reviewer, head })
     }
 
     /// La IA resuelve el choque entre sus cambios y lo que ya hay en el proyecto.
@@ -431,15 +462,35 @@ impl Engine {
 
     /// Repite lo último que se le pidió a `agent`, o se lo pasa a `to`.
     pub fn retry(&self, id: &str, agent: Agent, to: Option<Agent>) -> Result<()> {
-        let to = to.unwrap_or(agent);
         let mut state = self.state();
+        self.retry_locked(&mut state, id, agent, to, None)
+    }
+
+    fn retry_locked(
+        &self,
+        state: &mut State,
+        id: &str,
+        agent: Agent,
+        to: Option<Agent>,
+        inherited: Option<String>,
+    ) -> Result<()> {
+        let to = to.unwrap_or(agent);
+        state.check_idle(id, &[agent])?;
+        ensure!(
+            to == agent || state.job(id)?.info.pipeline.is_none(),
+            "Cancela las etapas pendientes antes del relevo."
+        );
         state.check_installed(&[to])?;
         state.check_free(id, &[to])?;
         let lane = &state.job(id)?.info.lanes[agent];
         let order = lane.order.clone().context("No hay nada que repetir.")?;
         if to == agent {
-            return self.start(&mut state, id, to, order);
+            if let Order::Review { author, .. } = &order {
+                state.check_idle(id, &[*author])?;
+            }
+            return self.start(state, id, to, order);
         }
+        ensure!(!order.final_review(), "Reintenta la revisión final con la misma IA.");
         // Sin uso o sin sesión no va a poder con nada: que no cuenten con ella.
         let out = lane.failure.as_ref().is_some_and(|failure| {
             use FailureKind::{LoggedOut, NotInstalled, UsageLimit};
@@ -463,10 +514,19 @@ impl Engine {
                 return Err(anyhow!("Esto solo puede hacerlo {}.", agent.name()));
             }
         };
+        let order = match (order, inherited) {
+            (Order::Message { text, peers }, Some(context)) => {
+                Order::Message { text: format!("{context}\n\n{text}"), peers }
+            }
+            (Order::Tasks { request, mine, theirs }, Some(context)) => {
+                Order::Tasks { request: format!("{context}\n\n{request}"), mine, theirs }
+            }
+            (order, _) => order,
+        };
         let text = format!("Sigue con lo que no ha podido acabar {}.", agent.name());
-        self.push(&mut state, id, Some(to), Content::Notice { text })?;
+        self.push(state, id, Some(to), Content::Notice { text })?;
         state.job_mut(id)?.info.lanes[agent].status = Status::Idle;
-        self.start(&mut state, id, to, order)
+        self.start(state, id, to, order)
     }
 
     /// Para a una IA, o a todas. Lo que lleven hecho se conserva.
@@ -496,6 +556,10 @@ impl Engine {
             })
             .await?;
         let mut state = self.state();
+        if !matches!(applied, Apply::Conflicts { .. }) {
+            state.job_mut(id)?.info.lanes[agent].inputs.clear();
+            self.changed(&state, id)?;
+        }
         if let Apply::Done { before, after } = &applied {
             let (before, after) = (before.clone(), after.clone());
             self.push(&mut state, id, Some(agent), Content::Applied { before, after, files, undone: false })?;
@@ -532,6 +596,7 @@ impl Engine {
         .await?;
         let mut state = self.state();
         let lane = &mut state.job_mut(id)?.info.lanes[agent];
+        lane.inputs.clear();
         (lane.discarded, lane.report) = (true, None);
         let text = "Has descartado sus cambios.".into();
         self.push(&mut state, id, Some(agent), Content::Notice { text })?;
@@ -542,8 +607,13 @@ impl Engine {
 
     /// Borra un encargo y sus copias. Lo que ya esté en el proyecto se queda.
     pub async fn remove(&self, id: &str) -> Result<()> {
+        self.cancel_stages(id)?;
+        self.stop_check(id);
         self.stop(id, None);
-        self.wait_until_idle(|state| !state.running.keys().any(|(job, _)| job == id)).await;
+        self.wait_until_idle(|state| {
+            !state.checks.contains_key(id) && !state.running.keys().any(|(job, _)| job == id)
+        })
+        .await;
         let info = self.job(id)?.info;
         let workspaces: Vec<Workspace> =
             info.lanes.iter().filter_map(|(_, lane)| lane.workspace.clone()).collect();
@@ -564,8 +634,14 @@ impl Engine {
 
     /// Para todo antes de cerrar.
     pub async fn shutdown(&self) {
-        self.state().running.values().for_each(CancellationToken::cancel);
-        self.wait_until_idle(|state| state.running.is_empty()).await;
+        {
+            let mut state = self.state();
+            for job in state.jobs.values_mut() {
+                job.info.pipeline = None;
+            }
+            state.running.values().chain(state.checks.values()).for_each(CancellationToken::cancel);
+        }
+        self.wait_until_idle(|state| state.running.is_empty() && state.checks.is_empty()).await;
     }
 
     async fn wait_until_idle(&self, idle: impl Fn(&State) -> bool) {
@@ -580,7 +656,26 @@ impl Engine {
     // --- El trabajo de cada IA -------------------------------------------------------
 
     fn start_tasks(&self, state: &mut State, id: &str, request: String, tasks: Vec<Task>) -> Result<()> {
+        let current = tasks.iter().map(|t| t.stage).min().context(NO_PLAN)?;
+        if tasks.iter().any(|t| t.stage != current) {
+            state.job_mut(id)?.info.pipeline =
+                Some(crate::job::Pipeline { request: request.clone(), tasks: tasks.clone(), current });
+        }
+        self.launch_stage(state, id, request, tasks, current)
+    }
+
+    fn launch_stage(
+        &self,
+        state: &mut State,
+        id: &str,
+        request: String,
+        tasks: Vec<Task>,
+        current: u8,
+    ) -> Result<()> {
         for agent in Agent::ALL {
+            if !tasks.iter().any(|t| t.agent == agent && t.stage == current) {
+                continue;
+            }
             let (mine, theirs): (Vec<_>, Vec<_>) = tasks.iter().cloned().partition(|t| t.agent == agent);
             if mine.is_empty() {
                 continue;
@@ -660,7 +755,7 @@ impl Engine {
             }
             Ok(advice) => {
                 let title = prompts::WHOLE.into();
-                let tasks = vec![Task { agent: advice.who, title, instructions: String::new() }];
+                let tasks = vec![Task { stage: 1, agent: advice.who, title, instructions: String::new() }];
                 let (request, team) = (request.clone(), team.clone());
                 let plan = Plan { summary: advice.why, tasks, request, team, by: None };
                 (format!("Tu IA local cree que basta con {}.", advice.who.name()), Some(plan))
@@ -675,7 +770,10 @@ impl Engine {
     fn accept(&self, state: &mut State, id: &str, plan: Plan) -> Result<()> {
         let agents: Vec<_> = plan.tasks.iter().map(|task| task.agent).collect();
         // Mientras se preparaba, el usuario le puede haber pedido otra cosa a alguna.
-        if state.settings.confirm_plan || state.check_free(id, &agents).is_err() {
+        if state.settings.confirm_plan
+            || stages::validate(&plan.tasks).is_err()
+            || state.check_free(id, &agents).is_err()
+        {
             state.job_mut(id)?.info.plan = Some(plan);
         } else {
             // Sin la barra en la que verlo, que quede dicho por qué se reparte así.
@@ -698,8 +796,11 @@ impl Engine {
             return Err(Failure::stopped());
         }
         let other_failure = |e: anyhow::Error| Failure::new(FailureKind::Other, format!("{e:#}"));
-        let (cwd, conflicts) = self.prepare(id, agent, order).await.map_err(other_failure)?;
-        let mut log = RunLog { reviewing: matches!(order, Order::Review { .. }), ..RunLog::default() };
+        let (cwd, conflicts, _temporary) = self.prepare(id, agent, order).await.map_err(other_failure)?;
+        let mut log = RunLog {
+            reviewing: matches!(order, Order::Review { .. }) || order.final_review(),
+            ..RunLog::default()
+        };
         // Por si el usuario ha cambiado de modelo en su programa desde la última vez.
         self.ask(agent);
         loop {
@@ -739,8 +840,14 @@ impl Engine {
         let state = self.state();
         let job = state.job(id)?;
         let (lane, tool) = (&job.info.lanes[agent], &state.tools.agents[agent]);
-        let reviewing = matches!(order, Order::Review { .. });
+        let reviewing = matches!(order, Order::Review { .. }) || order.final_review();
         let (heard, news) = if reviewing { (0, vec![]) } else { job.news_for(agent) };
+        let mut news = news;
+        for update in &mut news {
+            if lane.inputs.iter().any(|(who, _)| *who == update.who) {
+                update.included = Some(true);
+            }
+        }
         let context = Context {
             first: lane.session.is_none(),
             discarded: lane.discarded && !reviewing,
@@ -771,26 +878,56 @@ impl Engine {
 
     /// Deja lista la copia en la que va a trabajar, al día con el proyecto. Devuelve la
     /// carpeta y los archivos en los que lo nuevo choca con lo que ya había hecho.
-    async fn prepare(&self, id: &str, agent: Agent, order: &Order) -> Result<(PathBuf, Vec<String>)> {
+    async fn prepare(
+        &self,
+        id: &str,
+        agent: Agent,
+        order: &Order,
+    ) -> Result<(PathBuf, Vec<String>, Option<tempfile::TempDir>)> {
         if let Order::Review { author, .. } = order {
-            return self
+            let (cwd, head) = self
                 .with_workspace(id, *author, |mirror, workspace| {
                     let workspace = workspace.as_mut().context("No hay copia que revisar.")?;
                     mirror.record(workspace)?;
-                    Ok((mirror.cwd(workspace), vec![]))
+                    Ok((mirror.cwd(workspace), workspace.head.clone()))
                 })
-                .await;
+                .await?;
+            self.state().job_mut(id)?.info.lanes[agent].review_head = Some(head);
+            return Ok((cwd, vec![], None));
         }
+        if let Order::Tasks { mine, theirs, .. } = order
+            && let Some(task) = mine.first()
+            && theirs.iter().any(|t| t.stage < task.stage)
+        {
+            return self.prepare_stage(id, agent, task.stage, theirs).await;
+        }
+        let expected = match order {
+            Order::Fix { head, .. } => Some(head.clone().context("Hay que volver a revisar esta copia.")?),
+            _ => None,
+        };
         let (dir, settings) = (self.job_dir(id).join(agent.id()), self.settings());
         self.with_workspace(id, agent, move |mirror, workspace| {
             let conflicts = match workspace {
-                Some(workspace) => mirror.sync(workspace)?,
+                Some(workspace) => {
+                    if let Some(head) = &expected {
+                        mirror.record(workspace)?;
+                        ensure!(workspace.head == *head, "La copia cambió. Vuelve a revisarla.");
+                    }
+                    let conflicts = mirror.sync(workspace)?;
+                    if let Some(head) = &expected {
+                        ensure!(
+                            mirror.diff(head, &workspace.head)?.is_empty(),
+                            "El proyecto cambió desde la revisión. Vuelve a revisarlo."
+                        );
+                    }
+                    conflicts
+                }
                 None => {
                     *workspace = Some(mirror.create(dir.join(mirror.name()), &settings)?);
                     vec![]
                 }
             };
-            Ok((workspace.as_ref().map(|w| mirror.cwd(w)).unwrap_or_default(), conflicts))
+            Ok((workspace.as_ref().map(|w| mirror.cwd(w)).unwrap_or_default(), conflicts, None))
         })
         .await
     }
@@ -950,6 +1087,9 @@ impl Engine {
                 self.push(state, id, Some(agent), Content::Failure(failure))?;
             }
         }
+        if matches!(order, Order::Tasks { .. }) {
+            self.advance(state, id)?;
+        }
         self.changed(state, id)?;
         self.save(state.job(id)?);
         Ok(())
@@ -971,15 +1111,22 @@ impl Engine {
     }
 
     fn push(&self, state: &mut State, id: &str, lane: Option<Agent>, content: Content) -> Result<u64> {
-        let entry = state.job_mut(id)?.add(lane, content).clone();
+        let job = state.job_mut(id)?;
+        let reviewed = job.reviewed(lane, &content);
+        let entry = job.add(lane, content);
+        entry.reviewed = reviewed;
+        let entry = entry.clone();
         let number = entry.id;
         self.emit(Event::Entry { job_id: id.into(), entry });
         Ok(number)
     }
 
     fn replace(&self, state: &mut State, id: &str, entry: u64, content: Content) -> Result<u64> {
-        let found =
-            state.job_mut(id)?.entries.iter_mut().find(|e| e.id == entry).context("entrada perdida")?;
+        let job = state.job_mut(id)?;
+        let lane = job.entries.iter().find(|e| e.id == entry).and_then(|e| e.lane);
+        let reviewed = job.reviewed(lane, &content);
+        let found = job.entries.iter_mut().find(|e| e.id == entry).context("entrada perdida")?;
+        found.reviewed = reviewed;
         found.content = content;
         self.emit(Event::Entry { job_id: id.into(), entry: found.clone() });
         Ok(entry)
@@ -1060,7 +1207,15 @@ impl State {
         }
         let id = number.to_string();
         let lanes = Each::default();
-        let info = JobInfo { id: id.clone(), project, title: title_of(text), lanes, plan: None };
+        let info = JobInfo {
+            id: id.clone(),
+            project,
+            title: title_of(text),
+            lanes,
+            plan: None,
+            pipeline: None,
+            alternatives: false,
+        };
         self.jobs.insert(id.clone(), Job { info, entries: vec![] });
         id
     }
@@ -1107,10 +1262,18 @@ impl State {
 }
 
 impl Job {
-    fn add(&mut self, lane: Option<Agent>, content: Content) -> &Entry {
+    fn reviewed(&self, lane: Option<Agent>, content: &Content) -> Option<String> {
+        if matches!(content, Content::Review { .. }) {
+            self.info.lanes[lane?].review_head.clone()
+        } else {
+            None
+        }
+    }
+
+    fn add(&mut self, lane: Option<Agent>, content: Content) -> &mut Entry {
         let id = self.entries.last().map_or(1, |last| last.id + 1);
-        self.entries.push(Entry { id, lane, at: now(), content });
-        &self.entries[self.entries.len() - 1]
+        self.entries.push(Entry { id, lane, at: now(), content, reviewed: None, participants: vec![] });
+        self.entries.last_mut().unwrap()
     }
 
     /// Lo último que pidió el usuario y que le tocaba a `agent`.
@@ -1165,7 +1328,7 @@ impl Job {
         let news = others.filter_map(|(who, lane)| {
             let report = lane.report.as_ref().filter(|report| report.at > heard)?;
             let delivered = self.entries.iter().any(|entry| {
-                entry.lane == Some(who)
+                (entry.lane == Some(who) || entry.participants.contains(&who))
                     && entry.at >= report.at
                     && matches!(entry.content, Content::Applied { undone: false, .. })
             });
@@ -1240,6 +1403,9 @@ fn load_jobs(data: &Path, settings: &Settings) -> HashMap<String, Job> {
             let mut job = read
                 .inspect_err(|e| eprintln!("unified: no se puede leer {}: {e}", dir.path().display()))
                 .ok()?;
+            if let Err(e) = delivery::recover(&mut job, &dir.path(), data, settings) {
+                eprintln!("unified: no se pudo comprobar la última entrega: {e:#}");
+            }
             for agent in Agent::ALL {
                 for id in job.unfinished(agent) {
                     if let Some(Content::Action(action)) =
@@ -1266,6 +1432,13 @@ fn load_jobs(data: &Path, settings: &Settings) -> HashMap<String, Job> {
                     (lane.status, lane.failure) = (Status::Failed, Some(failure.clone()));
                     job.add(Some(agent), Content::Failure(failure));
                 }
+            }
+            // Al reabrir nunca se lanzan etapas sin una orden del usuario.
+            if job.info.pipeline.take().is_some() {
+                job.add(
+                    None,
+                    Content::Notice { text: "Se cancelaron las etapas pendientes al cerrar Unified.".into() },
+                );
             }
             Some((job.info.id.clone(), job))
         })

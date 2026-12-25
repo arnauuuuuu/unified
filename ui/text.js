@@ -32,7 +32,10 @@ export function clock(ms) {
 /** Qué está haciendo una IA en un encargo, en dos o tres palabras. */
 export function statusText(info, agent) {
   const lane = info[agent];
+  const stage = info.pipeline?.tasks.find((task) => task.agent === agent)?.stage;
+  if (stage > info.pipeline?.current) return stage === 7 ? "Espera la revisión final" : "Espera la etapa " + stage;
   if (lane.status === "working") {
+    if (lane.order?.mine?.[0]?.stage === 7) return "Revisando el conjunto";
     const doing = {
       plan: "Preparando el reparto",
       review: `Revisando a ${NAME[lane.order?.author]}`,
@@ -78,7 +81,7 @@ export const isMany = (team) => team.length > 2;
 
 /** Las que han tenido algo que hacer en un encargo, o están a la espera del reparto. */
 export function involved(info) {
-  const waiting = info.plan?.team ?? planner(info)?.team ?? [];
+  const waiting = info.pipeline?.tasks.map((t) => t.agent) ?? info.plan?.team ?? planner(info)?.team ?? [];
   return AGENTS.filter((agent) => {
     const { status, order, report, changes } = info[agent];
     // Quien solo ha hecho el reparto no cuenta.
