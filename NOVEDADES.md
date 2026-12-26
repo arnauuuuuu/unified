@@ -2,6 +2,21 @@
 
 Lo que cambia en cada versión. Al publicarla, su apartado sale también en el aviso de la ventana.
 
+## Próxima versión
+
+### También en inglés, y sin perder el hilo
+
+Elige el idioma en Ajustes → Apariencia. Si estás en otra ventana, Unified te avisa cuando un encargo termina o te necesita. En «Proyectos y encargos» puedes buscar un encargo, cambiarle el nombre y volver a encontrar un proyecto que hayas movido de carpeta.
+
+- «Deshacer» devuelve el trabajo a la copia de la IA, así que puedes pasarlo otra vez.
+- Si algo falla al pasar los cambios, tu proyecto se queda como estaba.
+- Los repositorios que tengas dentro del proyecto también llegan a las copias.
+- Las pruebas de un ensayo pueden usar las dependencias de tu proyecto.
+- El reparto que edites sigue ahí al cambiar de encargo o volver a abrir Unified.
+- Los cambios muy largos se abren al momento, y las animaciones gastan bastante menos.
+- Se maneja mejor con el teclado, y los errores se ven también dentro de los diálogos.
+- Las IA que solo tienen que mirar tienen menos formas de tocar algo.
+
 ## 0.6.0
 
 ### Prueba los cambios antes de pasarlos a tu proyecto

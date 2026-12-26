@@ -386,7 +386,7 @@ fn closed(agent: Agent, errors: &str) -> Failure {
     Failure::new(FailureKind::Other, format!("`{}` se cerró sin acabar: {detail}", agent.program()))
 }
 
-/// Reconoce por el texto los dos fallos que el usuario puede arreglar.
+/// Reconoce por el texto los fallos que el usuario puede arreglar y las conversaciones perdidas.
 pub(crate) fn classify(message: &str) -> Option<FailureKind> {
     let text = message.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
@@ -394,6 +394,10 @@ pub(crate) fn classify(message: &str) -> Option<FailureKind> {
         Some(FailureKind::UsageLimit)
     } else if has(&["not logged in", "/login", "codex login", "authenticat", "401 unauthorized"]) {
         Some(FailureKind::LoggedOut)
+    } else if has(&["no conversation found with session id", "no rollout found for thread id"])
+        || (text.contains(" is archived") && has(&["session ", "thread "]))
+    {
+        Some(FailureKind::Forgotten)
     } else {
         None
     }
@@ -431,6 +435,14 @@ mod tests {
         let logged_out = "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.";
         assert_eq!(classify(logged_out), Some(FailureKind::LoggedOut));
         assert_eq!(classify("error: no such file"), None);
+        // Claude Code 2.1.358 y Codex 0.180.0.
+        for forgotten in [
+            "No conversation found with session ID: 3f0c",
+            "Error: thread/resume failed: no rollout found for thread id 01a2",
+            "Error: session 01a2 is archived. Run `codex unarchive 01a2` first.",
+        ] {
+            assert_eq!(classify(forgotten), Some(FailureKind::Forgotten), "{forgotten}");
+        }
         let old = closed(Agent::Gpt, "error: unexpected argument '--approve-for-me' found");
         assert_eq!(old.kind, FailureKind::Outdated);
     }

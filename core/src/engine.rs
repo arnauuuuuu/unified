@@ -1,9 +1,12 @@
 //! El motor: recibe órdenes del usuario, pone a trabajar a las IA y avisa de todo.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -18,7 +21,7 @@ use crate::{
     },
     diff::{FileChange, FileDiff},
     disk,
-    job::{Content, Entry, Job, JobInfo, Order, Plan, Report, Status, Task, upgrade},
+    job::{Content, Delivered, Entry, Job, JobInfo, Order, Plan, Report, Status, Task, upgrade},
     local,
     mirror::{Apply, Mirror, Workspace, check_project},
     models::{self, Known, Models},
@@ -76,8 +79,13 @@ struct Inner {
     _lock: std::fs::File,
     sink: Box<dyn Fn(Event) + Send + Sync>,
     state: Mutex<State>,
-    /// Un cerrojo por proyecto: las copias se preparan y se juntan de una en una.
-    projects: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    /// Un cerrojo por repositorio: las copias se preparan y se juntan de una en una, también
+    /// si se han abierto varias carpetas suyas.
+    projects: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+    /// Cuántas cosas se están haciendo con las copias o escribiendo en los proyectos.
+    writing: AtomicUsize,
+    /// Lo que no ha ido bien al abrir, para contárselo al usuario.
+    warnings: Vec<String>,
 }
 
 #[derive(Default)]
@@ -90,20 +98,26 @@ struct State {
     jobs: HashMap<String, Job>,
     checks: HashMap<String, CancellationToken>,
     running: HashMap<(String, Agent), CancellationToken>,
+    /// Encargos con una entrega conjunta a medio escribir.
+    delivering: HashSet<String>,
 }
 
 impl Engine {
-    /// `sink` recibe los eventos. No debe llamar al motor.
+    /// `sink` recibe los eventos. No debe llamar al motor ni esperar a nada: hasta que vuelve, el
+    /// motor no puede contestar a nadie más.
     pub fn open(data: PathBuf, sink: impl Fn(Event) + Send + Sync + 'static) -> Result<Self> {
         std::fs::create_dir_all(&data).with_context(|| format!("No se puede crear {}", data.display()))?;
         let data = dunce::canonicalize(data)?;
+        let _ = disk::make_private(&data); // Hay discos que no tienen permisos.
         let lock = std::fs::File::create(data.join("abierto"))?;
         ensure!(lock.try_lock().is_ok(), "Unified ya está abierto.");
-        let settings = Settings::load(&data.join("ajustes.json"))?;
+        let (settings, notice) = Settings::load(&data.join("ajustes.json"))?;
         // Si no se puede leer, se vuelve a preguntar y ya está.
         let models = std::fs::read(data.join("modelos.json")).ok();
         let models = models.and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
-        let state = State { jobs: load_jobs(&data, &settings), settings, models, ..State::default() };
+        let (jobs, mut warnings) = load_jobs(&data, &settings);
+        warnings.splice(0..0, notice);
+        let state = State { jobs, settings, models, ..State::default() };
         Ok(Self {
             inner: Arc::new(Inner {
                 data,
@@ -111,6 +125,8 @@ impl Engine {
                 sink: Box::new(sink),
                 state: Mutex::new(state),
                 projects: Mutex::default(),
+                writing: AtomicUsize::new(0),
+                warnings,
             }),
         })
     }
@@ -131,6 +147,10 @@ impl Engine {
         Each::new(|agent| models_in(&state.models[agent]))
     }
 
+    pub fn warnings(&self) -> &[String] {
+        &self.inner.warnings
+    }
+
     /// Encargos de un proyecto, del más reciente al más antiguo.
     pub fn jobs(&self, project: &Path) -> Vec<JobInfo> {
         let state = self.state();
@@ -140,14 +160,15 @@ impl Engine {
         jobs
     }
 
-    /// Proyectos en los que hay encargos, del más reciente al más antiguo.
+    /// Proyectos en los que hay encargos, del más reciente al más antiguo. Puede que alguno ya no
+    /// esté donde estaba: ver [`Engine::relocate`].
     pub fn projects(&self) -> Vec<PathBuf> {
         let state = self.state();
         let mut latest: Vec<_> = state.jobs.values().map(|job| (&job.info.id, &job.info.project)).collect();
         latest.sort_by(|a, b| b.cmp(a));
         let mut projects: Vec<PathBuf> = vec![];
         for (_, project) in latest {
-            if !projects.contains(project) && project.is_dir() {
+            if !projects.contains(project) {
                 projects.push(project.clone());
             }
         }
@@ -162,6 +183,11 @@ impl Engine {
     pub fn working(&self) -> usize {
         let state = self.state();
         state.running.len() + state.checks.len()
+    }
+
+    /// Si se está escribiendo en algún proyecto o en alguna copia. No conviene cerrar a medias.
+    pub fn writing(&self) -> bool {
+        self.inner.writing.load(Ordering::SeqCst) > 0
     }
 
     pub fn checking(&self) -> bool {
@@ -543,36 +569,59 @@ impl Engine {
     /// Lleva los cambios de una IA al proyecto del usuario.
     pub async fn apply(&self, id: &str, agent: Agent) -> Result<Apply> {
         self.state().check_free(id, &[agent])?;
-        let (applied, files) = self
+        let (applied, files, base, head) = self
             .with_workspace(id, agent, |mirror, workspace| {
-                let applied = mirror.apply(workspace.as_mut().context("Todavía no hay cambios.")?)?;
+                let workspace = workspace.as_mut().context("Todavía no hay cambios.")?;
+                mirror.record(workspace)?;
+                let (base, head) = (workspace.base.clone(), workspace.head.clone());
+                let applied = mirror.apply(workspace)?;
                 let files = match &applied {
                     Apply::Done { before, after } => {
                         mirror.diff(before, after).map_or(0, |files| files.len())
                     }
                     _ => 0,
                 };
-                Ok((applied, files))
+                Ok((applied, files, base, head))
             })
             .await?;
         let mut state = self.state();
+        let mut inputs = vec![];
         if !matches!(applied, Apply::Conflicts { .. }) {
-            state.job_mut(id)?.info.lanes[agent].inputs.clear();
+            inputs = std::mem::take(&mut state.job_mut(id)?.info.lanes[agent].inputs);
             self.changed(&state, id)?;
         }
         if let Apply::Done { before, after } = &applied {
             let (before, after) = (before.clone(), after.clone());
             self.push(&mut state, id, Some(agent), Content::Applied { before, after, files, undone: false })?;
+            let entry = state.job_mut(id)?.entries.last_mut().context("Falta la entrega.")?;
+            entry.delivered = vec![Delivered { agent, base, head, inputs }];
         }
         self.save(state.job(id)?);
         Ok(applied)
     }
 
-    /// Deshace una entrega sin perder lo que haya cambiado después.
+    /// Deshace una entrega sin perder lo que haya cambiado después. El trabajo vuelve a quedar
+    /// pendiente en la copia de cada una, por si el usuario se arrepiente.
     pub async fn undo(&self, id: &str, entry: u64) -> Result<Apply> {
         let job = self.job(id)?;
         let (before, after) = job.delivery(entry)?;
-        let undone = self.with_mirror(&job.info.project, move |mirror| mirror.undo(&before, &after)).await?;
+        let found = job.entries.iter().find(|e| e.id == entry).context("Esa entrega ya no existe.")?;
+        ensure!(
+            !matches!(found.content, Content::Applied { undone: true, .. }),
+            "Esa entrega ya está deshecha."
+        );
+        let (engine, job_id, delivered) = (self.clone(), id.to_owned(), found.delivered.clone());
+        let undone = self
+            .with_mirror(&job.info.project, move |mirror| {
+                let undone = mirror.undo(&before, &after)?;
+                if !matches!(undone, Apply::Conflicts { .. })
+                    && let Err(e) = engine.give_back(mirror, &job_id, &delivered)
+                {
+                    eprintln!("unified: no se ha podido devolver el trabajo a su copia: {e:#}");
+                }
+                Ok(undone)
+            })
+            .await?;
         if !matches!(undone, Apply::Conflicts { .. }) {
             let mut state = self.state();
             let job = state.job_mut(id)?;
@@ -585,6 +634,40 @@ impl Engine {
             self.save(state.job(id)?);
         }
         Ok(undone)
+    }
+
+    /// Devuelve a cada una, como pendiente, el trabajo de una entrega que se ha deshecho.
+    fn give_back(&self, mirror: &Mirror, id: &str, delivered: &[Delivered]) -> Result<()> {
+        let mut renewed = HashMap::new();
+        for work in delivered {
+            let agent = work.agent;
+            // Si está trabajando, su copia no se puede tocar.
+            let copy = {
+                let state = self.state();
+                let free = state.check_free(id, &[agent]).is_ok();
+                state.job(id)?.info.lanes[agent].workspace.clone().filter(|_| free)
+            };
+            let Some(mut copy) = copy else { continue };
+            let restored = mirror.restore(&mut copy, &work.base, &work.head)?;
+            let changes = changes_in(mirror, &copy)?;
+            let mut state = self.state();
+            let lane = &mut state.job_mut(id)?.info.lanes[agent];
+            if restored {
+                renewed.insert(work.head.clone(), copy.head.clone());
+                lane.inputs = work.inputs.clone();
+                lane.discarded = false;
+            }
+            (lane.workspace, lane.changes) = (Some(copy), changes);
+        }
+        let mut state = self.state();
+        for work in delivered {
+            for (_, version) in &mut state.job_mut(id)?.info.lanes[work.agent].inputs {
+                if let Some(now) = renewed.get(version) {
+                    version.clone_from(now);
+                }
+            }
+        }
+        self.changed(&state, id)
     }
 
     /// Descarta los cambios de una IA que no estén en el proyecto.
@@ -617,18 +700,80 @@ impl Engine {
         let info = self.job(id)?.info;
         let workspaces: Vec<Workspace> =
             info.lanes.iter().filter_map(|(_, lane)| lane.workspace.clone()).collect();
-        let last = self.jobs(&info.project).len() == 1;
+        let others: Vec<PathBuf> = {
+            let state = self.state();
+            let others = state.jobs.values().filter(|job| job.info.id != id);
+            others.map(|job| job.info.project.clone()).collect()
+        };
         // Si el proyecto ya no existe no hay espejo que limpiar, pero el encargo se borra igual.
         if info.project.exists() {
             self.with_mirror(&info.project, move |mirror| {
                 workspaces.iter().try_for_each(|workspace| mirror.remove(workspace))?;
-                if last { mirror.delete() } else { Ok(()) }
+                // El espejo es de todo el repositorio: puede haber encargos en otra carpeta suya.
+                let used = others.iter().any(|project| project.starts_with(mirror.root()));
+                if used { Ok(()) } else { mirror.delete() }
             })
             .await?;
         }
         disk::remove_dir(&self.job_dir(id))?;
         self.state().jobs.remove(id);
         self.emit(Event::Removed { job_id: id.into() });
+        Ok(())
+    }
+
+    /// Cambia el título de un encargo.
+    pub fn rename(&self, id: &str, title: &str) -> Result<()> {
+        let title = title_of(title.trim());
+        ensure!(!title.is_empty(), "El título está vacío.");
+        let mut state = self.state();
+        state.job_mut(id)?.info.title = title;
+        self.save(state.job(id)?);
+        self.changed(&state, id)
+    }
+
+    /// El usuario ha movido un proyecto: sus encargos lo siguen a la carpeta nueva.
+    pub async fn relocate(&self, from: &Path, to: &Path) -> Result<PathBuf> {
+        ensure!(!from.is_dir(), "{} sigue en su sitio.", from.display());
+        let to = check_project(to, &self.inner.data)?;
+        let (engine, from, target) = (self.clone(), from.to_owned(), to.clone());
+        tokio::task::spawn_blocking(move || engine.relocate_now(&from, &target)).await??;
+        Ok(to)
+    }
+
+    fn relocate_now(&self, from: &Path, to: &Path) -> Result<()> {
+        let mirror = Mirror::locate(to, &self.inner.data)?;
+        // Si es una carpeta de un repositorio, se ha movido el repositorio entero.
+        let depth = to.strip_prefix(mirror.root()).map_or(0, |inside| inside.components().count());
+        let old_root = from.ancestors().nth(depth).unwrap_or(from).to_owned();
+        let moved = |project: &Path| Some(mirror.root().join(project.strip_prefix(&old_root).ok()?));
+        let mut state = self.state();
+        let ids: Vec<String> = state
+            .jobs
+            .values()
+            .filter(|job| job.info.project.starts_with(&old_root))
+            .map(|job| job.info.id.clone())
+            .collect();
+        for id in &ids {
+            state.check_idle(id, &Agent::ALL)?;
+        }
+        let copies: Vec<Workspace> = ids
+            .iter()
+            .flat_map(|id| state.jobs[id].info.lanes.iter().filter_map(|(_, lane)| lane.workspace.clone()))
+            .collect();
+        mirror.adopt(&copies, &state.settings)?;
+        for id in &ids {
+            let job = state.job_mut(id)?;
+            if let Some(project) = moved(&job.info.project) {
+                job.info.project = project;
+            }
+            self.save(state.job(id)?);
+        }
+        let mut settings = state.settings.clone();
+        settings.profiles =
+            settings.profiles.into_iter().map(|(path, p)| (moved(&path).unwrap_or(path), p)).collect();
+        settings.last_project = Some(to.to_owned());
+        settings.save(&self.inner.data.join("ajustes.json"))?;
+        state.settings = settings;
         Ok(())
     }
 
@@ -642,6 +787,10 @@ impl Engine {
             state.running.values().chain(state.checks.values()).for_each(CancellationToken::cancel);
         }
         self.wait_until_idle(|state| state.running.is_empty() && state.checks.is_empty()).await;
+        // A lo que se está escribiendo se le da más tiempo: cortarlo dejaría el proyecto a medias.
+        for _ in 0..10 {
+            self.wait_until_idle(|_| !self.writing()).await;
+        }
     }
 
     async fn wait_until_idle(&self, idle: impl Fn(&State) -> bool) {
@@ -714,20 +863,37 @@ impl Engine {
 
         let (engine, id) = (self.clone(), id.to_owned());
         tokio::spawn(async move {
-            if let Some(plan) = engine.advise(&id, agent, &order, &stop).await {
+            let turn = tokio::spawn(engine.clone().turn(id.clone(), agent, order.clone(), stop));
+            if let Err(e) = turn.await {
+                // Un fallo de Unified no puede dejarla «trabajando» para siempre.
+                eprintln!("unified: el turno de {} se ha roto: {e}", agent.name());
+                let failure = Failure::new(
+                    FailureKind::Other,
+                    "Unified ha tenido un fallo interno en este turno. Lo que llevara hecho sigue en su copia.",
+                );
                 let mut state = engine.state();
                 state.running.remove(&(id.clone(), agent));
-                // Al final no ha hecho falta que hiciera nada.
-                state.job_mut(&id).map(|job| job.info.lanes[agent].status = Status::Idle).ok();
-                if let Err(e) = engine.accept(&mut state, &id, plan) {
-                    eprintln!("unified: no se ha podido proponer el reparto: {e:#}");
+                if let Err(e) = engine.settle(&mut state, &id, agent, &order, Err(failure), false) {
+                    eprintln!("unified: no se ha podido cerrar el turno de {}: {e:#}", agent.name());
                 }
-                return;
             }
-            let result = engine.work(&id, agent, &order, &stop).await;
-            engine.finish(&id, agent, order, result).await;
         });
         Ok(())
+    }
+
+    async fn turn(self, id: String, agent: Agent, order: Order, stop: CancellationToken) {
+        if let Some(plan) = self.advise(&id, agent, &order, &stop).await {
+            let mut state = self.state();
+            state.running.remove(&(id.clone(), agent));
+            // Al final no ha hecho falta que hiciera nada.
+            state.job_mut(&id).map(|job| job.info.lanes[agent].status = Status::Idle).ok();
+            if let Err(e) = self.accept(&mut state, &id, plan) {
+                eprintln!("unified: no se ha podido proponer el reparto: {e:#}");
+            }
+            return;
+        }
+        let result = self.work(&id, agent, &order, &stop).await;
+        self.finish(&id, agent, order, result).await;
     }
 
     /// Antes de gastar uso de ninguna cuenta, pregunta a la IA local si merece la pena repartirlo.
@@ -990,7 +1156,7 @@ impl Engine {
         match (key, entry) {
             (Some(key), Ok(entry)) => drop(log.entries.insert(key, entry)),
             // Cada vez que dice algo se guarda, por si hay un corte.
-            (None, Ok(_)) => state.job(id).into_iter().for_each(|job| self.save(job)),
+            (None, Ok(_)) => state.job(id).into_iter().for_each(|job| self.save_as(job, disk::write_soon)),
             _ => {}
         }
     }
@@ -1137,8 +1303,12 @@ impl Engine {
     }
 
     fn save(&self, job: &Job) {
+        self.save_as(job, disk::write);
+    }
+
+    fn save_as(&self, job: &Job, write: impl Fn(&Path, &[u8]) -> Result<()>) {
         let file = self.job_dir(&job.info.id).join("encargo.json");
-        let saved = serde_json::to_vec(job).map_err(Into::into).and_then(|json| disk::write(&file, &json));
+        let saved = serde_json::to_vec(job).map_err(Into::into).and_then(|json| write(&file, &json));
         if let Err(e) = saved {
             eprintln!("unified: no se ha podido guardar el encargo: {e:#}");
         }
@@ -1150,13 +1320,20 @@ impl Engine {
         project: &Path,
         work: impl FnOnce(&Mirror) -> Result<T> + Send + 'static,
     ) -> Result<T> {
-        let lock = {
-            let mut projects = self.inner.projects.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            projects.entry(project.to_owned()).or_default().clone()
-        };
-        let _guard = lock.lock().await;
-        let (project, data, settings) = (project.to_owned(), self.inner.data.clone(), self.settings());
-        tokio::task::spawn_blocking(move || work(&Mirror::open(&project, &data, &settings)?)).await?
+        let (engine, project, settings) = (self.clone(), project.to_owned(), self.settings());
+        tokio::task::spawn_blocking(move || {
+            let mirror = Mirror::locate(&project, &engine.inner.data)?;
+            let lock = {
+                let projects = engine.inner.projects.lock();
+                let mut projects = projects.unwrap_or_else(|poisoned| poisoned.into_inner());
+                projects.entry(mirror.root().to_owned()).or_default().clone()
+            };
+            let _turn = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let _writing = Writing::new(&engine);
+            mirror.prepare(&settings)?;
+            work(&mirror)
+        })
+        .await?
     }
 
     /// Igual, sobre la copia de una IA. Al acabar anota cómo queda y qué cambios tiene.
@@ -1181,6 +1358,22 @@ impl Engine {
             result
         })
         .await
+    }
+}
+
+/// Cuenta mientras existe: ver [`Engine::writing`].
+struct Writing(Engine);
+
+impl Writing {
+    fn new(engine: &Engine) -> Self {
+        engine.inner.writing.fetch_add(1, Ordering::SeqCst);
+        Self(engine.clone())
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        self.0.inner.writing.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -1238,6 +1431,7 @@ impl State {
     /// Que las IA indicadas no estén trabajando.
     fn check_idle(&self, id: &str, agents: &[Agent]) -> Result<()> {
         self.job(id)?;
+        ensure!(!self.delivering.contains(id), "Se están pasando cambios a tu proyecto. Espera un momento.");
         for agent in agents {
             let busy = self.is_busy(id, *agent);
             ensure!(!busy, "{} todavía está trabajando en este encargo.", agent.name());
@@ -1272,7 +1466,15 @@ impl Job {
 
     fn add(&mut self, lane: Option<Agent>, content: Content) -> &mut Entry {
         let id = self.entries.last().map_or(1, |last| last.id + 1);
-        self.entries.push(Entry { id, lane, at: now(), content, reviewed: None, participants: vec![] });
+        self.entries.push(Entry {
+            id,
+            lane,
+            at: now(),
+            content,
+            reviewed: None,
+            participants: vec![],
+            delivered: vec![],
+        });
         self.entries.last_mut().unwrap()
     }
 
@@ -1390,18 +1592,34 @@ fn changes_in(mirror: &Mirror, workspace: &Workspace) -> Result<Vec<FileChange>>
 }
 
 /// Lee los encargos guardados. Si Unified se cerró a medias, recoge lo que hubiera hecho cada
-/// IA y lo deja dicho.
-fn load_jobs(data: &Path, settings: &Settings) -> HashMap<String, Job> {
-    let Ok(dirs) = std::fs::read_dir(data.join("encargos")) else { return HashMap::new() };
-    dirs.flatten()
+/// IA y lo deja dicho. Devuelve también avisos de los que no se puedan leer.
+fn load_jobs(data: &Path, settings: &Settings) -> (HashMap<String, Job>, Vec<String>) {
+    let Ok(dirs) = std::fs::read_dir(data.join("encargos")) else { return Default::default() };
+    let mut warnings = vec![];
+    let jobs = dirs
+        .flatten()
         .filter_map(|dir| {
-            let text = std::fs::read(dir.path().join("encargo.json")).ok()?;
+            let file = dir.path().join("encargo.json");
+            let text = match std::fs::read(&file) {
+                // Lo que queda de uno a medio borrar.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+                Err(e) => {
+                    warnings.push(format!("No se puede leer un encargo: {e}. Está en {}.", file.display()));
+                    return None;
+                }
+                Ok(text) => text,
+            };
             let read = serde_json::from_slice(&text).and_then(|mut job| {
                 upgrade(&mut job);
                 serde_json::from_value::<Job>(job)
             });
             let mut job = read
-                .inspect_err(|e| eprintln!("unified: no se puede leer {}: {e}", dir.path().display()))
+                .inspect_err(|_| {
+                    warnings.push(format!(
+                        "Un encargo está dañado y no se puede abrir. Las copias con el trabajo de las IA siguen en {}.",
+                        dir.path().display()
+                    ));
+                })
                 .ok()?;
             if let Err(e) = delivery::recover(&mut job, &dir.path(), data, settings) {
                 eprintln!("unified: no se pudo comprobar la última entrega: {e:#}");
@@ -1442,5 +1660,6 @@ fn load_jobs(data: &Path, settings: &Settings) -> HashMap<String, Job> {
             }
             Some((job.info.id.clone(), job))
         })
-        .collect()
+        .collect();
+    (jobs, warnings)
 }

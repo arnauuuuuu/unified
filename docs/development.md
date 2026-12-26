@@ -28,9 +28,9 @@ The default workspace member is [`app/`](../app/). Tauri loads [`ui/`](../ui/) d
 | --- | --- |
 | `cargo test -p unified-core` | Engine, CLI adapters, project copies, and merges |
 | `cargo test --workspace` | The entire Rust workspace, including the desktop app |
-| `node --test tests/activity.test.mjs` | Dashboard event ordering, grouping, and replay snapshots. Use Node.js 24 for this command. |
+| `node --test tests/*.test.mjs` | Dashboard event ordering, grouping, replay snapshots, and missing or stale translations. Use Node.js 24 for this command. |
 
-The engine integration tests use real Git repositories and a [scripted agent](../core/tests/ia-de-prueba.sh). They do not consume provider quota.
+The engine integration tests use real Git repositories and a [scripted agent](../core/tests/ia-de-prueba.sh). They do not consume provider quota. The [test workflow](../.github/workflows/pruebas.yml) runs these checks, `cargo fmt`, and Clippy on every pull request.
 
 For a UI change, check the dashboard with one, two, and six agents. Try both themes at the default window size of 1280 × 820 and the minimum of 760 × 520. Check that you can open a conversation, return to the dashboard, scrub the timeline, and switch back to the latest state.
 
@@ -42,6 +42,12 @@ The following baseline comes from the 0.4.0 test runs. These results do not cert
 - **Agent integration** — Six CLIs running together with simulated responses. Claude Code 2.1.357, Codex 0.180.0, Antigravity CLI 1.6.3, Grok Build 2.0.25, Kimi Code 2.11.0, and Mistral Vibe 3.2.9.
 - **Local planning** — Ollama with `qwen3:14b` and `gemma4:12b`. The 12-task sample is a small functional check.
 - **Outside that test coverage** — Live provider accounts, Gemini automatic mode, LM Studio, Windows 10, NVIDIA GPUs on Linux, and macOS updates with System Integrity Protection enabled.
+
+## Add or change interface text
+
+The source language is Spanish, and the Spanish text is the key. Wrap it in the `t` template tag from [`ui/i18n.js`](../ui/i18n.js) and add its English version to [`ui/en.js`](../ui/en.js), with `{0}`, `{1}` in place of the values. Use `tt` when a value is an element rather than text. Engine messages stay in Spanish in Rust. The interface translates them with `say` and the second half of `ui/en.js`. The tests fail if an interface text has no English version.
+
+System dialogs and the macOS menu use `tr("español", "English")` in [`app/src/main.rs`](../app/src/main.rs).
 
 ## Add an agent
 

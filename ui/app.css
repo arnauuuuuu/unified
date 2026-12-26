@@ -179,6 +179,7 @@ dialog:focus,
 }
 
 input:not([type]),
+input[type="search"],
 textarea,
 select {
   width: 100%;
@@ -277,7 +278,7 @@ pre {
   stroke-dasharray: 0.1 5;
 }
 .mark path.working {
-  animation: breathe 1.4s ease-in-out infinite alternate;
+  animation: breathe 1.4s steps(14) infinite alternate;
 }
 .mark circle {
   fill: var(--canvas);
@@ -397,6 +398,14 @@ aside nav {
   color: var(--muted);
   font-size: 12px;
 }
+.job .remove.rename {
+  right: 32px;
+}
+.naming {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+}
 .foot button {
   width: 100%;
   text-align: left;
@@ -506,7 +515,13 @@ main {
 }
 .lane.working::after {
   opacity: 1;
-  animation: flow 2s linear infinite;
+  animation: flow 2s steps(40) infinite;
+}
+/* En otra ventana o minimizada, nadie las ve: que no gasten. */
+:root[data-away] *,
+:root[data-away] ::before,
+:root[data-away] ::after {
+  animation-play-state: paused !important;
 }
 @keyframes flow {
   from {
@@ -669,6 +684,20 @@ main {
 .flow summary {
   user-select: none;
   -webkit-user-select: none;
+}
+.flow:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}
+.latest {
+  z-index: 1;
+  align-self: center;
+  margin-top: -42px;
+  margin-bottom: 10px;
+  padding: 3px 12px 3px 8px;
+  border-radius: 99px;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.16);
+  font-size: 12.5px;
 }
 .block {
   flex: none;
@@ -1251,13 +1280,14 @@ dialog form .model {
   display: block;
   margin: 9px 0;
 }
-dialog form label.inline {
+dialog label.inline {
   display: flex;
+  min-height: 26px;
   align-items: center;
   gap: 9px;
   color: var(--text);
 }
-dialog form label.inline :is(input, select) {
+dialog label.inline :is(input, select) {
   width: auto;
   margin: 0;
 }
@@ -1280,6 +1310,9 @@ dialog form label.inline :is(input, select) {
 }
 .pair fieldset + fieldset {
   margin-top: 0;
+}
+.pair + label.inline {
+  margin-top: 9px;
 }
 .pair fieldset label + label {
   margin-top: 9px;
@@ -1359,7 +1392,11 @@ progress {
   padding: 4px 0 18px;
   font: 12.5px/1.6 var(--mono);
 }
-.lines > div {
+.lines .piece {
+  width: max-content;
+  min-width: 100%;
+}
+.lines .piece > div {
   display: flex;
   width: max-content;
   min-width: 100%;
@@ -1373,8 +1410,16 @@ progress {
   user-select: none;
   -webkit-user-select: none;
 }
+/* Aparte del código, para que no se copie con él. */
+.lines .sign {
+  flex: none;
+  width: 1.6em;
+  padding-left: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .lines .code {
-  padding: 0 16px 0 6px;
+  padding-right: 16px;
   white-space: pre;
   tab-size: 4;
 }
@@ -1556,7 +1601,7 @@ progress {
   min-width: 0;
   border-right: 1px solid var(--line);
 }
-.trial-columns .lines > div {
+.trial-columns .lines :is(.piece, .piece > div) {
   width: 100%;
 }
 .trial-columns .lines .code {

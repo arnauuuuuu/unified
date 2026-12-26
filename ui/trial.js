@@ -1,10 +1,11 @@
 import { html, useEffect, useState } from "./vendor/preact.js";
 import { api } from "./api.js";
 import { Dialog, File } from "./dialogs.js";
+import { say, t } from "./i18n.js";
 import { Mark } from "./icons.js";
 import { NAME, names, plural } from "./text.js";
 
-const checkKey = (tree, command) => JSON.stringify([tree, command.trim()]);
+const checkKey = (tree, command, shared) => JSON.stringify([tree, command.trim(), shared]);
 
 function Branches({ agents, picked }) {
   return html`<svg class="branches" aria-hidden="true" viewBox="0 0 1000 36" preserveAspectRatio="none">
@@ -16,23 +17,23 @@ function Branches({ agents, picked }) {
 }
 
 /** Las combinaciones se calculan bajo demanda. Solo se conserva el resumen. */
-function History({ agents, history, checks, command, choose }) {
+function History({ agents, history, checks, command, shared, choose }) {
   const keys = new Set([...Object.keys(history), agents.join(" "), ...agents]);
   if (agents.length > 2) {
     for (const agent of agents) keys.add(agents.filter((a) => a !== agent).join(" "));
   }
   return html`<div class="history">
-    <p>Elige una combinación para ensayarla de nuevo. Los resultados anteriores corresponden al último ensayo de cada selección.</p>
+    <p>${t`Elige una combinación para ensayarla de nuevo. Los resultados anteriores corresponden al último ensayo de cada selección.`}</p>
     ${[...keys].map((key) => {
       const row = history[key];
       const members = key.split(" ");
-      const check = row && checks[checkKey(row.tree, command)];
+      const check = row && checks[checkKey(row.tree, command, shared)];
       return html`<button onClick=${() => choose(members)}>
         <${Mark} lanes=${members.map((a) => [a])} joined=${row && !row.conflict} />
         <strong>${names(members)}</strong>
-        <span class=${row?.conflict ? "removed" : ""}>${!row ? "Sin ensayar" : row.conflict ? "Conflicto" : plural(row.count, "archivo", "archivos")}</span>
+        <span class=${row?.conflict ? "removed" : ""}>${!row ? t`Sin ensayar` : row.conflict ? t`Conflicto` : plural(row.count, t`archivo`, t`archivos`)}</span>
         <span class=${!row || row.conflict || !check ? "" : check.passed ? "added" : "removed"}>
-          ${!row || row.conflict ? "—" : !check ? "Sin probar" : check.passed ? "Prueba superada" : "Prueba fallida"}
+          ${!row || row.conflict ? "—" : !check ? t`Sin probar` : check.passed ? t`Prueba superada` : t`Prueba fallida`}
         </span>
       </button>`;
     })}
@@ -49,6 +50,7 @@ export function Trial({ info, agents, onDone, onClose }) {
   const [busy, setBusy] = useState();
   const [view, setView] = useState("joint");
   const [command, setCommand] = useState("");
+  const [shared, setShared] = useState(true);
   const [checks, setChecks] = useState({});
   const [history, setHistory] = useState({});
   const [diffs, setDiffs] = useState({});
@@ -56,7 +58,7 @@ export function Trial({ info, agents, onDone, onClose }) {
   const current = result?.key === key ? result.data : null;
   const conflicts = current?.conflicts ?? [];
   const clean = current && !conflicts.length;
-  const tests = (baseline) => checkKey(baseline ? current?.stamp.project : current?.stamp.result, command);
+  const tests = (baseline) => checkKey(baseline ? current?.stamp.project : current?.stamp.result, command, shared);
   const checked = checks[tests(false)];
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export function Trial({ info, agents, onDone, onClose }) {
       const row = { count: data.files.length, tree: data.stamp.result, conflict: !!data.conflicts.length };
       setHistory((old) => ({ ...old, [picked.join(" ")]: row }));
       setView(data.conflicts.length ? "compare" : "joint");
-    }, (e) => active && setError(String(e)));
+    }, (e) => active && setError(say(String(e))));
     return () => (active = false);
   }, [key]);
 
@@ -79,7 +81,7 @@ export function Trial({ info, agents, onDone, onClose }) {
     for (const agent of picked) {
       api.diff(id, agent).then(
         (files) => active && setDiffs((old) => ({ ...old, [agent]: files })),
-        (e) => active && setError(String(e)),
+        (e) => active && setError(say(String(e))),
       );
     }
     return () => (active = false);
@@ -93,14 +95,14 @@ export function Trial({ info, agents, onDone, onClose }) {
     try {
       await work();
     } catch (problem) {
-      setError(String(problem));
+      setError(say(String(problem)));
     } finally {
       setBusy(null);
     }
   };
   const test = (baseline) => run("test", async () => {
     setChecks((old) => ({ ...old, [tests(baseline)]: null }));
-    const report = await api.check(id, current.stamp, command.trim(), baseline);
+    const report = await api.check(id, current.stamp, command.trim(), baseline, shared);
     setChecks((old) => ({ ...old, [tests(baseline)]: report }));
   });
   const deliver = () => run("delivery", async () => {
@@ -108,40 +110,40 @@ export function Trial({ info, agents, onDone, onClose }) {
     onDone(picked);
   });
   const actions = html`
-    <button disabled=${busy} onClick=${() => refresh(version + 1)}>Repetir ensayo</button>
+    <button disabled=${busy} onClick=${() => refresh(version + 1)}>${t`Repetir ensayo`}</button>
     <button class="primary" disabled=${busy || !clean || !current.files.length} onClick=${deliver}>
-      ${busy === "delivery" ? "Pasando…" : "Pasar a mi proyecto"}
+      ${busy === "delivery" ? t`Pasando…` : t`Pasar a mi proyecto`}
     </button>`;
   return html`
-    <${Dialog} title="Ensayar la entrega" wide locked=${!!busy} actions=${actions} onClose=${onClose}>
+    <${Dialog} title=${t`Ensayar la entrega`} wide locked=${!!busy} actions=${actions} onClose=${onClose}>
       <div class="trial">
         <div class="trial-pick">
-          <div class="trial-options" role="group" aria-label="Combinar propuestas">
+          <div class="trial-options" role="group" aria-label=${t`Combinar propuestas`}>
             ${agents.map((agent) => html`<label class=${agent}>
               <input type="checkbox" checked=${picked.includes(agent)}
                 disabled=${busy || (picked.length === 1 && picked.includes(agent))} onChange=${() => toggle(agent)} />
               <strong>${NAME[agent]}</strong>
-              <span>${plural(info[agent].changes.length, "archivo", "archivos")}</span>
+              <span>${plural(info[agent].changes.length, t`archivo`, t`archivos`)}</span>
             </label>`)}
           </div>
           <${Branches} agents=${agents} picked=${picked} />
           <div class="trial-summary" role="status">
             <${Mark} lanes=${picked.map((a) => [a])} joined=${!!clean} />
-            ${!current ? error ? "Ensayo interrumpido" : "Preparando la combinación…"
-              : !clean ? html`<span class="removed">Conflicto en ${conflicts.join(", ")}. Cambia la selección.</span>`
-              : !current.files.length ? "Ya está en tu proyecto."
-              : html`<span>${plural(current.files.length, "archivo", "archivos")} · Sin conflictos ·${" "}
-                ${!checked ? "Sin probar" : checked.passed ? "Prueba superada" : "Prueba fallida"}</span>`}
+            ${!current ? error ? t`Ensayo interrumpido` : t`Preparando la combinación…`
+              : !clean ? html`<span class="removed">${t`Conflicto en ${conflicts.join(", ")}. Cambia la selección.`}</span>`
+              : !current.files.length ? t`Ya está en tu proyecto.`
+              : html`<span>${[plural(current.files.length, t`archivo`, t`archivos`), t`Sin conflictos`,
+                !checked ? t`Sin probar` : checked.passed ? t`Prueba superada` : t`Prueba fallida`].join(" · ")}</span>`}
           </div>
         </div>
         ${error && html`<p class="notice removed" role="alert">${error}</p>`}
         <div class="trial-tabs">
-          ${[["joint", "Resultado conjunto"], ["compare", "Por IA"], ["tests", "Pruebas"], ["history", "Combinaciones"]].map(([tab, text]) =>
+          ${[["joint", t`Resultado conjunto`], ["compare", t`Por IA`], ["tests", t`Pruebas`], ["history", t`Combinaciones`]].map(([tab, text]) =>
             html`<button aria-pressed=${view === tab} disabled=${busy || (tab !== "history" && (!current || (tab !== "compare" && !clean)))}
               onClick=${() => setView(tab)}>${text}</button>`)}
-          <span>Sin cambios en tu proyecto</span>
+          <span>${t`Sin cambios en tu proyecto`}</span>
         </div>
-        ${view === "history" && html`<${History} ...${{ agents, history, checks, command }}
+        ${view === "history" && html`<${History} ...${{ agents, history, checks, command, shared }}
           choose=${(members) => { setPicked(members); refresh(version + 1); }} />`}
         ${clean && view === "joint" && html`<div class="files" key=${key} tabindex="0">
           ${current.files.map((file) => html`<${File} ...${file} />`)}
@@ -151,25 +153,29 @@ export function Trial({ info, agents, onDone, onClose }) {
             <h3>${NAME[agent]}</h3>
             <div class="files" tabindex="0">${diffs[agent]?.slice().sort((a, b) =>
               Number(conflicts.includes(b.path)) - Number(conflicts.includes(a.path))
-            ).map((file) => html`<${File} ...${file} />`) ?? "Cargando…"}</div>
+            ).map((file) => html`<${File} ...${file} />`) ?? t`Cargando…`}</div>
           </section>`)}
         </div>`}
         ${clean && view === "tests" && html`<div class="trial-check">
-          <label>Comando de prueba
-            <input spellcheck="false" disabled=${busy} value=${command} placeholder="Por ejemplo, cargo test"
+          <label>${t`Comando de prueba`}
+            <input spellcheck="false" disabled=${busy} value=${command} placeholder=${t`Por ejemplo, cargo test`}
               onInput=${(e) => setCommand(e.target.value)} />
           </label>
-          <p>Programa y argumentos, sin intérprete de comandos. Hasta dos minutos por prueba. Cada ejecución usa una copia temporal sin los extras de Ajustes. Se ejecuta con tus permisos.</p>
-          ${busy === "test" ? html`<button onClick=${() => api.stopCheck(id)}>Parar prueba</button>` :
+          <label class="inline">
+            <input type="checkbox" disabled=${busy} checked=${shared} onChange=${(e) => setShared(e.target.checked)} />
+            ${t`Usar las dependencias de tu proyecto (las carpetas que se comparten)`}
+          </label>
+          <p>${t`Programa y argumentos, sin intérprete de comandos. Hasta dos minutos por prueba. Cada ejecución usa una copia temporal sin los archivos que git ignora, como «.env». Se ejecuta con tus permisos.`}</p>
+          ${busy === "test" ? html`<button onClick=${() => api.stopCheck(id)}>${t`Parar prueba`}</button>` :
             html`<div class="buttons">
-              <button disabled=${busy || !command.trim()} onClick=${() => test(true)}>Probar proyecto actual</button>
-              <button disabled=${busy || !command.trim()} onClick=${() => test(false)}>Probar ${names(picked)}</button>
+              <button disabled=${busy || !command.trim()} onClick=${() => test(true)}>${t`Probar proyecto actual`}</button>
+              <button disabled=${busy || !command.trim()} onClick=${() => test(false)}>${t`Probar ${names(picked)}`}</button>
             </div>`}
           ${[true, false].map((base) => {
             const report = checks[tests(base)];
             return report && html`<section>
-              <h3>${base ? "Proyecto actual" : names(picked)} · <span class=${report.passed ? "added" : "removed"}>
-                ${report.passed ? "Prueba superada" : "Prueba fallida"}</span></h3>
+              <h3>${base ? t`Proyecto actual` : names(picked)} · <span class=${report.passed ? "added" : "removed"}>
+                ${report.passed ? t`Prueba superada` : t`Prueba fallida`}</span></h3>
               ${report.output && html`<pre>${report.output}</pre>`}
             </section>`;
           })}

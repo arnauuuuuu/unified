@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
     agent::{Agent, Each},
@@ -115,13 +116,52 @@ impl Settings {
         if team.contains(&self.planner) { self.planner } else { *team.first().unwrap_or(&self.planner) }
     }
 
-    pub fn load(file: &Path) -> Result<Self> {
-        match std::fs::read_to_string(file) {
-            Ok(text) => serde_json::from_str(&text)
-                .with_context(|| format!("El archivo de ajustes está mal escrito: {}", file.display())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e).with_context(|| format!("No se puede leer {}", file.display())),
+    /// Si el archivo está dañado, aprovecha lo que se entienda, guarda aparte el original y devuelve
+    /// además un aviso para el usuario.
+    pub fn load(file: &Path) -> Result<(Self, Option<String>)> {
+        let text = match std::fs::read(file) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Self::default(), None)),
+            Err(e) => return Err(e).with_context(|| format!("No se puede leer {}", file.display())),
+        };
+        if let Ok(settings) = serde_json::from_slice(&text) {
+            return Ok((settings, None));
         }
+        let aside = file.with_extension("dañado.json");
+        std::fs::copy(file, &aside).with_context(|| {
+            format!("No se puede apartar el archivo de ajustes dañado {}", file.display())
+        })?;
+        let settings = Self::salvage(&text)?;
+        settings.save(file)?;
+        let notice = format!(
+            "El archivo de ajustes estaba dañado. Se ha conservado lo que se entendía y lo demás vuelve a estar \
+             como al principio. El original está en {}.",
+            aside.display()
+        );
+        Ok((settings, Some(notice)))
+    }
+
+    /// Ajuste por ajuste: uno que no se entienda no estropea los demás.
+    fn salvage(text: &[u8]) -> Result<Self> {
+        let mut good = serde_json::to_value(Self::default())?;
+        let Ok(Value::Object(found)) = serde_json::from_slice(text) else { return Ok(Self::default()) };
+        for (key, mut value) in found {
+            if key == "team"
+                && let Some(team) = value.as_array_mut()
+            {
+                // Puede venir de una versión posterior, con una IA que esta no conoce.
+                team.retain(|agent| Agent::deserialize(agent).is_ok());
+                if team.is_empty() {
+                    continue;
+                }
+            }
+            let mut next = good.clone();
+            next[key] = value;
+            if serde_json::from_value::<Self>(next.clone()).is_ok() {
+                good = next;
+            }
+        }
+        Ok(serde_json::from_value(good)?)
     }
 
     pub fn save(&self, file: &Path) -> Result<()> {
@@ -139,12 +179,33 @@ mod tests {
         let file = dir.path().join("ajustes.json");
         let old = r#"{"claude":{"strengths":"Lo mío"},"gpt":{"model":"gpt-6"},"planner":"gpt"}"#;
         std::fs::write(&file, old).unwrap();
-        let settings = Settings::load(&file).unwrap();
+        let (settings, notice) = Settings::load(&file).unwrap();
+        assert_eq!(notice, None);
         assert_eq!(settings.team, [Agent::Claude, Agent::Gpt], "las demás no salen si no se piden");
         assert_eq!(settings.agents.claude.strengths, "Lo mío");
         assert_eq!(settings.agents.gpt.model.as_deref(), Some("gpt-6"));
         assert_eq!(settings.agents.grok, Each::<AgentSettings>::default().grok);
         settings.save(&file).unwrap();
-        assert_eq!(Settings::load(&file).unwrap(), settings);
+        assert_eq!(Settings::load(&file).unwrap(), (settings, None));
+    }
+
+    #[test]
+    fn unos_ajustes_danados_no_impiden_abrir_y_se_aprovecha_lo_que_se_entiende() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ajustes.json");
+        for broken in ["", "[]", "{\"team\":[\"cla"] {
+            std::fs::write(&file, broken).unwrap();
+            let (settings, notice) = Settings::load(&file).unwrap();
+            assert_eq!(settings, Settings::default(), "{broken}");
+            assert!(notice.is_some());
+            assert_eq!(std::fs::read_to_string(file.with_extension("dañado.json")).unwrap(), broken);
+            assert_eq!(Settings::load(&file).unwrap(), (settings, None), "queda arreglado");
+        }
+        let newer = r#"{"team":["claude","nueva","kimi"],"planner":"nueva","confirm_plan":false,"copy":7}"#;
+        std::fs::write(&file, newer).unwrap();
+        let settings = Settings::load(&file).unwrap().0;
+        assert_eq!(settings.team, [Agent::Claude, Agent::Kimi]);
+        assert_eq!((settings.planner, settings.confirm_plan), (Agent::Claude, false));
+        assert_eq!(settings.copy, DEFAULT_COPY);
     }
 }

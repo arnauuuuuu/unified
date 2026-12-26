@@ -82,7 +82,7 @@ impl Engine {
                     trial.conflicts.join(", ")
                 );
                 let temp = tempfile::tempdir_in(&engine.inner.data)?;
-                let cwd = mirror.export(&trial.stamp.result, temp.path())?;
+                let cwd = mirror.export(&trial.stamp.result, temp.path(), vec![])?;
                 // La copia propia de la revisora no ha recibido estos archivos.
                 return Ok((cwd, vec![], Some(temp)));
             }

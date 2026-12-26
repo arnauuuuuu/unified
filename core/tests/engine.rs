@@ -35,6 +35,13 @@ struct Scene {
     project: PathBuf,
 }
 
+/// Espera a que el motor se cierre del todo: lo que tenga a medias, como preguntar los modelos, lo
+/// mantiene abierto un rato más.
+async fn closed(dir: &Path) {
+    let lock = dir.join("datos/abierto");
+    until(|| fs::File::open(&lock).unwrap().try_lock().is_ok(), |free| *free).await;
+}
+
 /// Espera a que lo que se mira esté como se quiere.
 async fn until<T: Debug>(look: impl Fn() -> T, ready: impl Fn(&T) -> bool) -> T {
     for _ in 0..1500 {
@@ -308,22 +315,24 @@ async fn varias_revisan_a_la_vez_y_cada_revision_vuelve_a_su_autora() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn si_el_programa_ha_olvidado_la_conversacion_empieza_otra() {
-    let scene = Scene::new().await;
-    let kimi = &[Agent::Kimi];
-    let id = scene.send(None, kimi, "kimi: echo a > a.txt");
-    let before = scene.idle(&id).await.info.lanes.kimi.session;
-    fs::write(scene.dir.join("olvida"), "").unwrap();
-    scene.send(Some(&id), kimi, "Sigue\nkimi: echo b > b.txt");
-    let job = scene.idle(&id).await;
-    assert_eq!(
-        (job.info.lanes.kimi.status, files(&job, Agent::Kimi)),
-        (Status::Done, vec!["a.txt", "b.txt"])
-    );
-    assert_ne!(job.info.lanes.kimi.session, before);
-    let told = |e: &Entry| matches!(&e.content, Content::Notice { text } if text.contains("ya no recuerda"));
-    assert_eq!(job.entries.iter().filter(|entry| told(entry)).count(), 1);
-    let log = scene.log("kimi");
-    assert!(log.rsplit_once("== ").unwrap().1.contains("Trabajas en una copia"), "se le vuelve a explicar");
+    for (agent, name) in [(Agent::Kimi, "kimi"), (Agent::Claude, "claude"), (Agent::Gpt, "gpt")] {
+        let scene = Scene::new().await;
+        let id = scene.send(None, &[agent], &format!("{name}: echo a > a.txt"));
+        scene.idle(&id).await;
+        fs::write(scene.dir.join("olvida"), "").unwrap();
+        scene.send(Some(&id), &[agent], &format!("Sigue\n{name}: echo b > b.txt"));
+        let job = scene.idle(&id).await;
+        let done = (job.info.lanes[agent].status, files(&job, agent));
+        assert_eq!(done, (Status::Done, vec!["a.txt", "b.txt"]), "{name}");
+        let told =
+            |e: &Entry| matches!(&e.content, Content::Notice { text } if text.contains("ya no recuerda"));
+        assert_eq!(job.entries.iter().filter(|entry| told(entry)).count(), 1);
+        let log = scene.log(name);
+        assert!(
+            log.rsplit_once("== ").unwrap().1.contains("Trabajas en una copia"),
+            "se le vuelve a explicar"
+        );
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -485,7 +494,7 @@ async fn se_sabe_con_que_modelo_trabaja_cada_una_y_se_le_puede_poner_otro() {
     let Scene { _temp, engine, dir, .. } = scene;
     engine.shutdown().await;
     drop(engine);
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    closed(&dir).await;
     let again = Scene::open(&dir, Arc::default()).await;
     assert_eq!(serde_json::to_value(again.models()).unwrap(), known);
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -755,7 +764,7 @@ async fn al_reabrir_tras_un_corte_esta_todo_y_se_sabe_que_quedo_a_medias() {
     assert_eq!(engine.working(), 0);
     drop(engine);
     fs::write(&file, saved).unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    closed(&dir).await;
 
     let again = Scene::open(&dir, Arc::default()).await;
     let job = again.job(&id).unwrap();
@@ -828,6 +837,151 @@ async fn ensayo_conflicto_y_entrega_conjunta_con_un_solo_deshacer() {
     scene.engine.undo(&id, entry.id).await.unwrap();
     assert!(!scene.project.join("vista").exists() && !scene.project.join("envio").exists());
     assert_eq!(fs::read_to_string(scene.project.join("local")).unwrap(), "otro");
+    // Se arrepiente: el trabajo de cada una sigue ahí.
+    let job = scene.engine.job(&id).unwrap();
+    assert_eq!((files(&job, Gpt), files(&job, Kimi)), (vec!["envio"], vec!["vista"]));
+    assert!(scene.engine.undo(&id, entry.id).await.is_err(), "ya está deshecha");
+    let trial = scene.engine.trial(&id, &[Gpt, Kimi]).await.unwrap();
+    assert_eq!(trial.files.len(), 2);
+    assert!(matches!(scene.engine.deliver(&id, trial.stamp).await.unwrap(), Apply::Done { .. }));
+    assert_eq!(fs::read_to_string(scene.project.join("envio")).unwrap(), "edición");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lo_deshecho_se_puede_volver_a_pasar_con_lo_que_vino_despues() {
+    let scene = Scene::new().await;
+    let id = scene.send(None, CLAUDE, "claude: echo uno > uno");
+    scene.idle(&id).await;
+    scene.engine.apply(&id, Agent::Claude).await.unwrap();
+    let entry = scene.engine.job(&id).unwrap().entries.last().unwrap().id;
+    fs::write(scene.project.join("mío"), "del usuario").unwrap();
+    scene.send(Some(&id), CLAUDE, "claude: echo dos > dos");
+    scene.idle(&id).await;
+    scene.engine.undo(&id, entry).await.unwrap();
+    assert!(!scene.project.join("uno").exists());
+    let job = scene.engine.job(&id).unwrap();
+    assert_eq!(files(&job, Agent::Claude), ["dos", "uno"]);
+    let copy = job.info.lanes.claude.workspace.unwrap().dir;
+    assert!(copy.join("uno").exists() && copy.join("mío").exists());
+    assert!(matches!(scene.engine.apply(&id, Agent::Claude).await.unwrap(), Apply::Done { .. }));
+    assert!(["uno", "dos", "mío"].iter().all(|file| scene.project.join(file).exists()));
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    assert!(Command::new("git").current_dir(dir).args(identity).args(args).status().unwrap().success());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dos_carpetas_del_mismo_repositorio_no_se_estorban() {
+    let scene = Scene::new().await;
+    let web = scene.project.join("web");
+    fs::create_dir(&web).unwrap();
+    fs::write(web.join("a.txt"), "a\n").unwrap();
+    git(&scene.project, &["init", "-q"]);
+    git(&scene.project, &["add", "-A"]);
+    git(&scene.project, &["commit", "-qm", "inicial"]);
+    let send = |project: &Path, text: &str| scene.engine.send(project, None, PAIR, false, text).unwrap();
+    let pairs: Vec<_> = (0..4)
+        .map(|_| {
+            (
+                send(&scene.project, "claude: echo x > raiz\ngpt: true"),
+                send(&web, "claude: echo x > b\ngpt: true"),
+            )
+        })
+        .collect();
+    for (root, inside) in &pairs {
+        for id in [root, inside] {
+            let job = scene.idle(id).await;
+            assert!(PAIR.iter().all(|a| job.info.lanes[*a].status == Status::Done), "{:#?}", job.entries);
+        }
+    }
+    for (_, inside) in &pairs {
+        scene.engine.remove(inside).await.unwrap();
+    }
+    let root = &pairs[0].0;
+    assert_eq!(scene.engine.diff(root, Agent::Claude, None).await.unwrap().len(), 1);
+    assert!(matches!(scene.engine.apply(root, Agent::Claude).await.unwrap(), Apply::Done { .. }));
+    for (root, _) in &pairs {
+        scene.engine.remove(root).await.unwrap();
+    }
+    assert_eq!(fs::read_dir(scene.dir.join("datos/espejos")).unwrap().count(), 0, "no quedan restos");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn un_proyecto_que_se_mueve_conserva_sus_encargos() {
+    let scene = Scene::new().await;
+    git(&scene.project, &["init", "-q"]);
+    git(&scene.project, &["add", "-A"]);
+    git(&scene.project, &["commit", "-qm", "inicial"]);
+    let id = scene.send(None, CLAUDE, "claude: echo uno > uno");
+    scene.idle(&id).await;
+    let moved = scene.dir.join("otra tienda");
+    assert!(scene.engine.relocate(&scene.project, &moved).await.is_err());
+    fs::rename(&scene.project, &moved).unwrap();
+    assert_eq!(scene.engine.projects(), std::slice::from_ref(&scene.project), "se sigue sabiendo que estaba");
+    // Una carpeta que no es la del proyecto.
+    let other = scene.dir.join("ajena");
+    fs::create_dir(&other).unwrap();
+    git(&other, &["init", "-q"]);
+    assert!(scene.engine.relocate(&scene.project, &other).await.is_err());
+    scene.engine.relocate(&scene.project, &moved).await.unwrap();
+    assert_eq!(scene.engine.projects(), std::slice::from_ref(&moved));
+    scene.engine.send(&moved, Some(&id), CLAUDE, false, "claude: echo dos > dos").unwrap();
+    assert_eq!(files(&scene.idle(&id).await, Agent::Claude), ["dos", "uno"]);
+    scene.engine.apply(&id, Agent::Claude).await.unwrap();
+    assert!(moved.join("uno").exists() && moved.join("dos").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lo_que_este_danado_se_dice_y_lo_demas_se_abre() {
+    let scene = Scene::new().await;
+    let ids = [scene.send(None, CLAUDE, "Uno"), scene.send(None, CLAUDE, "Dos")];
+    for id in &ids {
+        scene.idle(id).await;
+    }
+    scene.engine.rename(&ids[1], "  Otro nombre ").unwrap();
+    let file = scene.dir.join("datos/encargos").join(&ids[0]).join("encargo.json");
+    drop(scene.engine);
+    closed(&scene.dir).await;
+    for broken in ["", "[]", "{\"id\":"] {
+        fs::write(&file, broken).unwrap();
+        let engine = Engine::open(scene.dir.join("datos"), |_| ()).unwrap();
+        assert_eq!(
+            engine.jobs(&scene.project).iter().map(|job| job.title.as_str()).collect::<Vec<_>>(),
+            ["Otro nombre"]
+        );
+        assert!(engine.warnings()[0].contains(&ids[0]), "{:?}", engine.warnings());
+        assert!(file.exists());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn un_fallo_interno_no_la_deja_trabajando_para_siempre() {
+    let temp = tempfile::tempdir().unwrap();
+    let scene = Scene::at(temp.path()).await;
+    let (dir, project) = (scene.dir.clone(), scene.project.clone());
+    drop(scene.engine);
+    closed(&dir).await;
+    // Se rompe la primera vez que ella dice algo.
+    let broken = std::sync::atomic::AtomicBool::new(false);
+    let engine = Engine::open(dir.join("datos"), move |event| {
+        if let Event::Entry { entry, .. } = &event
+            && matches!(entry.content, Content::Message { .. })
+            && !broken.swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            panic!("a propósito");
+        }
+    })
+    .unwrap();
+    engine.detect_tools().await;
+    let id = engine.send(&project, None, GPT, false, "gpt: echo uno > uno").unwrap();
+    until(|| engine.working(), |working| *working == 0).await;
+    let job = engine.job(&id).unwrap();
+    assert_eq!(job.info.lanes.gpt.status, Status::Failed);
+    engine.retry(&id, Agent::Gpt, None).unwrap();
+    until(|| engine.working(), |working| *working == 0).await;
+    assert_eq!(engine.job(&id).unwrap().info.lanes.gpt.status, Status::Done);
 }
 
 #[cfg(unix)]
@@ -840,13 +994,13 @@ async fn pruebas_temporales_separadas_cancelables_y_sin_extras() {
     scene.idle(&id).await;
     let trial = scene.engine.trial(&id, CLAUDE).await.unwrap();
     let command = "sh -c 'test ! -e .git && test ! -e .env && echo local > temporal && cat cambio'";
-    let report = scene.engine.check(&id, trial.stamp.clone(), command, true).await.unwrap();
+    let report = scene.engine.check(&id, trial.stamp.clone(), command, true, false).await.unwrap();
     assert!(!report.passed);
-    let report = scene.engine.check(&id, trial.stamp.clone(), command, false).await.unwrap();
+    let report = scene.engine.check(&id, trial.stamp.clone(), command, false, false).await.unwrap();
     assert!(report.passed, "{}", report.output);
     assert_eq!(report.output, "nuevo");
     assert!(!scene.project.join("temporal").exists());
-    let check = scene.engine.check(&id, trial.stamp, "sleep 60", false);
+    let check = scene.engine.check(&id, trial.stamp, "sleep 60", false, false);
     let cancel = async {
         tokio::time::sleep(Duration::from_millis(300)).await;
         scene.engine.stop_check(&id);
@@ -854,6 +1008,28 @@ async fn pruebas_temporales_separadas_cancelables_y_sin_extras() {
     let (result, ()) = tokio::join!(check, cancel);
     assert!(result.err().unwrap().to_string().contains("cancelada"));
     assert_eq!(scene.engine.working(), 0);
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn al_ensayar_se_puede_contar_con_las_dependencias() {
+    let scene = Scene::new().await;
+    fs::write(scene.project.join(".gitignore"), "node_modules\n.env\n").unwrap();
+    fs::write(scene.project.join(".env"), "CLAVE=1").unwrap();
+    fs::create_dir_all(scene.project.join("node_modules/uno")).unwrap();
+    fs::write(scene.project.join("node_modules/uno/a.js"), "uno").unwrap();
+    let id = scene.send(None, CLAUDE, "claude: echo nuevo > cambio");
+    scene.idle(&id).await;
+    let trial = scene.engine.trial(&id, CLAUDE).await.unwrap();
+    let command = "cat node_modules/uno/a.js";
+    let without = scene.engine.check(&id, trial.stamp.clone(), command, false, false).await.unwrap();
+    assert!(!without.passed);
+    let with = scene.engine.check(&id, trial.stamp.clone(), command, false, true).await.unwrap();
+    assert!(with.passed, "{}", with.output);
+    // Las claves no viajan, y al borrar la copia temporal las dependencias siguen en su sitio.
+    let secret = scene.engine.check(&id, trial.stamp, "test -e .env", false, true).await.unwrap();
+    assert!(!secret.passed);
+    assert!(scene.project.join("node_modules/uno/a.js").is_file());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -904,7 +1080,7 @@ async fn perfil_por_proyecto_sin_extras_incluso_sin_git() {
     let mut settings = scene.engine.settings();
     settings.profiles.insert(scene.project.clone(), Default::default());
     scene.engine.save_settings(settings).unwrap();
-    let saved = Settings::load(&scene.dir.join("datos/ajustes.json")).unwrap();
+    let saved = Settings::load(&scene.dir.join("datos/ajustes.json")).unwrap().0;
     assert!(saved.profile(&scene.project).copy.is_empty());
     assert!(!saved.profile(&scene.dir).copy.is_empty());
     let id = scene.send(None, CLAUDE, "Hola");
@@ -971,6 +1147,7 @@ async fn recupera_el_deshacer_si_se_interrumpe_el_guardado_de_la_entrega() {
     scene.engine.deliver(&id, trial.stamp).await.unwrap();
     let entry = scene.engine.job(&id).unwrap().entries.pop().unwrap();
     drop(scene.engine);
+    closed(&scene.dir).await;
     // El disco conserva el historial anterior y el registro provisional.
     fs::write(&file, before).unwrap();
     fs::write(dir.join("entrega.json"), serde_json::to_vec(&entry).unwrap()).unwrap();

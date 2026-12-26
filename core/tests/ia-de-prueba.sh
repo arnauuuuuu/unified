@@ -82,6 +82,13 @@ esac
 case $me in
     claude)
         prompt=$(cat) mode=acceptEdits
+        case "$*" in *--resume*)
+            if [ -e "$here/olvida" ]; then
+                rm "$here/olvida"
+                echo '{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: sesion-claude"]}'
+                exit 1
+            fi ;;
+        esac
         case "$*" in *"--permission-mode auto"*) [ -e "$here/sin-auto" ] && mode=default || mode=auto ;; esac
         echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"sesion-claude\",\"permissionMode\":\"$mode\"}"
         acaba() { echo "{\"type\":\"result\",\"is_error\":false,\"result\":\"$1\"}"; exit; }
@@ -96,6 +103,13 @@ case $me in
         esac ;;
     gpt)
         prompt=$(cat)
+        case "$*" in *" resume "*)
+            if [ -e "$here/olvida" ]; then
+                rm "$here/olvida"
+                echo "Error: thread/resume failed: no rollout found for thread id sesion-gpt" >&2
+                exit 1
+            fi ;;
+        esac
         echo '{"type":"thread.started","thread_id":"sesion-gpt"}'
         acaba() {
             echo "{\"type\":\"item.completed\",\"item\":{\"id\":\"item_1\",\"type\":\"agent_message\",\"text\":\"$1\"}}"
