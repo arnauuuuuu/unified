@@ -9,6 +9,7 @@ export const Icon = {
   down: icon("M4.5 6.5L8 10l3.5-3.5"),
   sliders: icon("M2.5 5h6M11.5 5h2M10 3.5v3M2.5 11h2M7.5 11h6M6 9.5v3"),
   trash: icon("M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"),
+  pencil: icon("M3 13l.7-2.8L10.8 3l2.2 2.2-7.2 7.1zM9.3 4.5l2.2 2.2"),
   stop: icon("M4.5 4.5h7v7h-7z"),
   close: icon("M4 4l8 8M12 4l-8 8"),
   right: icon("M3 8h10M9.5 4.5L13 8l-3.5 3.5"),

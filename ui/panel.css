@@ -119,14 +119,14 @@
   background: var(--line);
   margin: 4px 0;
 }
-.up h2,
-.up h3 {
+.up h1,
+.up h2 {
   margin: 0;
   color: inherit;
   font: 680 19px/1.25 system-ui;
   letter-spacing: -0.035em;
 }
-.up h3 {
+.up h2 {
   font-size: 14px;
   letter-spacing: -0.02em;
 }
@@ -221,7 +221,8 @@
   pointer-events: none;
 }
 .up .bead {
-  animation: uppulse 3.8s linear infinite;
+  /* A saltos: no se nota, y dibuja muchas menos veces por segundo. */
+  animation: uppulse 3.8s steps(76) infinite;
 }
 @keyframes uppulse {
   to {
@@ -261,7 +262,7 @@
   inset: -26px;
   border: 1px dashed #829fff7a;
   border-radius: 50%;
-  animation: upspin 28s linear infinite;
+  animation: upspin 28s steps(280) infinite;
 }
 @keyframes upspin {
   to {
@@ -370,7 +371,7 @@
 .up .history {
   position: relative;
   padding-left: 89px;
-  --h: clamp(20px, 2.6vh, 28px);
+  --h: clamp(24px, 2.6vh, 28px);
 }
 .up .axis {
   display: flex;
@@ -458,7 +459,7 @@
 }
 .up .clip:hover,
 .up .clip.current {
-  background: color-mix(in srgb, var(--tone) 23%, var(--solid));
+  background: color-mix(in srgb, var(--tone) 17%, var(--solid));
   box-shadow: inset 0 0 0 1px var(--tone);
 }
 .up .clip.future {
@@ -523,7 +524,7 @@ main {
   flex: 1;
 }
 .up .crumb,
-.up .headline h2,
+.up .headline h1,
 .up .what,
 .up .hub b {
   max-width: 100%;

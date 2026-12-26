@@ -1,5 +1,6 @@
 import { html } from "./vendor/preact.js";
 import { Icon } from "./icons.js";
+import { t } from "./i18n.js";
 import { NAME, SETUP, effortName, isLevel } from "./text.js";
 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -22,21 +23,21 @@ export function Model({ agent, models, chosen, disabled, onChange }) {
   const effort = picked ?? model?.effort;
   const pickModel = (id) =>
     onChange({ model: id, effort: supports(find(models, { model: id }), chosen.effort) ? chosen.effort : null });
-  const its = `El de ${SETUP[agent].program}`;
-  const when = disabled ? "Se puede cambiar cuando acabe." : "Si lo cambias, vale desde el próximo mensaje.";
+  const its = t`El de ${SETUP[agent].program}`;
+  const when = disabled ? t`Se puede cambiar cuando acabe.` : t`Si lo cambias, vale desde el próximo mensaje.`;
   return html`
     <span class="model">
-      <${Pick} label="Modelo" of=${agent} title=${`${model ? `Modelo: ${model.name}. ` : ""}${when}`} value=${chosen.model ? model.id : ""} disabled=${disabled} onPick=${pickModel}
-        shown=${model?.name ?? "Modelo"}>
+      <${Pick} label=${t`Modelo`} of=${agent} title=${`${model ? t`Modelo: ${model.name}. ` : ""}${when}`} value=${chosen.model ? model.id : ""} disabled=${disabled} onPick=${pickModel}
+        shown=${model?.name ?? t`Modelo`}>
         <option value="">${own ? `${its} (${own.name})` : its}</option>
         ${list.map((one) => html`<option value=${one.id}>${one.name}</option>`)}
         ${chosen.model && !list.includes(model) && html`<option value=${model.id}>${model.name}</option>`}
       <//>
       ${effort &&
-      html`<${Pick} label="Razonamiento" of=${agent} title=${`Razonamiento: ${effortName(effort)}. ${when}`} value=${picked ?? ""}
+      html`<${Pick} label=${t`Razonamiento`} of=${agent} title=${t`Razonamiento: ${effortName(effort)}. ${when}`} value=${picked ?? ""}
         disabled=${disabled || !model.efforts.length} onPick=${(effort) => onChange({ model: chosen.model, effort })}
-        shown=${html`${isLevel(effort) && html`<span class="word">razonamiento </span>`}${effortName(effort)}`}>
-        <option value="">${model.effort ? `Por defecto (${effortName(model.effort)})` : "Por defecto"}</option>
+        shown=${html`${isLevel(effort) && html`<span class="word">${t`razonamiento`} </span>`}${effortName(effort)}`}>
+        <option value="">${model.effort ? t`Por defecto (${effortName(model.effort)})` : t`Por defecto`}</option>
         ${model.efforts.map((one) => html`<option value=${one}>${effortName(one)}</option>`)}
       <//>`}
     </span>
@@ -56,7 +57,7 @@ const Pick = ({ label, of, title, shown, value, disabled, onPick, children }) =>
     <span class="label">${label}</span>
     <span class="shown" aria-hidden="true">${shown}</span>
     ${!disabled && Icon.down}
-    <select aria-label=${`${label} de ${NAME[of]}`} value=${value} disabled=${disabled}
+    <select aria-label=${t`${label} de ${NAME[of]}`} value=${value} disabled=${disabled}
       onChange=${(e) => (onPick(e.target.value || null), backToMessage(e))}
       onPointerDown=${onPointerDown} onKeyDown=${onKeyDown} onKeyUp=${onKeyUp}>
       ${children}

@@ -1,9 +1,10 @@
 import { html, useEffect, useMemo, useState } from "./vendor/preact.js";
 import { NAME, clock, statusText } from "./text.js";
-import { describe, historyOf, segments, snapshot } from "./activity.js";
+import { describe, historyOf, scaleOf, segments, snapshot } from "./activity.js";
+import { choice, t } from "./i18n.js";
 import { Icon } from "./icons.js";
 
-export const views = { panel: "Panel", flow: "Flujo", time: "Tiempo", chats: "Chats" };
+export const views = { panel: t`Panel`, flow: t`Flujo`, time: t`Tiempo`, chats: t`Chats` };
 
 export function preferences() {
   const view = localStorage.getItem("vista");
@@ -12,27 +13,36 @@ export function preferences() {
     view: Object.hasOwn(views, view) ? view : "panel",
     theme: ["light", "dark"].includes(theme) ? theme : "auto",
     motion: localStorage.getItem("animar") !== "no",
+    notify: localStorage.getItem("avisar") !== "no",
+    language: choice,
   };
 }
 
 export function Appearance({ value, change }) {
   const field = (key) => (e) => change({ ...value, [key]: e.target.value });
   return html`<fieldset>
-    <legend>Apariencia</legend>
+    <legend>${t`Apariencia`}</legend>
     <div class="pair">
-      <label>Vista de trabajo
+      <label>${t`Vista de trabajo`}
         <select value=${value.view} onChange=${field("view")}>
           ${Object.entries(views).map(([v, name]) => html`<option value=${v}>${name}</option>`)}
         </select>
       </label>
-      <label>Tema
+      <label>${t`Tema`}
         <select value=${value.theme} onChange=${field("theme")}>
-          <option value="auto">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option>
+          <option value="auto">${t`Sistema`}</option><option value="light">${t`Claro`}</option><option value="dark">${t`Oscuro`}</option>
+        </select>
+      </label>
+      <label>${t`Idioma`}
+        <select value=${value.language} onChange=${field("language")}>
+          <option value="auto">${t`Sistema`}</option><option value="es">Español</option><option value="en">English</option>
         </select>
       </label>
     </div>
     <label class="inline"><input type="checkbox" checked=${value.motion}
-      onChange=${(e) => change({ ...value, motion: e.target.checked })} /> Animar las conexiones de las IA activas</label>
+      onChange=${(e) => change({ ...value, motion: e.target.checked })} /> ${t`Animar las conexiones de las IA activas`}</label>
+    <label class="inline"><input type="checkbox" checked=${value.notify}
+      onChange=${(e) => change({ ...value, notify: e.target.checked })} /> ${t`Avisarme cuando acaben si estoy en otra ventana`}</label>
   </fieldset>`;
 }
 
@@ -65,28 +75,28 @@ const icon = (name) => html`<svg class="ic" aria-hidden="true" viewBox="0 0 24 2
 export function Rail({ project, open, select, toggleTheme, dark, release, hasChanges }) {
   const button = (label, glyph, click) =>
     html`<button aria-label=${label} title=${label} onClick=${click}>${glyph}</button>`;
-  return html`<nav class="up rail" aria-label="Navegación">
+  return html`<nav class="up rail" aria-label=${t`Navegación`}>
     ${logo}
-    ${button("Proyectos y encargos", icon("folder"), () => open("projects"))}
-    ${project && button("Nuevo encargo", Icon.plus, () => select(null))}
+    ${button(t`Proyectos y encargos`, icon("folder"), () => open("projects"))}
+    ${project && button(t`Nuevo encargo`, Icon.plus, () => select(null))}
     <div class="sep"></div>
-    ${button("Equipo", icon("team"), () => open("team"))}
-    ${hasChanges && button("Archivos con cambios", icon("read"), () => open("files"))}
+    ${button(t`Equipo`, icon("team"), () => open("team"))}
+    ${hasChanges && button(t`Archivos con cambios`, icon("read"), () => open("files"))}
     <div class="spacer"></div>
-    ${release && button("Actualizar Unified", Icon.download, () => open({ release }))}
-    ${button(dark ? "Modo claro" : "Modo oscuro", icon(dark ? "sun" : "moon"), toggleTheme)}
-    ${button("Ajustes", Icon.sliders, () => open("settings"))}
+    ${release && button(t`Actualizar Unified`, Icon.download, () => open({ release }))}
+    ${button(dark ? t`Modo claro` : t`Modo oscuro`, icon(dark ? "sun" : "moon"), toggleTheme)}
+    ${button(t`Ajustes`, Icon.sliders, () => open("settings"))}
   </nav>`;
 }
 
 export function Header({ project, info, view, switchView, zoom, open }) {
-  const title = info?.title || (project ? "Nuevo encargo" : "Abre un proyecto");
+  const title = info?.title || (project ? t`Nuevo encargo` : t`Abre un proyecto`);
   return html`<div class="up head">
     <div class="headline">
-      <button class="crumb" onClick=${() => open("projects")}>${icon("folder")} ${project?.name ?? "Proyectos"} ${Icon.chevrons}</button>
-      <h2 title=${title}>${title}</h2>
+      <button class="crumb" onClick=${() => open("projects")}>${icon("folder")} ${project?.name ?? t`Proyectos`} ${Icon.chevrons}</button>
+      <h1 title=${title}>${title}</h1>
     </div>
-    ${zoom && html`<button class="back" onClick=${() => switchView(view)}>${Icon.left} Volver</button>`}
+    ${zoom && html`<button class="back" onClick=${() => switchView(view)}>${Icon.left} ${t`Volver`}</button>`}
     ${
       !info?.plan &&
       html`<div class="panel switch">
@@ -115,22 +125,22 @@ const marks = {
   mistral: html`<path d="M2 3h5v5h10V3h5v18h-5V13h-2v4H9v-4H7v8H2z"/>`,
 };
 
-function Stats({ active, total, counts, start, end, past }) {
+function Stats({ active, total, counts, scale, past }) {
   const stat = (key, name, value, color, chart) => html`<div class="stat" style=${{ "--c": color }}>
     <div><div class="row">${icon(key)}${name}</div><div class="v">${value}</div></div>${chart}
   </div>`;
   const bars = (times) => {
     const bins = Array(12).fill(0);
-    for (const t of times) bins[Math.min(11, Math.floor((12 * (t - start)) / (end - start)))]++;
-    const scale = 28 / Math.max(1, ...bins);
+    for (const t of times) bins[Math.min(11, Math.floor((12 * scale.at(t)) / scale.length))]++;
+    const tall = 28 / Math.max(1, ...bins);
     return html`<svg class="chart" viewBox="0 0 72 32" fill="var(--c)" aria-hidden="true">
-      ${bins.map((n, i) => html`<rect x=${i * 6} y=${30 - n * scale} width="4" height=${n * scale} rx="1"/>`)}
+      ${bins.map((n, i) => html`<rect x=${i * 6} y=${30 - n * tall} width="4" height=${n * tall} rx="1"/>`)}
     </svg>`;
   };
   return html`<div class="stats number">
     ${stat(
       "team",
-      past ? "IA con actividad" : "IA activas",
+      past ? t`IA con actividad` : t`IA activas`,
       `${active} / ${total}`,
       "#5279fa",
       html`
@@ -140,13 +150,13 @@ function Stats({ active, total, counts, start, end, past }) {
           stroke-dasharray=${`${(100 * active) / total} 100`} transform="rotate(-90 21 21)"/>
       </svg>`,
     )}
-    ${stat("read", "Lecturas", counts.read.length, "#9464dc", bars(counts.read))}
-    ${stat("edit", "Ediciones", counts.edit.length, "#ed7852", bars(counts.edit))}
-    ${stat("command", "Comandos", counts.command.length, "#119d96", bars(counts.command))}
+    ${stat("read", t`Lecturas`, counts.read.length, "#9464dc", bars(counts.read))}
+    ${stat("edit", t`Ediciones`, counts.edit.length, "#ed7852", bars(counts.edit))}
+    ${stat("command", t`Comandos`, counts.command.length, "#119d96", bars(counts.command))}
   </div>`;
 }
 
-const actionState = { read: "Leyendo", edit: "Editando", command: "Ejecutando", search: "Buscando", web: "Consultando" };
+const actionState = { read: t`Leyendo`, edit: t`Editando`, command: t`Ejecutando`, search: t`Buscando`, web: t`Consultando` };
 
 function MapView({ rows, info, tools, project, last, past, animate, focus, models }) {
   const left = Math.ceil(rows.length / 2);
@@ -159,12 +169,12 @@ function MapView({ rows, info, tools, project, last, past, animate, focus, model
     const tool = tools?.[agent];
     const missing = tool && (tool.state !== "ready" || tool.sandbox_blocked);
     const running = working && event?.type === "action" && event.state === "running" && event.at >= lane.since;
-    let state = "Disponible";
-    if (past) state = event ? describe(event) : "Sin actividad";
-    else if (running) state = actionState[event.kind] ?? "Trabajando";
+    let state = t`Disponible`;
+    if (past) state = event ? describe(event) : t`Sin actividad`;
+    else if (running) state = actionState[event.kind] ?? t`Trabajando`;
     else if (lane && lane.status !== "idle") state = statusText(info, agent);
-    else if (missing) state = "Configurar";
-    else if (!tool) state = "Comprobando";
+    else if (missing) state = t`Configurar`;
+    else if (!tool) state = t`Comprobando`;
     else if (info) state = statusText(info, agent);
     const sub =
       (event?.type === "action" && event.label.split("\n")[0]) ||
@@ -181,7 +191,7 @@ function MapView({ rows, info, tools, project, last, past, animate, focus, model
           ${
             moving &&
             html`<path d=${d} class="bead" pathLength="100" stroke-width="4" stroke-dasharray="4 46"
-            style=${{ animationDelay: `${-i * 0.57}s` }}/>`
+            style=${{ animationDelay: `${-i * 0.55}s` }}/>`
           }
         </g>`;
       })}
@@ -189,7 +199,7 @@ function MapView({ rows, info, tools, project, last, past, animate, focus, model
     <div class="hub"><div class="heart">${logo}</div><b title=${project?.path}>${project?.name ?? "Unified"}</b></div>
     ${nodes.map(
       ({ agent, x, y, state, sub, attention }) => html`<button class=${`person node ${agent}`}
-      title=${`${NAME[agent]} · ${state} · ${sub} — Abrir conversación actual`}
+      title=${t`${NAME[agent]} · ${state} · ${sub} — Abrir conversación actual`}
       style=${{ left: x + "%", top: y + "%" }} onClick=${() => focus(agent)}>
       <span class="badge"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${marks[agent]}</svg></span>
       <span class="identity"><span class="agentname">${NAME[agent]}</span>
@@ -200,22 +210,31 @@ function MapView({ rows, info, tools, project, last, past, animate, focus, model
   </div>`;
 }
 
-function Timeline({ rows, start, end, position, seek, playing, toggle, focus, live }) {
+function Timeline({ rows, start, end, scale, position, seek, playing, toggle, focus, live }) {
   const duration = end - start;
-  const tracks = useMemo(() => rows.map(({ own }) => segments(own, start, end)), [rows, start, end]);
-  const playLabel = playing ? "Pausar reproducción" : "Reproducir actividad";
+  const tracks = useMemo(() => rows.map(({ own }) => segments(own, start, end, scale.at)), [rows, start, end]);
+  const place = (t) => (100 * scale.at(t)) / scale.length + "%";
+  // Con las flechas se va de un evento a otro; con el ratón, a donde sea.
+  const onKeyDown = (event) => {
+    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const times = tracks.flat().map((clip) => clip.event.at).sort((a, b) => step * (a - b));
+    seek(times.find((t) => step * (t - position) > 0) ?? (step > 0 ? null : start));
+  };
+  const playLabel = playing ? t`Pausar reproducción` : t`Reproducir actividad`;
   return html`<div class="panel timeline">
     <div class="row clocktop">
-      <h3 title="Cada tramo muestra el último evento registrado hasta el siguiente.">Actividad</h3>
+      <h2 title=${t`Cada tramo muestra el último evento registrado hasta el siguiente.`}>${t`Actividad`}</h2>
       <span class="number muted sm">${clock(position - start)} / ${clock(duration)}</span>
-      <button class="end live" disabled=${live} onClick=${() => seek(null)}>${live ? "Último estado" : "Volver al presente"}</button>
+      <button class="end live" disabled=${live} onClick=${() => seek(null)}>${live ? t`Último estado` : t`Volver al presente`}</button>
       <button title=${playLabel} aria-label=${playLabel} onClick=${toggle}>${icon(playing ? "pause" : "play")}</button>
     </div>
     <div class="history">
       <div class="axis">
-        ${Array.from({ length: 6 }, (_, i) => html`<span>${clock((duration * i) / 5)}</span>`)}
-        <input type="range" min="0" max=${duration} step="1" value=${position - start} aria-label="Momento del encargo"
-          aria-valuetext=${clock(position - start)} onInput=${(e) => seek(start + e.currentTarget.valueAsNumber)}/>
+        ${Array.from({ length: 6 }, (_, i) => html`<span>${clock(scale.time((scale.length * i) / 5) - start)}</span>`)}
+        <input type="range" min="0" max=${scale.length} step="1" value=${scale.at(position)} onKeyDown=${onKeyDown} aria-label=${t`Momento del encargo`}
+          aria-valuetext=${clock(position - start)} onInput=${(e) => seek(Math.round(scale.time(e.currentTarget.valueAsNumber)))}/>
       </div>
       <div class="tracks">
         ${rows.map(
@@ -224,15 +243,15 @@ function Timeline({ rows, start, end, position, seek, playing, toggle, focus, li
           ${tracks[row].map(({ event, label, at, until }, index) => {
             const current = position >= at && (position < until || index === tracks[row].length - 1);
             const title = `${NAME[agent]} · ${clock(event.at - start)} · ${label} ${event.label ?? ""}`;
-            return html`<button class=${`clip ${current ? "current" : at > position ? "future" : ""}`}
+            return html`<button tabindex="-1" class=${`clip ${current ? "current" : at > position ? "future" : ""}`}
               aria-label=${title} title=${title} onClick=${() => seek(event.at)}
-              style=${{ left: (100 * (at - start)) / duration + "%", width: (100 * (until - at)) / duration + "%" }}>
+              style=${{ left: place(at), width: (100 * (scale.at(until) - scale.at(at))) / scale.length + "%" }}>
               <span>${label}</span>
             </button>`;
           })}
         </div>`,
         )}
-        <div class="cursor" style=${{ left: (100 * (position - start)) / duration + "%" }}></div>
+        <div class="cursor" style=${{ left: place(position) }}></div>
       </div>
     </div>
   </div>`;
@@ -247,6 +266,7 @@ export function Dashboard({ agents, info, entries, project, tools, models, focus
   const [cursor, setCursor] = useState(null);
   const [playing, setPlaying] = useState(false);
   const end = Math.max(last ?? 0, active ? now : 0, (start ?? 0) + 1);
+  const scale = useMemo(() => scaleOf(rows, start ?? 0, end), [rows, start, end]);
   const at = Math.min(end, Math.max(start ?? 0, cursor ?? end));
   const seek = (t) => {
     setCursor(t === null || t >= end ? null : t);
@@ -259,7 +279,7 @@ export function Dashboard({ agents, info, entries, project, tools, models, focus
   }, [active]);
   useEffect(() => {
     if (!playing) return;
-    const id = setInterval(() => setCursor((t) => Math.min(end, t + Math.max(100, Math.ceil((end - start) / 200)))), 100);
+    const id = setInterval(() => setCursor((t) => Math.round(scale.time(Math.min(scale.length, scale.at(t) + Math.max(100, scale.length / 200))))), 100);
     return () => clearInterval(id);
   }, [playing, start, end]);
   useEffect(() => {
@@ -272,20 +292,20 @@ export function Dashboard({ agents, info, entries, project, tools, models, focus
   };
   return html`<div class=${`up dashboard mode-${view}`}>
     <${Stats} active=${cursor === null ? active : Object.keys(latest).length} total=${agents.length}
-      counts=${counts} start=${start ?? 0} end=${end} past=${cursor !== null}/>
+      counts=${counts} scale=${scale} past=${cursor !== null}/>
     ${
       view !== "time" &&
       html`<${MapView} ...${{ rows, info, tools, project, models, focus }}
       past=${cursor !== null} last=${latest} animate=${motion && !!active && cursor === null}/>`
     }
-    ${view === "flow" && cursor !== null && html`<button class="panel" onClick=${() => seek(null)}>${clock(at - start)} · Volver al presente</button>`}
+    ${view === "flow" && cursor !== null && html`<button class="panel" onClick=${() => seek(null)}>${t`${clock(at - start)} · Volver al presente`}</button>`}
     ${
       view !== "flow" &&
       (start != null
-        ? html`<${Timeline} ...${{ rows, start, end, seek, playing, toggle, focus }}
+        ? html`<${Timeline} ...${{ rows, start, end, scale, seek, playing, toggle, focus }}
       position=${at} live=${cursor === null}/>`
         : html`<div class="panel empty">
-      ${info ? "Aún no hay actividad registrada." : "Elige tus IA y escribe un encargo. Aquí verás cómo avanza cada una."}
+      ${info ? t`Aún no hay actividad registrada.` : t`Elige tus IA y escribe un encargo. Aquí verás cómo avanza cada una.`}
     </div>`)
     }
   </div>`;
