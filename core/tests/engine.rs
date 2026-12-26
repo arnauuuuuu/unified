@@ -35,6 +35,13 @@ struct Scene {
     project: PathBuf,
 }
 
+/// Espera a que el motor se cierre del todo: lo que tenga a medias, como preguntar los modelos, lo
+/// mantiene abierto un rato más.
+async fn closed(dir: &Path) {
+    let lock = dir.join("datos/abierto");
+    until(|| fs::File::open(&lock).unwrap().try_lock().is_ok(), |free| *free).await;
+}
+
 /// Espera a que lo que se mira esté como se quiere.
 async fn until<T: Debug>(look: impl Fn() -> T, ready: impl Fn(&T) -> bool) -> T {
     for _ in 0..1500 {
@@ -487,7 +494,7 @@ async fn se_sabe_con_que_modelo_trabaja_cada_una_y_se_le_puede_poner_otro() {
     let Scene { _temp, engine, dir, .. } = scene;
     engine.shutdown().await;
     drop(engine);
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    closed(&dir).await;
     let again = Scene::open(&dir, Arc::default()).await;
     assert_eq!(serde_json::to_value(again.models()).unwrap(), known);
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -757,7 +764,7 @@ async fn al_reabrir_tras_un_corte_esta_todo_y_se_sabe_que_quedo_a_medias() {
     assert_eq!(engine.working(), 0);
     drop(engine);
     fs::write(&file, saved).unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    closed(&dir).await;
 
     let again = Scene::open(&dir, Arc::default()).await;
     let job = again.job(&id).unwrap();
@@ -936,6 +943,7 @@ async fn lo_que_este_danado_se_dice_y_lo_demas_se_abre() {
     scene.engine.rename(&ids[1], "  Otro nombre ").unwrap();
     let file = scene.dir.join("datos/encargos").join(&ids[0]).join("encargo.json");
     drop(scene.engine);
+    closed(&scene.dir).await;
     for broken in ["", "[]", "{\"id\":"] {
         fs::write(&file, broken).unwrap();
         let engine = Engine::open(scene.dir.join("datos"), |_| ()).unwrap();
@@ -954,7 +962,7 @@ async fn un_fallo_interno_no_la_deja_trabajando_para_siempre() {
     let scene = Scene::at(temp.path()).await;
     let (dir, project) = (scene.dir.clone(), scene.project.clone());
     drop(scene.engine);
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    closed(&dir).await;
     // Se rompe la primera vez que ella dice algo.
     let broken = std::sync::atomic::AtomicBool::new(false);
     let engine = Engine::open(dir.join("datos"), move |event| {
@@ -1139,6 +1147,7 @@ async fn recupera_el_deshacer_si_se_interrumpe_el_guardado_de_la_entrega() {
     scene.engine.deliver(&id, trial.stamp).await.unwrap();
     let entry = scene.engine.job(&id).unwrap().entries.pop().unwrap();
     drop(scene.engine);
+    closed(&scene.dir).await;
     // El disco conserva el historial anterior y el registro provisional.
     fs::write(&file, before).unwrap();
     fs::write(dir.join("entrega.json"), serde_json::to_vec(&entry).unwrap()).unwrap();

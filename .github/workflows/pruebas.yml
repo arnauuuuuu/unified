@@ -43,7 +43,7 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo check --workspace --locked
-      - run: cargo test -p unified-core --locked
+      - run: cargo test -p unified-core --locked --no-fail-fast
 
   interfaz:
     runs-on: ubuntu-latest
