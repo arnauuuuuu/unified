@@ -6,6 +6,8 @@
 
 use std::path::Path;
 
+use crate::settings::DEFAULT_LINK;
+
 /// Las consolas en las que puede acabar un comando. No entienden igual las barras ni las comillas.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Console {
@@ -19,7 +21,48 @@ pub fn only(command: &str, cwd: &Path) -> bool {
     // En Windows no se sabe cuál de las dos usará: tiene que valer en ambas.
     let consoles: &[Console] =
         if cfg!(windows) { &[Console::GitBash, Console::PowerShell] } else { &[Console::Unix] };
-    consoles.iter().all(|console| check(command, &cwd.to_string_lossy(), *console))
+    consoles
+        .iter()
+        .all(|console| check(command, &cwd.to_string_lossy(), *console) && follows(command, cwd, *console))
+}
+
+/// Si ninguna de las rutas que nombra pasa por un enlace que lleve fuera de la copia.
+fn follows(command: &str, cwd: &Path, console: Console) -> bool {
+    let mut here = cwd.to_owned();
+    parse(command, console).into_iter().flatten().all(|words| {
+        let inside = words[1..].iter().all(|word| !escapes(&here.join(&word.text), cwd));
+        if name(&words[0], console) == "cd" {
+            here = here.join(words.get(1).map_or("", |dir| &dir.text));
+        }
+        inside
+    })
+}
+
+/// Si para llegar a `path`, que está dentro de `cwd`, hay que pasar por un enlace que sale de él.
+/// Lo que comparte con el proyecto es la excepción: ese enlace lo ha puesto Unified.
+pub fn escapes(path: &Path, cwd: &Path) -> bool {
+    let (Ok(rest), Ok(real)) = (path.strip_prefix(cwd), dunce::canonicalize(cwd)) else { return false };
+    let mut here = cwd.to_owned();
+    for part in rest.components() {
+        here.push(part);
+        if !here.symlink_metadata().is_ok_and(|found| found.is_symlink()) {
+            continue;
+        }
+        if DEFAULT_LINK.iter().any(|name| part.as_os_str() == *name) || shared(&here, cwd) {
+            return false;
+        }
+        if dunce::canonicalize(&here).is_ok_and(|target| !target.starts_with(&real)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Los que pone Unified llevan a lo mismo del proyecto: la misma ruta, dentro de un repositorio.
+fn shared(link: &Path, cwd: &Path) -> bool {
+    let (Ok(target), Ok(rest)) = (link.read_link(), link.strip_prefix(cwd)) else { return false };
+    let project = target.ancestors().nth(rest.components().count());
+    target.is_absolute() && target.ends_with(rest) && project.is_some_and(|dir| dir.join(".git").exists())
 }
 
 fn check(command: &str, cwd: &str, console: Console) -> bool {
@@ -29,7 +72,8 @@ fn check(command: &str, cwd: &str, console: Console) -> bool {
         let program = name(&words[0], console);
         let args = &words[1..];
         if program == "cd" {
-            moved = !args.first().is_some_and(|dir| {
+            // Con `cd a || cd b` se puede quedar en cualquiera de las dos: basta con haber salido una vez.
+            moved |= !args.first().is_some_and(|dir| {
                 same(&dir.text, console) == same(cwd, console) || mangled(&dir.text, console)
             });
         }
@@ -175,8 +219,10 @@ fn harmless(program: &str, words: &[Word], cwd: &str, console: Console) -> bool 
     let looks = match program {
         // Ni escriben ni lanzan nada, con ninguna de sus opciones.
         "ls" | "cat" | "head" | "tail" | "wc" | "pwd" | "nl" | "cut" | "diff" | "cmp" | "stat" | "du"
-        | "realpath" | "which" | "grep" | "egrep" | "fgrep" | "test" | "[" | "true" | "echo" | "tr"
-        | "basename" | "dirname" => true,
+        | "realpath" | "which" | "grep" | "egrep" | "fgrep" | "true" | "echo" | "tr" | "basename"
+        | "dirname" => true,
+        // Con `-v` y `-R`, el nombre de la variable puede llevar dentro un comando.
+        "test" | "[" => none(&["-v", "-R"]),
         // Sin decirle a dónde, se va a la carpeta personal.
         "cd" => matches!(args[..], [dir] if !dir.is_empty() && !dir.starts_with('-')),
         "find" => !loose && none(&["-exec", "-ok", "-delete", "-fprint", "-fls"]),
@@ -291,6 +337,11 @@ fn git_looks(args: &[&str]) -> bool {
     match *command {
         "status" | "log" | "diff" | "show" | "ls-files" | "ls-tree" | "grep" | "blame" | "rev-parse"
         | "merge-base" | "describe" => {
+            // En `git grep`, `-O` abre lo que encuentre con el programa que se le diga, y vale junto a otras.
+            let opens = |arg: &&&str| arg.starts_with('-') && !arg.starts_with("--") && arg.contains('O');
+            if *command == "grep" && rest.iter().any(|arg| opens(&arg)) {
+                return false;
+            }
             // `--output`, `--open-files-in-pager` (`-O`) y `--ext-diff`, también a medio escribir.
             !rest.iter().any(|arg| ["--ou", "--op", "--ext", "-O"].iter().any(|start| arg.starts_with(start)))
         }
@@ -327,9 +378,10 @@ fn stays(word: &Word, cwd: &str, console: Console, git: bool) -> bool {
             None => option.find(starts).map_or("", |start| &option[start..]),
         },
     };
-    // `.*` y `.?` también encuentran `..`.
-    let up =
-        |part: &str| part == ".." || word.wild && [".*", ".?", ".["].iter().any(|up| part.starts_with(up));
+    // `.*`, `.?` y `..*` también encuentran `..`.
+    let up = |part: &str| {
+        part == ".." || word.wild && [".*", ".?", ".[", ".."].iter().any(|up| part.starts_with(up))
+    };
     if path.starts_with('~') || path.split(bars).any(up) {
         return false;
     }
@@ -483,6 +535,14 @@ mod tests {
                 "git log --outp a",
                 "git log *",
                 "git grep -Orm x",
+                "git grep -nO'rm a' x",
+                "git grep -lOsh x",
+                "test -v 'a[$(rm a)]'",
+                "test ! -v 'a[$(rm a)]'",
+                "[ -v 'a[$(rm a)]' ]",
+                "[ -R 'a[$(rm a)]' ]",
+                "cd trampa || cd /copias/tienda && git status",
+                "cd trampa; cd /copias/tienda && git status",
                 "git diff --ext-diff",
                 "cd trampa && git status",
                 "npm test",
@@ -503,6 +563,8 @@ mod tests {
                 "ls src/../..",
                 "ls ..",
                 "cat .?/a",
+                "cat ..*/a",
+                "ls src/..?",
                 r"cat .\./a",
                 "cat ~/.ssh/id_rsa",
                 "cd && cat .ssh/id_rsa",
@@ -536,6 +598,33 @@ mod tests {
             ],
             false,
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn un_enlace_no_sirve_para_salir_de_la_copia() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(temp.path()).unwrap();
+        let (cwd, out) = (base.join("copia"), base.join("fuera"));
+        std::fs::create_dir_all(cwd.join("src")).unwrap();
+        std::fs::create_dir_all(out.join("react")).unwrap();
+        let link = |to: &Path, name: &str| std::os::unix::fs::symlink(to, cwd.join(name)).unwrap();
+        link(&out, "src/salida");
+        link(&out, "node_modules");
+        link(Path::new("src"), "atajo");
+        // Una carpeta compartida con otro nombre, elegida en «Copias del proyecto».
+        std::fs::create_dir_all(base.join("proyecto/.git")).unwrap();
+        std::fs::create_dir_all(base.join("proyecto/libs")).unwrap();
+        link(&base.join("proyecto/libs"), "libs");
+        for command in ["cat src/salida/a", "cd src && cat salida/a", "ls src/salida", "cd src/salida && ls"]
+        {
+            assert!(!only(command, &cwd), "{command}");
+        }
+        for command in
+            ["cat node_modules/react/index.js", "ls libs", "ls atajo", "cat src/a.js", "grep -rn salida src"]
+        {
+            assert!(only(command, &cwd), "{command}");
+        }
     }
 
     #[test]
