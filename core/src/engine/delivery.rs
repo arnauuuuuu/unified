@@ -168,7 +168,15 @@ impl Engine {
 
     /// La ventana confirma la orden completa antes de llegar aquí. No se interpreta
     /// el texto con una shell. Se ejecuta un programa con argumentos explícitos.
-    pub async fn check(&self, id: &str, stamp: Stamp, command: &str, baseline: bool) -> Result<Check> {
+    /// Con `shared`, la copia temporal lleva enlazadas las carpetas que se comparten con las IA.
+    pub async fn check(
+        &self,
+        id: &str,
+        stamp: Stamp,
+        command: &str,
+        baseline: bool,
+        shared: bool,
+    ) -> Result<Check> {
         let args =
             shlex::split(command).filter(|a| !a.is_empty()).context("Revisa el comando y las comillas.")?;
         let project = self.job(id)?.info.project;
@@ -178,11 +186,13 @@ impl Engine {
             ensure!(!state.checks.contains_key(id), "Ya hay una comprobación en curso.");
             state.checks.insert(id.into(), stop.clone());
         }
-        let result = self.run_check(id, &project, stamp, args, baseline, &stop).await;
+        let link = if shared { self.settings().profile(&project).link } else { vec![] };
+        let result = self.run_check(id, &project, stamp, args, baseline, link, &stop).await;
         self.state().checks.remove(id);
         result
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn run_check(
         &self,
         id: &str,
@@ -190,6 +200,7 @@ impl Engine {
         stamp: Stamp,
         args: Vec<String>,
         baseline: bool,
+        link: Vec<String>,
         stop: &CancellationToken,
     ) -> Result<Check> {
         let (engine, job) = (self.clone(), id.to_owned());
@@ -198,7 +209,7 @@ impl Engine {
                 let (_, trial) = engine.revalidate(mirror, &job, &stamp)?;
                 let dir = tempfile::tempdir_in(&engine.inner.data)?;
                 let tree = if baseline { &trial.stamp.project } else { &trial.stamp.result };
-                let cwd = mirror.export(tree, dir.path())?;
+                let cwd = mirror.export(tree, dir.path(), link)?;
                 Ok((dir, cwd))
             })
             .await?;

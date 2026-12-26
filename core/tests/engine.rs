@@ -912,14 +912,14 @@ async fn un_proyecto_que_se_mueve_conserva_sus_encargos() {
     let moved = scene.dir.join("otra tienda");
     assert!(scene.engine.relocate(&scene.project, &moved).await.is_err());
     fs::rename(&scene.project, &moved).unwrap();
-    assert_eq!(scene.engine.projects(), [scene.project.clone()], "se sigue sabiendo que estaba");
+    assert_eq!(scene.engine.projects(), std::slice::from_ref(&scene.project), "se sigue sabiendo que estaba");
     // Una carpeta que no es la del proyecto.
     let other = scene.dir.join("ajena");
     fs::create_dir(&other).unwrap();
     git(&other, &["init", "-q"]);
     assert!(scene.engine.relocate(&scene.project, &other).await.is_err());
     scene.engine.relocate(&scene.project, &moved).await.unwrap();
-    assert_eq!(scene.engine.projects(), [moved.clone()]);
+    assert_eq!(scene.engine.projects(), std::slice::from_ref(&moved));
     scene.engine.send(&moved, Some(&id), CLAUDE, false, "claude: echo dos > dos").unwrap();
     assert_eq!(files(&scene.idle(&id).await, Agent::Claude), ["dos", "uno"]);
     scene.engine.apply(&id, Agent::Claude).await.unwrap();
@@ -986,13 +986,13 @@ async fn pruebas_temporales_separadas_cancelables_y_sin_extras() {
     scene.idle(&id).await;
     let trial = scene.engine.trial(&id, CLAUDE).await.unwrap();
     let command = "sh -c 'test ! -e .git && test ! -e .env && echo local > temporal && cat cambio'";
-    let report = scene.engine.check(&id, trial.stamp.clone(), command, true).await.unwrap();
+    let report = scene.engine.check(&id, trial.stamp.clone(), command, true, false).await.unwrap();
     assert!(!report.passed);
-    let report = scene.engine.check(&id, trial.stamp.clone(), command, false).await.unwrap();
+    let report = scene.engine.check(&id, trial.stamp.clone(), command, false, false).await.unwrap();
     assert!(report.passed, "{}", report.output);
     assert_eq!(report.output, "nuevo");
     assert!(!scene.project.join("temporal").exists());
-    let check = scene.engine.check(&id, trial.stamp, "sleep 60", false);
+    let check = scene.engine.check(&id, trial.stamp, "sleep 60", false, false);
     let cancel = async {
         tokio::time::sleep(Duration::from_millis(300)).await;
         scene.engine.stop_check(&id);
@@ -1000,6 +1000,28 @@ async fn pruebas_temporales_separadas_cancelables_y_sin_extras() {
     let (result, ()) = tokio::join!(check, cancel);
     assert!(result.err().unwrap().to_string().contains("cancelada"));
     assert_eq!(scene.engine.working(), 0);
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn al_ensayar_se_puede_contar_con_las_dependencias() {
+    let scene = Scene::new().await;
+    fs::write(scene.project.join(".gitignore"), "node_modules\n.env\n").unwrap();
+    fs::write(scene.project.join(".env"), "CLAVE=1").unwrap();
+    fs::create_dir_all(scene.project.join("node_modules/uno")).unwrap();
+    fs::write(scene.project.join("node_modules/uno/a.js"), "uno").unwrap();
+    let id = scene.send(None, CLAUDE, "claude: echo nuevo > cambio");
+    scene.idle(&id).await;
+    let trial = scene.engine.trial(&id, CLAUDE).await.unwrap();
+    let command = "cat node_modules/uno/a.js";
+    let without = scene.engine.check(&id, trial.stamp.clone(), command, false, false).await.unwrap();
+    assert!(!without.passed);
+    let with = scene.engine.check(&id, trial.stamp.clone(), command, false, true).await.unwrap();
+    assert!(with.passed, "{}", with.output);
+    // Las claves no viajan, y al borrar la copia temporal las dependencias siguen en su sitio.
+    let secret = scene.engine.check(&id, trial.stamp, "test -e .env", false, true).await.unwrap();
+    assert!(!secret.passed);
+    assert!(scene.project.join("node_modules/uno/a.js").is_file());
 }
 
 #[tokio::test(flavor = "multi_thread")]

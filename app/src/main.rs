@@ -6,7 +6,10 @@ mod mac;
 mod markdown;
 mod update;
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -16,12 +19,13 @@ use tauri::{
     Window, WindowEvent,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use unified_core::{
     agent::Agent,
     diff::FileDiff,
-    engine::{Check, Engine, Event},
-    job::{JobInfo, Status, Task},
+    engine::{Check, Engine},
+    job::{JobInfo, Task},
     local::{self, Local},
     mirror::{Apply, Stamp, Trial},
     settings::Settings,
@@ -36,6 +40,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Updates::default())
         .setup(|app| {
@@ -94,6 +99,9 @@ fn main() {
             undo,
             discard,
             remove,
+            notify,
+            rename,
+            relocate,
             open_link,
             open_folder,
             update::find_update,
@@ -104,15 +112,20 @@ fn main() {
         .expect("no se ha podido abrir la ventana");
 
     app.run(|app, event| match event {
-        // Antes de salir se para a las IA. Sin bloquear la ventana, que la necesitan para avisar.
+        // Antes de salir se para a las IA y se acaba de escribir lo que esté a medias. Sin bloquear
+        // la ventana, que la necesitan para avisar.
         RunEvent::ExitRequested { api, .. } => {
+            static CLOSING: AtomicBool = AtomicBool::new(false);
             if let Some(engine) = app.try_state::<Engine>()
-                && engine.working() > 0
+                && (engine.working() > 0 || engine.writing())
+                && !CLOSING.load(Ordering::SeqCst)
             {
                 api.prevent_exit();
                 let (app, engine) = (app.clone(), engine.inner().clone());
                 tauri::async_runtime::spawn(async move {
                     engine.shutdown().await;
+                    // Si a estas alturas algo no acaba, es que no va a acabar.
+                    CLOSING.store(true, Ordering::SeqCst);
                     app.exit(0);
                 });
             }
@@ -163,22 +176,10 @@ fn open_engine(app: AppHandle) -> Result<Engine> {
         None => dirs::home_dir().context("No encuentro tu carpeta personal.")?.join(".unified"),
     };
     Engine::open(data, move |event| {
-        if let Event::Job { job } = &event {
-            call_attention(&app, job);
-        }
+        // Nada de preguntar aquí a la ventana: puede estar esperando al motor, que no contesta
+        // hasta que esto vuelve, y se quedarían los dos parados.
         let _ = app.emit("engine", to_view(&event));
     })
-}
-
-/// Si el usuario está en otra ventana, avisa de que una IA ha acabado.
-fn call_attention(app: &AppHandle, job: &JobInfo) {
-    let waiting = job.lanes.iter().any(|(_, lane)| matches!(lane.status, Status::Done | Status::Failed));
-    if let Some(window) = app.get_webview_window("main")
-        && waiting
-        && !window.is_focused().unwrap_or(true)
-    {
-        let _ = window.request_user_attention(Some(UserAttentionType::Informational));
-    }
 }
 
 /// Trae la ventana delante, aunque esté minimizada.
@@ -286,6 +287,7 @@ async fn start(app: AppHandle, engine: State<'_, Engine>) -> Answer<Value> {
     let project = settings.last_project.clone().filter(|path| path.is_dir());
     let project = project.map(|path| view_project(&engine, path));
     let (models, projects) = (engine.models(), engine.projects());
+    let missing: Vec<_> = projects.iter().filter(|path| !path.is_dir()).cloned().collect();
     let version = &app.package_info().version;
     Ok(json!({
         "version": version,
@@ -293,6 +295,8 @@ async fn start(app: AppHandle, engine: State<'_, Engine>) -> Answer<Value> {
         "models": models,
         "project": project,
         "projects": projects,
+        "missing": missing,
+        "warnings": engine.warnings(),
     }))
 }
 
@@ -318,26 +322,28 @@ async fn save_settings(engine: State<'_, Engine>, settings: Settings) -> Answer<
     engine.save_settings(settings).map_err(explain)
 }
 
+async fn pick_folder(window: &WebviewWindow, title: &str) -> Option<PathBuf> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    window.dialog().file().set_title(title).set_parent(window).pick_folder(move |folder| {
+        let _ = tx.send(folder);
+    });
+    rx.await.ok().flatten().and_then(|folder| folder.into_path().ok())
+}
+
 /// Sin `path`, pregunta qué carpeta abrir. Devuelve `null` si el usuario se arrepiente.
 #[tauri::command]
 async fn open_project(
     window: WebviewWindow,
     engine: State<'_, Engine>,
     path: Option<PathBuf>,
+    title: String,
 ) -> Answer<Option<Project>> {
     let path = match path {
         Some(path) => path,
-        None => {
-            let (tx, rx) = tokio::sync::oneshot::channel();
-            let dialog = window.dialog().file().set_title("Elige la carpeta del proyecto");
-            dialog.set_parent(&window).pick_folder(move |folder| {
-                let _ = tx.send(folder);
-            });
-            match rx.await.ok().flatten().and_then(|folder| folder.into_path().ok()) {
-                Some(path) => path,
-                None => return Ok(None),
-            }
-        }
+        None => match pick_folder(&window, &title).await {
+            Some(path) => path,
+            None => return Ok(None),
+        },
     };
     let path = engine.open_project(&path).map_err(explain)?;
     Ok(Some(view_project(&engine, path)))
@@ -429,6 +435,7 @@ async fn check(
     stamp: Stamp,
     command: String,
     baseline: bool,
+    shared: bool,
 ) -> Answer<Check> {
     let project = engine.job(&id).map_err(explain)?.info.project;
     let version = if baseline { "del proyecto actual" } else { "de la propuesta" };
@@ -449,7 +456,7 @@ async fn check(
     if !rx.await.unwrap_or(false) {
         return Err("Prueba cancelada.".into());
     }
-    engine.check(&id, stamp, &command, baseline).await.map_err(explain)
+    engine.check(&id, stamp, &command, baseline, shared).await.map_err(explain)
 }
 
 #[tauri::command]
@@ -491,6 +498,43 @@ async fn discard(engine: State<'_, Engine>, id: String, agent: Agent) -> Answer<
 #[tauri::command]
 async fn remove(engine: State<'_, Engine>, id: String) -> Answer<()> {
     engine.remove(&id).await.map_err(explain)
+}
+
+/// Si el usuario está en otra ventana, le avisa: con el icono y, si quiere, con una notificación.
+#[tauri::command]
+async fn notify(
+    app: AppHandle,
+    window: WebviewWindow,
+    title: String,
+    body: String,
+    show: bool,
+) -> Answer<()> {
+    if window.is_focused().unwrap_or(true) {
+        return Ok(());
+    }
+    let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+    if show {
+        app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn rename(engine: State<'_, Engine>, id: String, title: String) -> Answer<()> {
+    engine.rename(&id, &title).map_err(explain)
+}
+
+/// El usuario ha movido un proyecto: pregunta dónde está ahora. `null` si se arrepiente.
+#[tauri::command]
+async fn relocate(
+    window: WebviewWindow,
+    engine: State<'_, Engine>,
+    from: PathBuf,
+    title: String,
+) -> Answer<Option<Project>> {
+    let Some(to) = pick_folder(&window, &title).await else { return Ok(None) };
+    let path = engine.relocate(&from, &to).await.map_err(explain)?;
+    Ok(Some(view_project(&engine, path)))
 }
 
 #[tauri::command]

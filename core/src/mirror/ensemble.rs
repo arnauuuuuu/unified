@@ -102,8 +102,9 @@ impl Mirror {
         Ok(())
     }
 
-    /// Exporta una foto sin .git, sin copiar ignorados ni enlazar dependencias.
-    pub(crate) fn export(&self, tree: &str, dir: &Path) -> Result<PathBuf> {
+    /// Exporta una foto sin .git ni nada de lo que git ignora. Solo enlaza las carpetas de `link`:
+    /// sin sus dependencias, casi ninguna prueba funciona.
+    pub(crate) fn export(&self, tree: &str, dir: &Path, link: Vec<String>) -> Result<PathBuf> {
         let index = dir.join("indice");
         let root = dir.join("proyecto");
         fs::create_dir(&root)?;
@@ -115,6 +116,8 @@ impl Mirror {
         run(command().args(["read-tree", tree]))?;
         run(command().args(["checkout-index", "--all"]))?;
         fs::remove_file(index)?;
+        let photo = Workspace { dir: root.clone(), profile: None, base: String::new(), head: String::new() };
+        self.bring_ignored(&photo, &CopyProfile { copy: vec![], link })?;
         let cwd = dunce::canonicalize(root.join(&self.prefix))?;
         ensure!(cwd.starts_with(dunce::canonicalize(root)?), "La carpeta sale de la copia temporal.");
         Ok(cwd)

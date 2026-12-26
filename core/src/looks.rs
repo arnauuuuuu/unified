@@ -212,21 +212,28 @@ fn name(program: &Word, console: Console) -> String {
 fn harmless(program: &str, words: &[Word], cwd: &str, console: Console) -> bool {
     let args: Vec<&str> = words.iter().map(|word| word.text.as_str()).collect();
     let none = |starts: &[&str]| !args.iter().any(|arg| starts.iter().any(|start| arg.starts_with(start)));
+    let short = |letters: &[char]| {
+        args.iter().any(|arg| arg.starts_with('-') && !arg.starts_with("--") && arg.contains(letters))
+    };
     // Un archivo que se llamara como una opción podría colarse por un comodín.
     let loose = words.iter().any(|word| word.loose);
     let on_windows = console != Console::Unix;
 
     let looks = match program {
         // Ni escriben ni lanzan nada, con ninguna de sus opciones.
-        "ls" | "cat" | "head" | "tail" | "wc" | "pwd" | "nl" | "cut" | "diff" | "cmp" | "stat" | "du"
-        | "realpath" | "which" | "grep" | "egrep" | "fgrep" | "true" | "echo" | "tr" | "basename"
-        | "dirname" => true,
+        "ls" | "cat" | "head" | "tail" | "pwd" | "nl" | "cut" | "cmp" | "stat" | "realpath" | "which"
+        | "true" | "echo" | "tr" | "basename" | "dirname" => true,
+        // De una lista podrían sacar rutas de cualquier sitio.
+        "wc" | "du" => none(&["--f"]),
+        // Recorriendo carpetas por su cuenta, que no sigan los enlaces que salgan.
+        "grep" | "egrep" | "fgrep" => none(&["--d"]) && !short(&['R', 'S']),
+        "diff" => none(&["--r"]) && !short(&['r']),
         // Con `-v` y `-R`, el nombre de la variable puede llevar dentro un comando.
         "test" | "[" => none(&["-v", "-R"]),
         // Sin decirle a dónde, se va a la carpeta personal.
         "cd" => matches!(args[..], [dir] if !dir.is_empty() && !dir.starts_with('-')),
         "find" => !loose && none(&["-exec", "-ok", "-delete", "-fprint", "-fls"]),
-        "rg" => !loose && none(&["--pre", "--hostname-bin"]),
+        "rg" => !loose && none(&["--pre", "--hostname-bin", "--fo"]) && !short(&['L']),
         "git" => !loose && git_looks(&args),
         "jq" => !loose && jq_looks(&args),
         "sed" => match args[..] {
@@ -537,6 +544,14 @@ mod tests {
                 "git grep -Orm x",
                 "git grep -nO'rm a' x",
                 "git grep -lOsh x",
+                "grep -R clave .",
+                "grep -nR clave .",
+                "grep --dereference-recursive clave .",
+                "rg -L clave",
+                "rg --follow clave",
+                "diff -r a b",
+                "wc --files0-from=lista",
+                "du --files0-from=lista",
                 "test -v 'a[$(rm a)]'",
                 "test ! -v 'a[$(rm a)]'",
                 "[ -v 'a[$(rm a)]' ]",

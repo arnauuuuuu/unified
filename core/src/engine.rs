@@ -786,8 +786,11 @@ impl Engine {
             }
             state.running.values().chain(state.checks.values()).for_each(CancellationToken::cancel);
         }
-        self.wait_until_idle(|state| state.running.is_empty() && state.checks.is_empty() && !self.writing())
-            .await;
+        self.wait_until_idle(|state| state.running.is_empty() && state.checks.is_empty()).await;
+        // A lo que se está escribiendo se le da más tiempo: cortarlo dejaría el proyecto a medias.
+        for _ in 0..10 {
+            self.wait_until_idle(|_| !self.writing()).await;
+        }
     }
 
     async fn wait_until_idle(&self, idle: impl Fn(&State) -> bool) {
