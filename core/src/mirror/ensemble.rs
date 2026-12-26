@@ -56,6 +56,7 @@ impl Mirror {
     pub(crate) fn deliver(
         &self,
         trial: &Trial,
+        copies: &[&Path],
         before_write: impl FnOnce(&str, &str) -> Result<()>,
     ) -> Result<Apply> {
         let Stamp { project, result, .. } = &trial.stamp;
@@ -68,7 +69,7 @@ impl Mirror {
         ensure!(&self.project_tree()? == project, "Tu proyecto ha cambiado. Repite el ensayo.");
         self.protect_ignored(project, result)?;
         before_write(&before, &after)?;
-        self.write_project(project, result)?;
+        self.write_project(project, result, copies)?;
         Ok(Apply::Done { before, after })
     }
 

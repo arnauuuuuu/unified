@@ -73,52 +73,74 @@ impl Engine {
         self.with_mirror(&project, move |mirror| engine.snapshots(mirror, &id, &agents)?.trial(mirror)).await
     }
 
-    fn revalidate(&self, mirror: &Mirror, id: &str, stamp: &Stamp) -> Result<(Vec<Agent>, Trial)> {
+    fn revalidate(&self, mirror: &Mirror, id: &str, stamp: &Stamp) -> Result<(Snapshots, Trial)> {
         let agents = in_order(&stamp.copies.iter().map(|(a, _, _)| *a).collect::<Vec<_>>());
-        let trial = self.snapshots(mirror, id, &agents)?.trial(mirror)?;
+        let snapshots = self.snapshots(mirror, id, &agents)?;
+        let trial = snapshots.trial(mirror)?;
         ensure!(trial.conflicts.is_empty(), "Todavía hay conflictos.");
         ensure!(&trial.stamp == stamp, "Han cambiado el proyecto o las copias. Repite el ensayo.");
-        Ok((agents, trial))
+        Ok((snapshots, trial))
     }
 
     pub async fn deliver(&self, id: &str, stamp: Stamp) -> Result<Apply> {
         let project = self.job(id)?.info.project;
         let (engine, id) = (self.clone(), id.to_owned());
         self.with_mirror(&project, move |mirror| {
-            let (agents, trial) = engine.revalidate(mirror, &id, &stamp)?;
-            let mut state = engine.state();
-            state.check_free(&id, &agents)?;
-            ensure!(state.job(&id)?.info.pipeline.is_none(), "Espera a que acaben las etapas.");
-            // Antes de tocar el proyecto, dejar en disco lo necesario para deshacer.
-            let pending = engine.job_dir(&id).join("entrega.json");
-            let mut job = state.job(&id)?.clone();
-            let done = mirror.deliver(&trial, |before, after| {
-                let entry = job.add(
-                    Some(agents[0]),
-                    Content::Applied {
-                        before: before.into(),
-                        after: after.into(),
-                        files: trial.files.len(),
-                        undone: false,
-                    },
-                );
-                entry.participants = agents.clone();
-                disk::write(&pending, &serde_json::to_vec(entry)?)
-            })?;
-            mark_delivered(&mut job, &agents);
-            if matches!(done, Apply::Done { .. }) {
-                let entry = job.entries.last().context("Falta la entrega.")?.clone();
-                engine.emit(Event::Entry { job_id: id.clone(), entry });
-            }
-            *state.job_mut(&id)? = job;
-            engine.changed(&state, &id)?;
-            let file = engine.job_dir(&id).join("encargo.json");
-            disk::write(&file, &serde_json::to_vec(state.job(&id)?)?)
-                .context("Se aplicaron los cambios. Se intentará recuperar el historial al abrir Unified.")?;
-            let _ = std::fs::remove_file(pending);
-            Ok(done)
+            let (snapshots, trial) = engine.revalidate(mirror, &id, &stamp)?;
+            let agents: Vec<Agent> = snapshots.copies.iter().map(|(agent, _)| *agent).collect();
+            let _delivering = Delivering::new(&engine, &id, &agents)?;
+            engine.write_delivery(mirror, &id, &agents, &snapshots, &trial)
         })
         .await
+    }
+
+    /// Mientras escribe no tiene bloqueado el motor: con muchos archivos se tarda, y la ventana
+    /// tiene que poder contestar.
+    fn write_delivery(
+        &self,
+        mirror: &Mirror,
+        id: &str,
+        agents: &[Agent],
+        snapshots: &Snapshots,
+        trial: &Trial,
+    ) -> Result<Apply> {
+        // Antes de tocar el proyecto, dejar en disco lo necesario para deshacer.
+        let pending = self.job_dir(id).join("entrega.json");
+        let mut job = self.job(id)?;
+        let dirs: Vec<&Path> = snapshots.copies.iter().map(|(_, copy)| copy.dir.as_path()).collect();
+        let mut entry = None;
+        let done = mirror.deliver(trial, &dirs, |before, after| {
+            let work = |(agent, copy): &(Agent, Workspace)| Delivered {
+                agent: *agent,
+                base: copy.base.clone(),
+                head: copy.head.clone(),
+                inputs: job.info.lanes[*agent].inputs.clone(),
+            };
+            let delivered = snapshots.copies.iter().map(work).collect();
+            let content = Content::Applied {
+                before: before.into(),
+                after: after.into(),
+                files: trial.files.len(),
+                undone: false,
+            };
+            let new = job.add(Some(agents[0]), content);
+            (new.participants, new.delivered) = (agents.to_vec(), delivered);
+            disk::write(&pending, &serde_json::to_vec(new)?)?;
+            entry = Some(new.clone());
+            Ok(())
+        })?;
+        let mut state = self.state();
+        let job = state.job_mut(id)?;
+        mark_delivered(job, agents);
+        if let Some(entry) = entry {
+            let entry = job.append(entry);
+            self.emit(Event::Entry { job_id: id.into(), entry });
+        }
+        self.changed(&state, id)?;
+        disk::write(&self.job_dir(id).join("encargo.json"), &serde_json::to_vec(state.job(id)?)?)
+            .context("Se aplicaron los cambios. Se intentará recuperar el historial al abrir Unified.")?;
+        let _ = std::fs::remove_file(pending);
+        Ok(done)
     }
 
     pub async fn review_diff(&self, id: &str, entry: u64) -> Result<Vec<FileDiff>> {
@@ -227,6 +249,38 @@ impl Engine {
     }
 }
 
+/// Mientras existe, no se puede poner a trabajar a nadie en ese encargo.
+struct Delivering(Engine, String);
+
+impl Delivering {
+    fn new(engine: &Engine, id: &str, agents: &[Agent]) -> Result<Self> {
+        let mut state = engine.state();
+        state.check_free(id, agents)?;
+        ensure!(state.job(id)?.info.pipeline.is_none(), "Espera a que acaben las etapas.");
+        state.delivering.insert(id.to_owned());
+        Ok(Self(engine.clone(), id.to_owned()))
+    }
+}
+
+impl Drop for Delivering {
+    fn drop(&mut self) {
+        self.0.state().delivering.remove(&self.1);
+    }
+}
+
+impl Job {
+    /// Añade una entrada ya hecha. Le toca el número siguiente al último que haya ahora.
+    fn append(&mut self, mut entry: Entry) -> Entry {
+        entry.id = self.entries.last().map_or(1, |last| last.id + 1);
+        self.entries.push(entry.clone());
+        entry
+    }
+
+    fn has_delivery(&self, wanted: &str) -> bool {
+        self.entries.iter().any(|e| matches!(&e.content, Content::Applied { after, .. } if after == wanted))
+    }
+}
+
 async fn tail(mut pipe: impl AsyncRead + Unpin) -> String {
     let mut buffer = [0; 4096];
     let mut bytes = vec![];
@@ -262,14 +316,14 @@ pub(super) fn recover(job: &mut Job, dir: &Path, data: &Path, settings: &Setting
         return Ok(());
     }
     let entry: Entry = serde_json::from_slice(&std::fs::read(&path)?)?;
-    if job.entries.last().is_none_or(|last| last.id < entry.id)
-        && let Content::Applied { before, after, .. } = &entry.content
+    if let Content::Applied { before, after, .. } = &entry.content
+        && !job.has_delivery(after)
     {
         let mirror = Mirror::open(&job.info.project, data, settings)?;
         match mirror.delivered(before, after)? {
             Some(true) => {
                 mark_delivered(job, &entry.participants);
-                job.entries.push(entry);
+                job.append(entry);
             }
             Some(false) => {}
             None => {

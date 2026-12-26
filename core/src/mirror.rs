@@ -27,6 +27,7 @@ use crate::{
 };
 
 mod ensemble;
+mod ignored;
 pub use ensemble::{Stamp, Trial};
 
 /// `git merge-tree --write-tree` llegó en la 2.38.
@@ -43,6 +44,19 @@ const LITTER: &str = ".DS_Store\nThumbs.db\ndesktop.ini\n";
 /// Cada archivo, byte a byte como está en el disco. Git para Windows cambia de serie los
 /// finales de línea, y en un proyecto puede haber además conversiones de texto o filtros.
 const VERBATIM: &str = "* -text -ident -filter !working-tree-encoding\n";
+
+/// Avisa y se niega si una IA usa `git stash`: es uno solo para todas las copias, y una podría
+/// llevarse el trabajo de otra. Git lo llama antes de tocar nada.
+const NO_STASH: &str = r#"#!/bin/sh
+[ "$1" = prepared ] || exit 0
+while read -r _ new ref; do
+    if [ "$ref" = refs/stash ] && [ -n "$(echo "$new" | tr -d 0)" ]; then
+        echo "git stash is disabled here: every agent's copy would share it. Commit to a branch instead." >&2
+        exit 1
+    fi
+done
+exit 0
+"#;
 
 pub struct Mirror {
     git_dir: PathBuf,
@@ -84,6 +98,13 @@ pub enum Apply {
 impl Mirror {
     /// `data` es la carpeta de datos de Unified; los espejos van dentro.
     pub fn open(project: &Path, data: &Path, settings: &Settings) -> Result<Self> {
+        let mirror = Self::locate(project, data)?;
+        mirror.prepare(settings)?;
+        Ok(mirror)
+    }
+
+    /// Dice qué espejo le toca a una carpeta, sin escribir nada.
+    pub(crate) fn locate(project: &Path, data: &Path) -> Result<Self> {
         let project = check_project(project, data)?;
         let (root, in_git) = match repository_of(&project, data)? {
             Some(root) => (root, true),
@@ -95,16 +116,37 @@ impl Mirror {
         let home = data.join("espejos").join(format!("{name}-{id:016x}"));
         // En un `.git`, como cualquier repositorio: Claude Code no se fía de las copias que
         // cuelgan de otro sitio, y al revisar no le deja ni ver los cambios.
-        let git_dir = home.join(".git");
+        Ok(Self { git_dir: home.join(".git"), root, prefix, in_git })
+    }
+
+    /// Lo deja listo para usarlo. Hay que tener el turno: lo comparten todas las carpetas del repositorio.
+    pub(crate) fn prepare(&self, settings: &Settings) -> Result<()> {
+        let home = self.git_dir.parent().context("espejo sin carpeta")?;
         if home.join("HEAD").exists() {
-            upgrade(&home, &git_dir).context("No se han podido poner al día las copias")?;
+            upgrade(home, &self.git_dir).context("No se han podido poner al día las copias")?;
         }
-        let mirror = Self { git_dir, root, prefix, in_git };
-        if !mirror.git_dir.join("HEAD").exists() {
-            mirror.init()?;
+        if !self.git_dir.join("HEAD").exists() {
+            self.init()?;
         }
-        mirror.follow_user_git(settings)?;
-        Ok(mirror)
+        self.forbid_stash()?;
+        self.follow_user_git(settings)
+    }
+
+    fn forbid_stash(&self) -> Result<()> {
+        let hook = self.git_dir.join("hooks/reference-transaction");
+        if fs::read_to_string(&hook).is_ok_and(|text| text == NO_STASH) {
+            return Ok(());
+        }
+        fs::create_dir_all(self.git_dir.join("hooks"))?;
+        fs::write(&hook, NO_STASH)?;
+        #[cfg(unix)]
+        fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+        Ok(())
+    }
+
+    /// Raíz del proyecto, con la que se reparten los turnos y se sabe quién usa el espejo.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
     }
 
     fn init(&self) -> Result<()> {
@@ -161,6 +203,10 @@ impl Mirror {
             extras.extend(crate::settings::DEFAULT_LINK);
             extras.extend(settings.copy.iter().chain(&profile.copy).chain(&profile.link).map(String::as_str));
         }
+        // En un proyecto con varios paquetes, cada uno puede tener las suyas.
+        for name in crate::settings::DEFAULT_LINK.iter().filter(|name| extras.contains(**name)) {
+            exclude += &format!("{name}\n");
+        }
         for name in extras.into_iter().filter(|name| is_plain(name)) {
             let path = self.prefix.join(name).to_string_lossy().replace('\\', "/");
             exclude += &format!("/{path}\n");
@@ -200,8 +246,11 @@ impl Mirror {
         let parents: Vec<&str> = parent.iter().map(String::as_str).collect();
         let base = self.commit(&self.project_tree()?, &parents, "Proyecto")?;
 
+        // Si Unified se cerró mientras la hacía, puede haber quedado a medias y a medio apuntar.
+        disk::remove_dir(&dir)?;
         fs::create_dir_all(dir.parent().context("copia sin carpeta")?)?;
-        run(self.git().args(["worktree", "add", "--quiet", "--detach"]).arg(&dir).arg(&base))
+        let add = ["worktree", "add", "--quiet", "--force", "--force", "--detach"];
+        run(self.git().args(add).arg(&dir).arg(&base))
             .context("No se ha podido crear la copia del proyecto")?;
         let profile = settings.profile(&self.root.join(&self.prefix));
         let workspace = Workspace { dir, head: base.clone(), base, profile: Some(profile.clone()) };
@@ -220,16 +269,18 @@ impl Mirror {
         }
         let project = self.commit(&tree, &[&workspace.base], "Proyecto")?;
         let (merged, conflicts) = self.merge(&project, &workspace.head)?;
-        workspace.head = self.commit(&merged, &[&project, &workspace.head], "Puesta al día")?;
-        workspace.base = project;
-        self.checkout(workspace)?;
+        let head = self.commit(&merged, &[&project, &workspace.head], "Puesta al día")?;
+        self.move_to(workspace, project, head)?;
         Ok(conflicts)
     }
 
     /// Guarda en el espejo lo que la IA ha dejado en su copia.
     pub fn record(&self, workspace: &mut Workspace) -> Result<()> {
+        self.mend(workspace)?;
         // Si se la paró en mitad de una operación de git, el cerrojo ya no es de nadie.
         let _ = fs::remove_file(git_path(&workspace.dir, &["--git-path", "index.lock"])?);
+        let known = || links(git(&workspace.dir).args(["ls-tree", "-r", "-z", &workspace.base]));
+        self.open_nested(&workspace.dir, || git(&workspace.dir), known)?;
         let _ = self.keep_line_endings(workspace); // Si no se puede, su trabajo se guarda igual.
         run(git(&workspace.dir).args(["add", "--all", "--", "."]))?;
         let tree = read(git(&workspace.dir).arg("write-tree"))?;
@@ -237,6 +288,20 @@ impl Mirror {
             workspace.head = self.commit(&tree, &[&workspace.head], "Trabajo de la IA")?;
         }
         run(git(&workspace.dir).args(["update-ref", "--no-deref", "HEAD", &workspace.head]))
+    }
+
+    /// Si la IA ha borrado el `.git` de su copia, o ha hecho otro en su lugar, la vuelve a unir al
+    /// espejo. Los archivos se quedan como estén.
+    fn mend(&self, workspace: &Workspace) -> Result<()> {
+        let link = workspace.dir.join(".git");
+        if link.is_file() {
+            return Ok(());
+        }
+        disk::remove_dir(&link)?;
+        // Se queja si falta alguna otra copia, pero esta la arregla.
+        self.git().args(["worktree", "repair"]).output()?;
+        ensure!(link.is_file(), "La copia {} se ha estropeado.", workspace.dir.display());
+        Ok(())
     }
 
     /// Al reescribir un archivo entero, las IA le cambian sin querer los finales de línea, y todas
@@ -302,13 +367,15 @@ impl Mirror {
         if !conflicts.is_empty() {
             return Ok(Apply::Conflicts { files: conflicts });
         }
+        let after = self.commit(&merged, &[&before, &workspace.head], "Proyecto con cambios")?;
         if merged != tree {
             self.protect_ignored(&tree, &merged)?;
-            self.write_project(&tree, &merged)?;
+            self.write_project(&tree, &merged, &[&workspace.dir])?;
         }
-        let after = self.commit(&merged, &[&before, &workspace.head], "Proyecto con cambios")?;
-        (workspace.base, workspace.head) = (after.clone(), after.clone());
-        self.checkout(workspace)?;
+        if self.move_to(workspace, after.clone(), after.clone()).is_err() {
+            // Sus cambios ya están en el proyecto. El resto le llegará en el siguiente turno.
+            workspace.base = workspace.head.clone();
+        }
         Ok(if merged == tree { Apply::Nothing } else { Apply::Done { before, after } })
     }
 
@@ -325,17 +392,67 @@ impl Mirror {
             return Ok(Apply::Nothing);
         }
         self.protect_ignored(&tree, &merged)?;
-        self.write_project(&tree, &merged)?;
         let after = self.commit(&merged, &[&now, &target], "Proyecto sin cambios")?;
+        self.write_project(&tree, &merged, &[])?;
         Ok(Apply::Done { before: now, after })
+    }
+
+    /// Tras deshacer una entrega, devuelve a la copia el trabajo que se entregó, el que va de `base`
+    /// a `head`, como pendiente. Si ya no encaja con lo que hay ahora, la deja como estaba.
+    pub fn restore(&self, workspace: &mut Workspace, base: &str, head: &str) -> Result<bool> {
+        self.record(workspace)?;
+        let project = self.commit(&self.project_tree()?, &[base], "Proyecto")?;
+        let (mut tree, mut conflicts) = self.merge(&project, head)?;
+        if conflicts.is_empty() && workspace.base != workspace.head {
+            // Lo que haya hecho después de aquella entrega.
+            let current = self.commit(&tree, &[&workspace.base], "Trabajo recuperado")?;
+            (tree, conflicts) = self.merge(&current, &workspace.head)?;
+        }
+        if !conflicts.is_empty() {
+            return Ok(false);
+        }
+        let head = self.commit(&tree, &[&project, &workspace.head], "Trabajo recuperado")?;
+        self.move_to(workspace, project, head)?;
+        Ok(true)
     }
 
     /// Tira el trabajo de la IA que no esté en el proyecto: su copia vuelve a ser como él.
     pub fn discard(&self, workspace: &mut Workspace) -> Result<()> {
         self.record(workspace)?;
         let project = self.commit(&self.project_tree()?, &[&workspace.base], "Proyecto")?;
-        (workspace.base, workspace.head) = (project.clone(), project);
-        self.checkout(workspace)
+        self.move_to(workspace, project.clone(), project)
+    }
+
+    /// El proyecto está ahora en otra carpeta: se queda con el espejo del que salieron estas copias.
+    pub(crate) fn adopt(&self, copies: &[Workspace], settings: &Settings) -> Result<()> {
+        let home = self.git_dir.parent().context("espejo sin carpeta")?;
+        // En cada copia, `.git` es un archivo: "gitdir: <espejo>/.git/worktrees/<nombre>"
+        let old = copies.iter().find_map(|copy| {
+            let link = fs::read_to_string(copy.dir.join(".git")).ok()?;
+            let git_dir = Path::new(link.strip_prefix("gitdir: ")?.trim()).ancestors().nth(2)?;
+            git_dir.join("HEAD").exists().then(|| git_dir.parent().map(Path::to_owned))?
+        });
+        let Some(old) = old.filter(|old| old != home) else { return self.prepare(settings) };
+        ensure!(
+            !home.exists(),
+            "Ya hay encargos en esa carpeta. Los del proyecto que has movido no se pueden juntar con ellos."
+        );
+        fs::rename(&old, home)?;
+        let adopted = self.prepare(settings).and_then(|()| {
+            run(self.git().args(["worktree", "repair"]).args(copies.iter().map(|copy| &copy.dir)))?;
+            for copy in copies {
+                output(self.git().args(["ls-tree", "-r", &copy.base]))
+                    .context("No parece el mismo proyecto: le falta su historia")?;
+            }
+            Ok(())
+        });
+        if adopted.is_err() {
+            fs::rename(home, &old)?;
+            let dirs = copies.iter().map(|copy| &copy.dir);
+            let old = old.join(".git");
+            git(&old).env("GIT_DIR", &old).args(["worktree", "repair"]).args(dirs).output()?;
+        }
+        adopted
     }
 
     pub fn remove(&self, workspace: &Workspace) -> Result<()> {
@@ -375,6 +492,7 @@ impl Mirror {
     /// Foto del proyecto tal como está en el disco, sin tocarlo.
     fn project_tree(&self) -> Result<String> {
         let _ = fs::remove_file(self.git_dir.join("proyecto.index.lock"));
+        self.open_nested_in_project()?;
         let add = |options: &[&str]| {
             let mut command = self.git_on_project();
             command.args(options).args(["add", "--all", "--ignore-errors", "--", "."]).output()
@@ -427,32 +545,6 @@ impl Mirror {
         update(&["--add"], kept.iter().filter(is_file).collect())
     }
 
-    /// Git da por prescindible lo que ignora y lo pisaría sin avisar. Pero un `.env` del
-    /// usuario no está guardado en ningún otro sitio.
-    fn protect_ignored(&self, from: &str, to: &str) -> Result<()> {
-        let new = ["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", from, to];
-        let new = list(self.git().args(new))?;
-        let taken = new.iter().filter(|file| self.root.join(file).symlink_metadata().is_ok());
-        let taken: String = taken.flat_map(|file| [file.as_str(), "\0"]).collect();
-        if taken.is_empty() {
-            return Ok(());
-        }
-        let ignored = feed(self.git_on_project().args(["check-ignore", "--stdin", "-z"]), taken)?;
-        ensure!(matches!(ignored.status.code(), Some(0 | 1)), "git: {}", error_of(&ignored));
-        let ignored = text(&ignored).trim_end_matches('\0').replace('\0', ", ");
-        ensure!(
-            ignored.is_empty(),
-            "No se ha pasado nada: pisaría {ignored}, que ya está en tu proyecto y git lo ignora, así que \
-             no se podría recuperar. Cámbialo tú a mano y pide que lo deje fuera."
-        );
-        Ok(())
-    }
-
-    fn write_project(&self, from: &str, to: &str) -> Result<()> {
-        run(self.git_on_project().args(["read-tree", "-m", "-u", from, to]))
-            .context("No se han podido escribir los cambios en tu proyecto")
-    }
-
     fn commit(&self, tree: &str, parents: &[&str], message: &str) -> Result<String> {
         let mut command = self.git();
         command.args(["commit-tree", tree, "-m", message]);
@@ -481,48 +573,91 @@ impl Mirror {
         Ok((tree, conflicts))
     }
 
-    fn checkout(&self, workspace: &Workspace) -> Result<()> {
-        run(git(&workspace.dir).args(["checkout", "--quiet", "--detach", "--force", &workspace.head]))
-    }
-
-    /// Archivos en los que la IA ha dejado marcas de conflicto sin resolver.
-    fn unresolved(&self, workspace: &Workspace) -> Result<Vec<String>> {
-        let check = self.git().args(["diff", "--check", &workspace.base, &workspace.head]).output()?;
-        let report = String::from_utf8_lossy(&check.stdout).into_owned();
-        let mut files: Vec<_> = report
-            .lines()
-            .filter_map(|line| line.strip_suffix(": leftover conflict marker")?.rsplit_once(':'))
-            .map(|(file, _)| file.to_owned())
-            .collect();
-        files.dedup();
-        Ok(files)
-    }
-
-    /// Copia o enlaza lo que git ignora pero hace falta para trabajar: `.env`, `node_modules`…
-    fn bring_ignored(&self, workspace: &Workspace, settings: &CopyProfile) -> Result<()> {
-        let (project, copy) = (self.root.join(&self.prefix), self.cwd(workspace));
-        for name in settings.copy.iter().filter(|name| is_plain(name)) {
-            let (from, to) = (project.join(name), copy.join(name));
-            if from.is_file() && !to.exists() {
-                fs::create_dir_all(to.parent().context("archivo sin carpeta")?)?;
-                fs::copy(from, to)?;
-            }
-        }
-        for name in settings.link.iter().filter(|name| is_plain(name)) {
-            let (from, to) = (project.join(name), copy.join(name));
-            if from.is_dir() && !to.exists() {
-                fs::create_dir_all(to.parent().context("carpeta sin carpeta")?)?;
-                // Una unión no necesita permisos especiales, pero no llega a carpetas de red.
-                #[cfg(windows)]
-                let _ = junction::create(from, to);
-                #[cfg(unix)]
-                std::os::unix::fs::symlink(from, to)?;
-            }
-        }
+    /// Pone la copia en otro estado. Solo lo da por bueno si se ha escrito entero: si no, lo que
+    /// falte por escribir parecería cosa de la IA, y al aplicar se desharía el trabajo del usuario.
+    fn move_to(&self, workspace: &mut Workspace, base: String, head: String) -> Result<()> {
+        run(git(&workspace.dir).args(["checkout", "--quiet", "--detach", "--force", &head]))?;
+        (workspace.base, workspace.head) = (base, head);
         Ok(())
     }
 
+    /// Archivos en los que la IA ha dejado marcas de conflicto sin resolver. Las que pone git al
+    /// fusionar llevan detrás el identificador de un commit; cualquier otra es parte del texto.
+    fn unresolved(&self, workspace: &Workspace) -> Result<Vec<String>> {
+        const MARK: &str = "^(<{7,}|>{7,}) [0-9a-f]{40}";
+        let changed = ["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z"];
+        let pattern = format!("-G{MARK}");
+        let files = list(self.git().args(changed).args([&pattern, &workspace.base, &workspace.head]))?;
+        let mut left = vec![];
+        for files in files.into_iter().collect::<Vec<_>>().chunks(100) {
+            let mut grep = self.git();
+            grep.args(["--literal-pathspecs", "grep", "-l", "-z", "-E", "-e", MARK, &workspace.head, "--"]);
+            // Código 1: no hay ninguna.
+            let found = grep.args(files).output()?;
+            ensure!(matches!(found.status.code(), Some(0 | 1)), "git: {}", error_of(&found));
+            let found = text(&found);
+            // "<commit>:<ruta>"
+            left.extend(found.split('\0').filter_map(|line| Some(line.split_once(':')?.1.to_owned())));
+        }
+        Ok(left)
+    }
+
+    // --- Repositorios dentro del proyecto --------------------------------------------
+
+    /// Git guarda como una carpeta vacía un repositorio que esté dentro de otro, y lo que hubiera
+    /// en él se perdería. Aquí es una carpeta como las demás: basta con que git ya tenga apuntado
+    /// algo dentro. No cuenta lo que `known` diga que es un submódulo.
+    fn open_nested(
+        &self,
+        root: &Path,
+        git: impl Fn() -> Command,
+        known: impl Fn() -> Result<BTreeSet<String>>,
+    ) -> Result<()> {
+        let mut wrong = links(git().args(["ls-files", "--stage", "-z"]))?;
+        if !wrong.is_empty() {
+            let known = known()?;
+            wrong.retain(|link| !known.contains(link));
+        }
+        let mut seen = BTreeSet::new();
+        let mut empty = None;
+        loop {
+            let others = list(git().args(["ls-files", "-z", "--others", "--exclude-standard"]))?;
+            let mut nested: BTreeSet<String> =
+                others.iter().filter_map(|path| path.strip_suffix('/')).map(Into::into).collect();
+            nested.append(&mut wrong);
+            // Si `.git` es un archivo, es otra copia de trabajo o un submódulo.
+            nested.retain(|path| !seen.contains(path) && root.join(path).join(".git").is_dir());
+            if nested.is_empty() {
+                return Ok(());
+            }
+            let empty = match &empty {
+                Some(id) => id,
+                None => {
+                    empty.insert(text(&feed(git().args(["hash-object", "-w", "--stdin"]), String::new())?))
+                }
+            };
+            let none = "0".repeat(empty.len());
+            // No está en el disco, así que al añadir lo demás desaparece.
+            let lines = nested
+                .iter()
+                .map(|path| format!("0 {none}\t{path}\0100644 {empty}\t{path}/.unified\0"))
+                .collect::<String>();
+            let done = feed(git().args(["update-index", "-z", "--index-info"]), lines)?;
+            ensure!(done.status.success(), "git: {}", error_of(&done));
+            seen.append(&mut nested);
+        }
+    }
+
+    fn open_nested_in_project(&self) -> Result<()> {
+        let known = || match self.in_git {
+            true => links(git(&self.root).args(["ls-files", "--stage", "-z"])),
+            false => Ok(BTreeSet::new()),
+        };
+        self.open_nested(&self.root, || self.git_on_project(), known)
+    }
+
     fn check_size(&self) -> Result<()> {
+        self.open_nested_in_project()?;
         let mut list = self.git_on_project();
         let files = output(list.args(["ls-files", "--others", "--exclude-standard", "-z"]))?;
         let count = files.stdout.iter().filter(|byte| **byte == 0).count();
@@ -665,6 +800,13 @@ fn list(command: &mut Command) -> Result<BTreeSet<String>> {
     let output = output(command)?;
     let files = String::from_utf8_lossy(&output.stdout);
     Ok(files.split('\0').filter(|file| !file.is_empty()).map(Into::into).collect())
+}
+
+/// Los submódulos que salen en un `ls-files --stage` o un `ls-tree`: "160000 …\t<ruta>".
+fn links(command: &mut Command) -> Result<BTreeSet<String>> {
+    let lines = list(command)?;
+    let links = lines.iter().filter(|line| line.starts_with("160000 "));
+    Ok(links.filter_map(|line| Some(line.split_once('\t')?.1.to_owned())).collect())
 }
 
 /// Ejecuta un comando dándole `input` por la entrada estándar, donde cabe cualquier lista.

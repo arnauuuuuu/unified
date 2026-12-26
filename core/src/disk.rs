@@ -5,13 +5,34 @@ use std::{fs, io, io::Write, path::Path, thread, time::Duration};
 use anyhow::{Context, Result};
 
 /// Escribe entero o nada: un corte a medias no deja el archivo roto.
+/// Espera a que esté en el disco: si se va la luz, queda lo nuevo o lo de antes, nunca un archivo vacío.
 pub fn write(file: &Path, content: &[u8]) -> Result<()> {
+    replace(file, content, true)
+}
+
+/// Igual, sin esperar al disco. Para lo que se guarda muy a menudo.
+pub fn write_soon(file: &Path, content: &[u8]) -> Result<()> {
+    replace(file, content, false)
+}
+
+fn replace(file: &Path, content: &[u8], wait: bool) -> Result<()> {
     let dir = file.parent().context("ruta sin carpeta")?;
     fs::create_dir_all(dir)?;
     let mut temp = tempfile::NamedTempFile::new_in(dir)?;
     temp.write_all(content)?;
+    if wait {
+        temp.as_file().sync_all()?;
+    }
     let temp = temp.into_temp_path();
     insist(|| fs::rename(&temp, file)).with_context(|| format!("No se puede escribir {}", file.display()))
+}
+
+/// Lo que guarda Unified es solo para su dueño: lleva copias de proyectos y conversaciones.
+pub fn make_private(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    let _ = dir;
+    Ok(())
 }
 
 /// Borra una carpeta con todo lo que tenga, sin entrar en los enlaces. Vale que ya no exista.
