@@ -7,16 +7,17 @@
   <key>CFBundleLocalizations</key>
   <array>
     <string>es</string>
+    <string>en</string>
   </array>
   <key>NSDesktopFolderUsageDescription</key>
-  <string>Para que Claude y GPT trabajen en el proyecto que elijas.</string>
+  <string>Para que tus IA trabajen en el proyecto que elijas.</string>
   <key>NSDocumentsFolderUsageDescription</key>
-  <string>Para que Claude y GPT trabajen en el proyecto que elijas.</string>
+  <string>Para que tus IA trabajen en el proyecto que elijas.</string>
   <key>NSDownloadsFolderUsageDescription</key>
-  <string>Para que Claude y GPT trabajen en el proyecto que elijas.</string>
+  <string>Para que tus IA trabajen en el proyecto que elijas.</string>
   <key>NSNetworkVolumesUsageDescription</key>
-  <string>Para que Claude y GPT trabajen en el proyecto que elijas.</string>
+  <string>Para que tus IA trabajen en el proyecto que elijas.</string>
   <key>NSRemovableVolumesUsageDescription</key>
-  <string>Para que Claude y GPT trabajen en el proyecto que elijas.</string>
+  <string>Para que tus IA trabajen en el proyecto que elijas.</string>
 </dict>
 </plist>

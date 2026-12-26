@@ -45,7 +45,10 @@ fn main() {
         .manage(update::Updates::default())
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            mac::set_menu(app)?;
+            {
+                app.on_menu_event(mac::on_menu);
+                mac::set_menu(app.handle())?;
+            }
             let handle = app.handle().clone();
             match open_engine(handle.clone()) {
                 Ok(engine) => {
@@ -72,6 +75,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             start,
+            speak,
             detect_tools,
             ask_models,
             local_models,
@@ -197,21 +201,39 @@ fn fatal(app: &AppHandle, message: &str) {
     dialog.show(move |_| app.exit(1));
 }
 
+/// Si la interfaz está en inglés. Lo dice ella al abrirse: es quien sabe lo que ha elegido el usuario.
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+
+/// Para lo poco que enseña el sistema y no la interfaz.
+fn tr(spanish: &'static str, english: &'static str) -> &'static str {
+    if ENGLISH.load(Ordering::Relaxed) { english } else { spanish }
+}
+
 fn confirm_close(window: &Window, working: usize, checking: bool) {
     let app = window.app_handle().clone();
     let message = match working {
-        _ if checking => {
-            "Hay una prueba en curso. Al cerrar se detendrán la prueba y las IA que estén trabajando."
-        }
-        1 => "Hay una IA trabajando. Si cierras, se para; lo que lleve hecho se conserva.",
-        _ => "Hay varias IA trabajando. Si cierras, se paran; lo que lleven hecho se conserva.",
+        _ if checking => tr(
+            "Hay una prueba en curso. Al cerrar se detendrán la prueba y las IA que estén trabajando.",
+            "A test is running. Closing stops the test and any agents that are working.",
+        ),
+        1 => tr(
+            "Hay una IA trabajando. Si cierras, se para; lo que lleve hecho se conserva.",
+            "An agent is working. If you close now, it stops; its work so far is kept.",
+        ),
+        _ => tr(
+            "Hay varias IA trabajando. Si cierras, se paran; lo que lleven hecho se conserva.",
+            "Several agents are working. If you close now, they stop; their work so far is kept.",
+        ),
     };
     window
         .dialog()
         .message(message)
-        .title("¿Cerrar Unified?")
+        .title(tr("¿Cerrar Unified?", "Close Unified?"))
         .parent(window)
-        .buttons(MessageDialogButtons::OkCancelCustom("Parar y cerrar".into(), "Seguir".into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            tr("Parar y cerrar", "Stop and close").into(),
+            tr("Seguir", "Keep working").into(),
+        ))
         .show(move |close| {
             if close {
                 app.exit(0);
@@ -298,6 +320,18 @@ async fn start(app: AppHandle, engine: State<'_, Engine>) -> Answer<Value> {
         "missing": missing,
         "warnings": engine.warnings(),
     }))
+}
+
+/// En qué idioma está la interfaz.
+#[tauri::command]
+async fn speak(app: AppHandle, language: String) -> Answer<()> {
+    let english = language == "en";
+    if ENGLISH.swap(english, Ordering::Relaxed) != english {
+        #[cfg(target_os = "macos")]
+        mac::set_menu(&app).map_err(|e| e.to_string())?;
+    }
+    let _ = app;
+    Ok(())
 }
 
 #[tauri::command]
@@ -438,18 +472,32 @@ async fn check(
     shared: bool,
 ) -> Answer<Check> {
     let project = engine.job(&id).map_err(explain)?.info.project;
-    let version = if baseline { "del proyecto actual" } else { "de la propuesta" };
-    let message = format!(
-        "{}\n\n{command}\n\nSe ejecutará en una copia temporal {version}, con tus permisos. El programa puede acceder a otros archivos y a internet. Solo continúa si confías en el código.",
-        project.display()
+    let place = if baseline {
+        tr(
+            "Se ejecutará en una copia temporal del proyecto actual",
+            "It will run in a temporary copy of the current project",
+        )
+    } else {
+        tr(
+            "Se ejecutará en una copia temporal de la propuesta",
+            "It will run in a temporary copy of the proposal",
+        )
+    };
+    let warning = tr(
+        "con tus permisos. El programa puede acceder a otros archivos y a internet. Solo continúa si confías en el código.",
+        "with your permissions. The program can access other files and the internet. Continue only if you trust the code.",
     );
+    let message = format!("{}\n\n{command}\n\n{place}, {warning}", project.display());
     let (tx, rx) = tokio::sync::oneshot::channel();
     window
         .dialog()
         .message(message)
-        .title("¿Ejecutar esta prueba?")
+        .title(tr("¿Ejecutar esta prueba?", "Run this test?"))
         .parent(&window)
-        .buttons(MessageDialogButtons::OkCancelCustom("Ejecutar".into(), "Cancelar".into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            tr("Ejecutar", "Run").into(),
+            tr("Cancelar", "Cancel").into(),
+        ))
         .show(move |ok| {
             let _ = tx.send(ok);
         });
