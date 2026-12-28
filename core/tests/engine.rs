@@ -60,7 +60,7 @@ impl Scene {
         fs::create_dir(&project).unwrap();
         fs::write(project.join("LEEME.md"), "# Tienda\n").unwrap();
         let mut settings = Settings::default();
-        for agent in Agent::ALL {
+        for agent in Agent::CLI {
             settings.agents[agent].program = Some(install(&dir, agent.program()));
         }
         settings.save(&dir.join("datos/ajustes.json")).unwrap();
@@ -100,7 +100,7 @@ impl Scene {
     }
 
     async fn idle(&self, id: &str) -> Job {
-        self.wait(id, |job| Agent::ALL.iter().all(|a| job.info.lanes[*a].status != Status::Working)).await
+        self.wait(id, |job| job.info.lanes.iter().all(|(_, lane)| lane.status != Status::Working)).await
     }
 
     /// Pone en marcha a estas, y cambia lo que haga falta en sus ajustes.
@@ -124,12 +124,19 @@ impl Scene {
 
 /// Una IA local que contesta siempre lo mismo. Con ella, un sitio donde queda lo que le preguntan.
 fn local_ai(answer: &str) -> (Local, Arc<Mutex<String>>) {
+    local_sequence(&[answer])
+}
+
+fn local_sequence(answers: &[&str]) -> (Local, Arc<Mutex<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let asked = Arc::new(Mutex::new(String::new()));
-    let (log, message) = (asked.clone(), serde_json::json!(answer));
+    let log = asked.clone();
+    let messages: Vec<_> = answers.iter().map(|answer| serde_json::json!(answer)).collect();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
+        for (stream, message) in
+            listener.incoming().zip(messages.iter().chain(std::iter::repeat(messages.last().unwrap())))
+        {
             let mut stream = BufReader::new(stream.unwrap());
             let (mut head, mut length) = (String::new(), 0);
             while stream.read_line(&mut head).unwrap() > 2 {
@@ -273,10 +280,10 @@ async fn si_basta_con_una_las_demas_ni_se_enteran() {
 async fn las_seis_a_la_vez() {
     let scene = Scene::new().await;
     let order = |agent: Agent| format!("{0}: juntas 6; echo {0} > {0}.txt", agent.id());
-    let text = Agent::ALL.map(order).join("\n");
-    let id = scene.send(None, &Agent::ALL, &text);
+    let text = Agent::CLI.map(order).join("\n");
+    let id = scene.send(None, &Agent::CLI, &text);
     let job = scene.idle(&id).await;
-    for agent in Agent::ALL {
+    for agent in Agent::CLI {
         let file = format!("{}.txt", agent.id());
         assert_eq!(files(&job, agent), [file.as_str()]);
         assert!(matches!(scene.engine.apply(&id, agent).await.unwrap(), Apply::Done { .. }));
@@ -793,4 +800,150 @@ async fn lo_que_se_ve_en_pantalla_coincide_con_lo_guardado() {
     let saved: Vec<_> = job.entries.iter().map(|entry| serde_json::to_value(entry).unwrap()).collect();
     assert_eq!(shown.into_values().collect::<Vec<_>>(), saved);
     assert_eq!(info, Some(serde_json::to_value(&job.info).unwrap()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_trabaja_en_su_copia_sin_programa() {
+    let scene = Scene::new().await;
+    let (local, asked) = local_ai(r#"{"message":"Hecho","files":{"nota.txt":"hola"}}"#);
+    scene
+        .set_team(&[Agent::Local1], |settings| {
+            let config = &mut settings.agents.local1;
+            config.model = Some(local.model.clone());
+            config.endpoint = Some(local.url.clone());
+        })
+        .await;
+    let id = scene.send(None, &[Agent::Local1], "Crea nota.txt");
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Local1), ["nota.txt"]);
+    assert!(!scene.project.join("nota.txt").exists());
+    assert!(asked.lock().unwrap().contains("LEEME.md"));
+    scene.engine.apply(&id, Agent::Local1).await.unwrap();
+    assert_eq!(fs::read_to_string(scene.project.join("nota.txt")).unwrap(), "hola");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_lee_antes_de_editar() {
+    let scene = Scene::new().await;
+    let (local, asked) = local_sequence(&[
+        r#"{"read":["LEEME.md"]}"#,
+        r#"{"message":"Editado","files":{"LEEME.md":"Nuevo"}}"#,
+    ]);
+    scene
+        .set_team(&[Agent::Local2], |settings| {
+            let config = &mut settings.agents.local2;
+            config.model = Some(local.model.clone());
+            config.endpoint = Some(local.url.clone());
+        })
+        .await;
+    let id = scene.send(None, &[Agent::Local2], "Cambia el título");
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, Agent::Local2), ["LEEME.md"]);
+    assert!(asked.lock().unwrap().contains("# Tienda"));
+    assert_eq!(fs::read_to_string(scene.project.join("LEEME.md")).unwrap(), "# Tienda\n");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn los_cli_interactivos_reutilizan_la_sesion_y_reemplazan_el_anticipo() {
+    let scene = Scene::new().await;
+    fs::write(scene.dir.join("interactivo"), "").unwrap();
+    scene.engine.detect_tools().await;
+    scene.models(Agent::Gpt).await;
+    scene.models(Agent::Claude).await;
+    let id = scene.send(None, PAIR, "Saluda");
+    scene.idle(&id).await;
+    scene.send(Some(&id), PAIR, "Otra vez");
+    let job = scene.idle(&id).await;
+    for &agent in PAIR {
+        let starts = fs::read_to_string(scene.dir.join(format!("{}.starts", agent.id()))).unwrap();
+        assert_eq!(starts.lines().count(), 1);
+        let messages: Vec<_> = job
+            .entries
+            .iter()
+            .filter_map(|entry| match &entry.content {
+                Content::Message { text } if entry.lane == Some(agent) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(messages, ["Hola", "Hola"]);
+        let events = scene.events.lock().unwrap();
+        assert!(events.iter().any(|e|matches!(e,Event::Entry{entry,..} if entry.lane==Some(agent) && matches!(&entry.content,Content::Message{text} if text=="Ho"))));
+        assert!(!events.iter().any(|e|matches!(e,Event::Entry{entry,..} if matches!(&entry.content,Content::Message{text} if text.contains("Otra sesión")))));
+    }
+    fs::write(scene.dir.join("corte"), "").unwrap();
+    scene.send(Some(&id), GPT, "No repetir");
+    let job = scene.idle(&id).await;
+    assert_eq!(job.info.lanes.gpt.status, Status::Failed);
+    assert_eq!(fs::read_to_string(scene.dir.join("gpt.turns")).unwrap().lines().count(), 3);
+    assert!(!fs::read_to_string(scene.dir.join("gpt.log")).unwrap_or_default().contains("No repetir"));
+    scene.engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_adicional_pide_permiso_y_conserva_su_historial() {
+    let scene = Scene::new().await;
+    let a = Agent::Local(27);
+    let (local, asked) =
+        local_sequence(&[r#"{"command":["git","--version"]}"#, r#"{"message":"Verificado"}"#]);
+    scene
+        .set_team(&[a], |s| {
+            s.agents[a].model = Some(local.model.clone());
+            s.agents[a].endpoint = Some(local.url.clone());
+        })
+        .await;
+    let settings = Settings::load(&scene.dir.join("datos/ajustes.json")).unwrap();
+    assert_eq!(settings.team, [a]);
+    assert_eq!(settings.agents[a].model.as_ref(), Some(&local.model));
+    scene.engine.set_command_approval(Box::new(|question, send| {
+        assert!(question.contains(r#"["git","--version"]"#));
+        send.send(true).unwrap();
+    }));
+    let id = scene.send(None, &[a], "Comprueba git");
+    let job = scene.idle(&id).await;
+    assert_eq!(job.info.lanes[a].status, Status::Done);
+    assert!(asked.lock().unwrap().contains("git version"));
+    let saved: Job = serde_json::from_slice(&serde_json::to_vec(&job).unwrap()).unwrap();
+    assert_eq!(saved.info.lanes[a].status, Status::Done);
+    assert_eq!(saved.info.lanes.local1.status, Status::Idle);
+    assert_eq!(saved.info.lanes.iter().count(), 9);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_no_ejecuta_sin_permiso() {
+    let scene = Scene::new().await;
+    let (local, asked) =
+        local_sequence(&[r#"{"command":["git","--version"]}"#, r#"{"message":"Cancelado"}"#]);
+    scene
+        .set_team(&[Agent::Local1], |s| {
+            s.agents.local1.model = Some(local.model.clone());
+            s.agents.local1.endpoint = Some(local.url.clone());
+        })
+        .await;
+    let id = scene.send(None, &[Agent::Local1], "Comprueba git");
+    let job = scene.idle(&id).await;
+    assert_eq!(job.info.lanes.local1.status, Status::Done);
+    let log = asked.lock().unwrap();
+    assert!(log.contains("no autorizó"));
+    assert!(!log.contains("git version"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_corrige_la_lista_de_archivos_antes_de_escribir() {
+    let scene = Scene::new().await;
+    let a = Agent::Local(3);
+    let (local, asked) = local_sequence(&[
+        r#"{"message":"Hecho","files":["saludo.txt"]}"#,
+        r#"{"message":"Ya está","files":{"saludo.txt":"Hola"}}"#,
+    ]);
+    scene
+        .set_team(&[a], |s| {
+            s.agents[a].model = Some(local.model.clone());
+            s.agents[a].endpoint = Some(local.url.clone());
+        })
+        .await;
+    let id = scene.send(None, &[a], "Crea saludo.txt");
+    let job = scene.idle(&id).await;
+    assert_eq!(files(&job, a), ["saludo.txt"]);
+    assert!(asked.lock().unwrap().contains("No se escribió nada"));
+    assert!(!scene.project.join("saludo.txt").exists());
 }

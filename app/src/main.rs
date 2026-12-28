@@ -67,6 +67,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             start,
+            locate_tools,
             detect_tools,
             ask_models,
             local_models,
@@ -155,12 +156,25 @@ fn open_engine(app: AppHandle) -> Result<Engine> {
         Some(dir) => PathBuf::from(dir),
         None => dirs::home_dir().context("No encuentro tu carpeta personal.")?.join(".unified"),
     };
-    Engine::open(data, move |event| {
+    let dialogs = app.clone();
+    let engine = Engine::open(data, move |event| {
         if let Event::Job { job } = &event {
             call_attention(&app, job);
         }
         let _ = app.emit("engine", to_view(&event));
-    })
+    })?;
+    engine.set_command_approval(Box::new(move |message, reply| {
+        dialogs
+            .dialog()
+            .message(message)
+            .title("¿Permitir este comando una vez?")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom("Ejecutar una vez".into(), "Denegar".into()))
+            .show(move |allowed| {
+                let _ = reply.send(allowed);
+            });
+    }));
+    Ok(engine)
 }
 
 /// Si el usuario está en otra ventana, avisa de que una IA ha acabado.
@@ -284,6 +298,11 @@ async fn start(app: AppHandle, engine: State<'_, Engine>) -> Answer<Value> {
         "project": project,
         "projects": projects,
     }))
+}
+
+#[tauri::command]
+async fn locate_tools(engine: State<'_, Engine>) -> Answer<Tools> {
+    Ok(engine.locate_tools().await)
 }
 
 #[tauri::command]

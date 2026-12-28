@@ -93,7 +93,21 @@ Leer sí pueden, también fuera de su copia, según lo que deje el programa de c
 
 Desde la ventana puedes cambiar qué IA usas, qué se le da mejor a cada una (es lo que se lee para repartir), el modelo y cuánto razona, quién propone el reparto y si quieres verlo antes de empezar.
 
-**La IA de tu ordenador** es opcional. Con [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) abierto y algún modelo descargado, en «Si merece la pena repartir, lo dice» eliges cuál. Solo lee tu encargo y los nombres de los archivos, y contesta si conviene repartirlo o basta con una. Si no contesta en dos minutos, lo decide quien reparte.
+**Para trabajar con modelos locales**, abre Ajustes → Tus IA. Activa Local 1 o Local 2, o pulsa «+ Añadir IA local» para crear más. Elige un modelo por puesto y guarda. Puedes desmarcar los que no utilices y combinarlos con las seis IA de terminal. El número de modelos simultáneos depende de la memoria disponible y de cómo gestione las solicitudes el servidor.
+
+Unified busca Ollama en el puerto 11434 y LM Studio en el 1234. Puedes escribir otra dirección de localhost, por ejemplo `http://127.0.0.1:8080` para llama.cpp. El servidor debe ofrecer `/v1/models` y `/v1/chat/completions` sin clave. En el puerto 11434 se intenta primero `/api/chat` con `keep_alive` de diez minutos. Ollama decide qué cabe en RAM o VRAM. Los demás servidores gestionan su propia caché. Si el servidor delega en la nube o compartes el encargo con una IA remota, los datos pueden salir del PC.
+
+Elige un modelo que siga instrucciones JSON. Unified muestra el texto a medida que llega si el servidor lo permite. Cada IA puede buscar rutas, leer archivos de texto (hasta 48 000 bytes por turno), crear archivos y reemplazar los que ha leído en su copia. Se priorizan las rutas relacionadas con la petición y se incluyen hasta seis intervenciones recientes abreviadas. Hay hasta ocho rondas por turno. Comprueba las diferencias antes de pasar cambios al proyecto, especialmente con modelos pequeños.
+
+**Comandos y pruebas locales.** Cada ejecución requiere tu autorización en la ventana de Unified. Revisa la carpeta, el programa y sus argumentos. Los comandos se inician en la copia con tus permisos de usuario y pueden acceder a la red, ejecutar código del proyecto y afectar a otros archivos del equipo. El modelo recibe los últimos 4096 bytes de cada salida, que podrían contener datos privados. Si tienes dudas, pulsa Denegar. El límite por comando es de dos minutos. Las revisiones y el reparto no permiten comandos ni ediciones.
+
+**Respuestas progresivas.** Unified muestra los fragmentos de texto en cuanto llegan y agrupa las actualizaciones siguientes en intervalos de 100 ms. Para trabajar con Claude Code (desde 2.1) y Codex (desde 0.172), intenta usar el modo interactivo. Si la conexión inicial no es compatible, usa la ejecución habitual. Las revisiones y el reparto mantienen su ejecución independiente.
+
+Después de una respuesta sin herramientas, Unified conserva hasta dos procesos durante dos minutos de inactividad. Cada uno es exclusivo de su encargo, IA, sesión, carpeta, programa y configuración de modelo. Si usas herramientas o cambias de configuración, la siguiente respuesta puede necesitar un nuevo arranque. Cierra Unified para terminar todos los procesos antes de cambiar de cuenta en la terminal.
+
+**Para medir la espera**, abre Unified desde la terminal con la variable de entorno `UNIFIED_TIMINGS=1`. Los tiempos son acumulados desde que empieza el trabajo de cada IA e incluyen la preparación de la copia, la primera acción o texto y el final de la respuesta. El asesoramiento previo y la integración posterior quedan fuera.
+
+**El asesor local de reparto** es opcional e independiente. Con [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) abierto y algún modelo descargado, en «Si merece la pena repartir, lo dice» eliges cuál. Solo lee tu encargo y los nombres de los archivos, y contesta si conviene repartirlo o basta con una. Si no contesta en dos minutos, lo decide quien reparte.
 
 Van bien los de 12 a 14 mil millones de parámetros (14B). He probado [qwen3:14b](https://ollama.com/library/qwen3:14b) y [gemma4:12b](https://ollama.com/library/gemma4:12b) con doce encargos, y los dos aciertan en todos. Sin tarjeta gráfica tardan uno o dos minutos, y a veces no llegan a tiempo. Para descargar el primero en Ollama, que ocupa 9,3 GB:
 

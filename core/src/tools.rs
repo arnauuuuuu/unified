@@ -57,7 +57,18 @@ pub enum ToolState {
 
 impl Tools {
     pub async fn detect(settings: &Settings) -> Self {
-        let path = user_path().await;
+        Self::inspect(settings, user_path().await).await
+    }
+
+    pub(crate) async fn locate(settings: &Settings) -> Self {
+        let path =
+            if settings.team.iter().all(|a| a.is_local()) { known_path(None) } else { user_path().await };
+        let mut quick = settings.clone();
+        quick.team.clear();
+        Self::inspect(&quick, path).await
+    }
+
+    pub(crate) async fn inspect(settings: &Settings, path: OsString) -> Self {
         let one = |agent| find(agent, settings, &path);
         let (claude, gpt, gemini, grok, kimi, mistral) = tokio::join!(
             one(Agent::Claude),
@@ -68,7 +79,23 @@ impl Tools {
             one(Agent::Mistral)
         );
         let git_problem = crate::mirror::check_git().err().map(|e| e.to_string());
-        Self { agents: Each { claude, gpt, gemini, grok, kimi, mistral }, git_problem, path }
+        let local = || Tool { state: ToolState::Ready, ..Default::default() };
+        Self {
+            agents: Each {
+                claude,
+                gpt,
+                gemini,
+                grok,
+                kimi,
+                mistral,
+                local1: local(),
+                local2: local(),
+                extra: settings.agents.extra.keys().map(|a| (*a, local())).collect(),
+                empty: local(),
+            },
+            git_problem,
+            path,
+        }
     }
 }
 
@@ -91,7 +118,7 @@ async fn find(agent: Agent, settings: &Settings, path: &OsStr) -> Tool {
         Agent::Gemini | Agent::Grok => Some(&["models"]),
         Agent::Kimi => Some(&["provider", "list"]),
         // No tiene cómo preguntárselo. Lo dice al pedirle sus modelos: ver [`crate::models`].
-        Agent::Mistral => None,
+        Agent::Mistral | Agent::Local1 | Agent::Local2 | Agent::Local(_) => None,
     };
     let status = async { Some(ask(&program, status_args?, path).await.unwrap_or_default()) };
     let sandbox = async {

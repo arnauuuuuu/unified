@@ -190,7 +190,7 @@ fn alone(request: &str, mine: &[Task]) -> String {
 
 fn tasks(request: &str, mine: &[Task], theirs: &[Task]) -> String {
     let others: Vec<_> =
-        Agent::ALL.into_iter().filter(|agent| theirs.iter().any(|task| task.agent == *agent)).collect();
+        theirs.iter().map(|task| task.agent).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     let (pair, other) = (others.len() == 1, names(&others));
     let (whose, everyone) = if pair {
         (format!("se encarga {other}"), "los dos")
@@ -259,7 +259,7 @@ fn list(items: &[String]) -> String {
 pub fn names(agents: &[Agent]) -> String {
     match agents {
         [] => String::new(),
-        [one] => one.name().into(),
+        [one] => one.name(),
         [rest @ .., last] => {
             let rest: Vec<_> = rest.iter().map(|agent| agent.name()).collect();
             format!("{} y {}", rest.join(", "), last.name())
