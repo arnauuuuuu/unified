@@ -38,10 +38,15 @@ pub fn compose(order: &Order, context: &Context, settings: &Settings) -> String 
     let body = match order {
         Order::Message { text, .. } => text.clone(),
         Order::Plan { request, team, all } => plan(request, team, *all, settings),
+        Order::Tasks { request, mine, .. } if order.final_review() => format!(
+            "Revisa en modo de solo lectura el resultado conjunto de todas las etapas. No cambies archivos. \
+             Señala errores concretos, con ruta y línea, y pruebas pendientes.\n<encargo>\n{request}\n</encargo>\n{}",
+            numbered(mine)
+        ),
         Order::Tasks { request, mine, theirs } if theirs.is_empty() => alone(request, mine),
         Order::Tasks { request, mine, theirs } => tasks(request, mine, theirs),
         Order::Review { request, base, author } => review(*author, request, base),
-        Order::Fix { review, reviewer } => fix(*reviewer, review),
+        Order::Fix { review, reviewer, .. } => fix(*reviewer, review),
         Order::Resolve => "Resuelve el choque entre tus cambios y los que ya hay en el proyecto, y \
                            comprueba que todo sigue funcionando. Al acabar, di en pocas líneas qué has \
                            dejado en cada archivo."
@@ -113,8 +118,7 @@ fn plan(request: &str, team: &[Agent], all: bool, settings: &Settings) -> String
             format!("{} (`{}`). Se le da mejor: {strengths}", agent.name(), agent.id())
         })
         .collect();
-    let (everyone, others) =
-        if team.len() > 2 { ("todos", "de los demás") } else { ("los dos", "del otro") };
+    let everyone = if team.len() > 2 { "todos" } else { "los dos" };
     let how_many = if all {
         "El usuario quiere que trabajen todos: da a cada uno al menos una tarea, aunque sea pequeña. Si \
          alguno no aporta nada, dilo en el resumen."
@@ -134,8 +138,10 @@ fn plan(request: &str, team: &[Agent], all: bool, settings: &Settings) -> String
          - Da cada tarea a quien mejor la vaya a hacer según sus puntos fuertes.\n\
          - Que no toquen los mismos archivos, porque al final se juntan los cambios de {everyone}. Si dos \
          tareas necesitan el mismo archivo, dáselas al mismo.\n\
-         - Ninguno verá el trabajo {others} hasta el final. Si una tarea depende de otra, decide ya los \
-         nombres, rutas y formatos que comparten y escríbelos en las dos.\n\
+         - Usa la etapa 1 para todo lo independiente. Solo si hay dependencias, usa etapas \
+         sucesivas del 2 al 6. Cada etapa recibe los archivos de las anteriores y dentro de una etapa \
+         trabajan en paralelo. Asigna a cada asistente una única etapa. Si hace falta una revisión \
+         conjunta, reserva a alguien para la etapa 7, de solo lectura.\n\
          - No inventes trabajo. {how_many}\n\n\
          Escribe en el idioma del encargo.",
         count = count(team.len()),
@@ -158,6 +164,7 @@ pub fn plan_schema(team: &[Agent]) -> Value {
                 "items": {
                     "type": "object",
                     "properties": {
+                        "stage": { "type": "integer", "enum": [1,2,3,4,5,6,7] },
                         "agent": { "type": "string", "enum": team },
                         "title": { "type": "string", "description": "Qué hay que hacer, en menos de diez palabras" },
                         "instructions": {
@@ -165,7 +172,7 @@ pub fn plan_schema(team: &[Agent]) -> Value {
                             "description": "Lo que necesita saber quien la haga: qué, dónde y cómo se sabe que está bien"
                         }
                     },
-                    "required": ["agent", "title", "instructions"],
+                    "required": ["agent", "title", "instructions", "stage"],
                     "additionalProperties": false
                 }
             }
@@ -198,13 +205,23 @@ fn tasks(request: &str, mine: &[Task], theirs: &[Task]) -> String {
         ("se encargan los demás".to_owned(), "dos")
     };
     let (uses, knows) = if pair { ("usa", "debería") } else { ("usan", "deberían") };
+    let schedule = if mine.iter().chain(theirs).any(|task| task.stage > 1) {
+        format!(
+            "Tu etapa es la {}. Ya tienes en tu copia el resultado de las etapas anteriores. Las tareas de tu etapa se hacen a la vez.",
+            mine[0].stage
+        )
+    } else {
+        format!(
+            "Los {} trabajáis a la vez, cada uno en su propia copia de los archivos, y al final el programa junta los cambios.",
+            count(others.len() + 1)
+        )
+    };
     let theirs: Vec<_> = theirs
         .iter()
         .map(|task| if pair { task.title.clone() } else { format!("{} ({})", task.title, task.agent.name()) })
         .collect();
     format!(
-        "Trabajas en equipo con {other} en este proyecto. Los {count} trabajáis a la vez, cada uno en su \
-         propia copia de los archivos, y al final el programa junta los cambios.\n\n\
+        "Trabajas en equipo con {other} en este proyecto. {schedule}\n\n\
          <encargo>\n{request}\n</encargo>\n\n\
          Tus tareas:\n{mine}\n\nDe esto {whose}; no lo hagas tú:\n{theirs}\n\n\
          Normas del equipo:\n\
@@ -216,7 +233,6 @@ fn tasks(request: &str, mine: &[Task], theirs: &[Task]) -> String {
          acabar.\n\n\
          Cuando termines, cuenta en pocas líneas qué has hecho, qué has comprobado y qué {knows} saber \
          {other}.",
-        count = count(others.len() + 1),
         mine = numbered(mine),
         theirs = list(&theirs),
     )
@@ -276,7 +292,7 @@ mod tests {
     use super::*;
 
     fn task(agent: Agent, title: &str) -> Task {
-        Task { agent, title: title.into(), instructions: format!("Haz {title}.") }
+        Task { stage: 1, agent, title: title.into(), instructions: format!("Haz {title}.") }
     }
 
     fn prompt(order: &Order, context: &Context) -> String {

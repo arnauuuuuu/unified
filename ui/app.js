@@ -1,7 +1,9 @@
 import { html, render, useEffect, useRef, useState } from "./vendor/preact.js";
 import { api, onEngine } from "./api.js";
-import { Confirm, Diff, Settings } from "./dialogs.js";
+import { Trial } from "./trial.js";
+import { Confirm, Copies, Dialog, Diff, Handoff, Settings } from "./dialogs.js";
 import { Icon, Mark } from "./icons.js";
+import { Dashboard, Header, Rail, preferences } from "./panel.js";
 import { Lane } from "./lane.js";
 import { AGENTS, NAME, registerLocals, EMPTY_LANE, involved, isLocked, isMany, jobState, lanesOf, names, number, statusText } from "./text.js";
 import { About, Update } from "./update.js";
@@ -57,12 +59,36 @@ function App() {
   const [draftPlan, setDraftPlan] = useState(null);
   const [removing, setRemoving] = useState([]);
   const [choices, setChoices] = useState({});
+  const [appearance, setAppearance] = useState(preferences);
+  const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = appearance.theme === "auto" ? systemDark : appearance.theme === "dark";
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const change = () => setSystemDark(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+  const saveAppearance = (value) => {
+    localStorage.setItem("vista", value.view);
+    localStorage.setItem("tema", value.theme);
+    localStorage.setItem("animar", value.motion ? "sí" : "no");
+    setAppearance(value);
+  };
   const [zoom, setZoom] = useState(null);
   const [release, setRelease] = useState(null);
   const [news, setNews] = useState(null);
   const { version, settings, tools, models, project, jobs, current } = state;
   const team = settings?.team ?? [];
   registerLocals(settings);
+  const displayModels = { ...models };
+  for (const agent of AGENTS) {
+    if (agent.startsWith("local") && settings?.[agent]?.model) {
+      displayModels[agent] = { own: { name: settings[agent].model } };
+    }
+  }
   const currentJob = jobs.find((job) => job.id === current);
   const info = currentJob && { ...Object.fromEntries(AGENTS.map((key) => [key, EMPTY_LANE])), ...currentJob };
   // Lo que se elige va con cada encargo; el que aún no existe, con su proyecto.
@@ -122,6 +148,7 @@ function App() {
 
   useEffect(() => {
     const onKey = (event) => {
+      if (document.querySelector("dialog[open]")) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
         event.preventDefault();
         select(null);
@@ -144,6 +171,7 @@ function App() {
 
   const select = (id) => {
     setZoom(null);
+    setDialog((open) => open === "projects" ? null : open);
     patch({ current: id, entries: {} });
     if (!id) return;
     attempt(async () => {
@@ -158,6 +186,8 @@ function App() {
     attempt(async () => {
       const opened = await api.openProject(path);
       if (!opened) return;
+      setZoom(null);
+      setDialog(null);
       const projects = [opened.path, ...state.projects.filter((other) => other !== opened.path)];
       patch({ project: opened, projects, jobs: opened.jobs, current: null, entries: {} });
     });
@@ -170,16 +200,24 @@ function App() {
     openSettings: () => setDialog("settings"),
     stop: (agent) => attempt(() => api.stop(current, agent)),
     review: (author, reviewer) => attempt(() => api.review(current, author, reviewer)),
-    fix: (entry) => attempt(() => api.fix(current, entry)),
-    retry: (agent, to) => attempt(() => api.retry(current, agent, to)),
+    fix: (entry) => attempt(async () => {
+      const changed = await api.reviewDiff(current, entry);
+      if (changed.length) setDialog({ since: entry, files: changed });
+      else await api.fix(current, entry);
+    }),
+    since: (entry) => setDialog({ since: entry }),
+    retry: (agent, to) => {
+      const lane = info[agent];
+      if (to && lane.changes.length && ["message", "tasks"].includes(lane.order?.type)) {
+        setDialog({ from: agent, to });
+      } else attempt(() => api.retry(current, agent, to));
+    },
     resolve: (agent) => (clash(agent, null), attempt(() => api.resolve(current, agent))),
-    apply: (...agents) =>
-      attempt(async () => {
-        for (const agent of agents) {
-          const done = await api.apply(current, agent);
-          clash(agent, done.result === "conflicts" ? done.files : null);
-        }
-      }),
+    trial: (agents) => setDialog({ trial: agents }),
+    apply: (agent) => attempt(async () => {
+      const done = await api.apply(current, agent);
+      clash(agent, done.result === "conflicts" ? done.files : null);
+    }),
     undo: (entry) =>
       attempt(async () => {
         const done = await api.undo(current, entry);
@@ -194,10 +232,15 @@ function App() {
         action: "Descartar",
         onConfirm: () => (clash(agent, null), attempt(() => api.discard(current, agent))),
       }),
-    showDiff: (agent, entry) => setDialog({ diff: agent, entry }),
+    showDiff: (agent, entry, participants) => setDialog({ diff: agent, entry, participants }),
     editTask: (index, change) =>
       setDraftPlan((tasks) =>
-        change ? tasks.map((task, i) => (i === index ? { ...task, ...change } : task)) : tasks.filter((_, i) => i !== index),
+        change ? tasks.map((task, i) => {
+          if (change.stage && task.agent === tasks[index].agent) return { ...task, ...change };
+          if (i !== index) return task;
+          const destination = tasks.find((t) => t.agent === change.agent);
+          return { ...task, ...change, stage: destination?.stage ?? task.stage };
+        }) : tasks.filter((_, i) => i !== index),
       ),
   };
 
@@ -244,9 +287,27 @@ function App() {
 
   if (!settings) return error && html`<${Toast} text=${error} />`;
   const lanes = lanesNow();
-  const shown = lanes.length > 2 && lanes.includes(zoom) ? [zoom] : lanes;
-  // Con muchas, ir una por una a pasar lo que han hecho se hace largo.
-  const ready = info && lanes.length > 2 ? lanes.filter((agent) => info[agent].changes.length && !isLocked(info, agent)) : [];
+  const view = appearance.view;
+  const switchView = (view) => {
+    setZoom(null);
+    saveAppearance({ ...appearance, view });
+  };
+  const focus = (agent) => {
+    setDialog(null);
+    setZoom(agent);
+  };
+  const focused = lanes.includes(zoom) || (team.includes(zoom) && !info?.plan);
+  const shown = focused ? [zoom] : lanes;
+  const files = info ? AGENTS.filter((agent) => info[agent].changes.length) : [];
+  const close = () => setDialog(null);
+  // El reparto se edita en los carriles antes de empezar.
+  const classic = focused || view === "chats" || info?.plan;
+  const ready = info && !info.pipeline ? files.filter((agent) => !isLocked(info, agent)) : [];
+  const trial = (style) => ready.length > 0 && html`<button class=${style} title=${"Ensayar lo de " + names(ready)} onClick=${() => act.trial(ready)}>
+    ${info.alternatives && ready.length > 1 ? "Comparar" : "Ensayar"}
+  </button>`;
+  const copies = (after) => setDialog({ copies: true, after });
+  const profile = project && settings.profiles?.[project.path];
   const lane = (agent) => html`<${Lane}
     key=${`${agent}/${current}`}
     agent=${agent}
@@ -255,28 +316,39 @@ function App() {
     entries=${info ? Object.values(state.entries) : []}
     tool=${tools?.[agent]}
     models=${models[agent]}
+    profile=${profile}
     settings=${settings[agent] ?? {}}
     proposal=${info?.plan && draftPlan}
     conflicts=${conflicts[`${current}/${agent}`]}
-    zoomed=${shown.length < lanes.length}
-    onZoom=${lanes.length > 2 && (() => setZoom(zoom ? null : agent))}
+    zoomed=${focused}
+    onZoom=${(focused || lanes.length > 2) && (() => setZoom(focused ? null : agent))}
     act=${act}
   />`;
 
   return html`
-    <${Sidebar} ...${{ state, team, removing, release, select, openProject, removeJob, openSettings: act.openSettings }}
-      openUpdate=${() => setDialog({ release })} />
+    <${Rail} ...${{ project, select, dark, release, open: setDialog }} hasChanges=${files.length > 0}
+      toggleTheme=${() => saveAppearance({ ...appearance, theme: dark ? "light" : "dark" })} />
     <main>
-      <div class="lanes n${shown.length > 8 ? 6 : shown.length}">
+      <${Header} ...${{ project, info, view, switchView, open: setDialog }} zoom=${focused} />
+      ${classic ? html`
+        <div class="lanes n${shown.length > 8 ? 6 : shown.length}">
         <div class="grid">${shown.map(lane)}</div>
         <p class="project-node" title=${project?.path}>
           <span>${project?.name ?? "Tu proyecto"}</span>
-          ${ready.length > 1 && html`<button class="link" title="Lo de ${names(ready)}" onClick=${() => act.apply(...ready)}>Pasar todo</button>`}
+          ${trial("link")}
         </p>
       </div>
+      ` : html`<${Dashboard} key=${current ?? project?.path} agents=${lanes.length ? lanes : team}
+        ...${{ info, project, tools, models: displayModels, focus, view }} entries=${state.entries} motion=${appearance.motion} />`}
+      ${!classic && files.length > 0 && html`<div class="changes-summary">
+        <button class="quiet" onClick=${() => setDialog("files")}>Ver cambios de ${names(files)} ${Icon.right}</button>
+        ${trial("primary")}
+      </div>`}
       ${tools?.git_problem && html`<p class="notice" role="alert">${tools.git_problem}</p>`}
       ${!project
         ? html`<${OpenProject} onOpen=${() => openProject()} />`
+        : info?.pipeline
+          ? html`<${Stages} info=${info} cancel=${() => attempt(() => api.cancelStages(current))} />`
         : info?.plan
           ? html`<${PlanBar}
               plan=${info.plan}
@@ -286,20 +358,52 @@ function App() {
               onStart=${() => attempt(() => api.startPlan(current, draftPlan))}
             />`
           : html`<${Composer} key=${current ?? project.path} ...${{ project, info, tools, settings, choice, choose, attempt, select }}
-              onHelp=${lanes.length > 2 && setZoom} />`}
+              beforeSend=${!profile && copies} onHelp=${focus} />`}
     </main>
     ${error
       ? html`<${Toast} text=${error} onClose=${() => setError(null)} />`
       : news && html`<${Toast} text=${news} onClose=${() => setNews(null)} />`}
+    ${dialog === "projects" && html`<${Dialog} title="Proyectos y encargos" onClose=${close}>
+      <${Sidebar} ...${{ state, team, removing, release, select, openProject, removeJob, copies, openSettings: act.openSettings }}
+        openUpdate=${() => setDialog({ release })} />
+    <//>`}
+    ${dialog === "team" && html`<${Dialog} title="Equipo" onClose=${close}>
+      ${team.map(agent => html`<button class="team-row ${agent}" onClick=${() => focus(agent)}>
+        <strong>${NAME[agent]}</strong> ${displayModels[agent]?.own?.name}
+        ${info && statusText(info, agent)} ${Icon.right}
+      </button>`)}
+      <button onClick=${act.openSettings}>Configurar equipo</button>
+    <//>`}
+    ${dialog === "files" && html`<${Dialog} title="Archivos con cambios" onClose=${close} actions=${trial("primary")}>
+      ${files.map(agent => html`<button class="team-row ${agent}" onClick=${() => act.showDiff(agent)}>
+        <strong>${NAME[agent]}</strong> ${info[agent].changes.map(file => file.path).join(", ")} ${Icon.right}
+      </button>`)}
+    <//>`}
     ${dialog === "settings" &&
-    html`<${Settings} ...${{ settings, tools, models }} onSave=${saveSettings} onClose=${() => setDialog((now) => (now === "settings" ? null : now))}
+    html`<${Settings} ...${{ settings, tools, models, appearance }} onSave=${async (settings, next) => {
+      if (!(await saveSettings(settings))) return false;
+      saveAppearance(next);
+      setZoom(null);
+      return true;
+    }} onClose=${() => setDialog((now) => (now === "settings" ? null : now))}
       about=${html`<${About} ...${{ version, release }} onFind=${findUpdate} onUpdate=${() => setDialog({ release })} />`} />`}
+    ${dialog?.copies && html`<${Copies} sending=${!!dialog.after} ...${{ project, settings }} onClose=${close} onSave=${async (profile) => {
+      await store({ ...settings, profiles: { ...settings.profiles, [project.path]: profile } });
+      close();
+      dialog.after?.();
+    }} />`}
+    ${dialog?.from && html`<${Handoff} ...${dialog} changes=${info[dialog.from].changes} onClose=${close}
+      onStart=${(include) => (include ? api.handoff : api.retry)(current, dialog.from, dialog.to)} />`}
+    ${dialog?.since && html`<${Diff} title="Cambios desde la revisión" onClose=${close}
+      load=${() => dialog.files ? Promise.resolve(dialog.files) : api.reviewDiff(current, dialog.since)} />`}
+    ${dialog?.trial && html`<${Trial} info=${info} agents=${dialog.trial} onClose=${close}
+      onDone=${(picked) => { picked.forEach((a) => clash(a, null)); close(); }} />`}
     ${dialog?.release && html`<${Update} release=${dialog.release} version=${version} onClose=${() => setDialog(null)} />`}
     ${dialog?.confirm &&
     html`<${Confirm} title=${dialog.confirm} ...${dialog} onClose=${() => setDialog(null)} />`}
     ${dialog?.diff &&
     html`<${Diff}
-      title=${dialog.entry ? `Lo que se pasó de ${NAME[dialog.diff]}` : `Cambios de ${NAME[dialog.diff]}`}
+      title=${dialog.entry ? `Lo que se pasó de ${names(dialog.participants ?? [dialog.diff])}` : `Cambios de ${NAME[dialog.diff]}`}
       load=${() => api.diff(current, dialog.diff, dialog.entry)}
       actions=${!dialog.entry && html`<${DiffActions} agent=${dialog.diff} info=${info} act=${act}
         onOpen=${() => attempt(() => api.openFolder(current, dialog.diff))} onDone=${() => setDialog(null)} />`}
@@ -309,7 +413,7 @@ function App() {
 }
 
 function DiffActions({ agent, info, act, onOpen, onDone }) {
-  const locked = isLocked(info, agent);
+  const locked = isLocked(info, agent) || !!info.pipeline;
   return html`
     <button class="quiet" onClick=${onOpen}>Abrir su copia</button>
     <button class="quiet" disabled=${locked} onClick=${() => act.discard(agent)}>Descartar…</button>
@@ -317,7 +421,7 @@ function DiffActions({ agent, info, act, onOpen, onDone }) {
   `;
 }
 
-function Sidebar({ state, team, removing, release, select, openProject, removeJob, openSettings, openUpdate }) {
+function Sidebar({ state, team, removing, release, select, openProject, removeJob, copies, openSettings, openUpdate }) {
   const { project, projects, jobs, current } = state;
   const menu = useRef();
   const choose = (path) => ((menu.current.open = false), openProject(path));
@@ -344,6 +448,7 @@ function Sidebar({ state, team, removing, release, select, openProject, removeJo
       </nav>
       <div class="foot">
         ${release && html`<button class="quiet" onClick=${openUpdate}>${Icon.download}Actualizar a la ${release.version}</button>`}
+        ${project && html`<button class="quiet" onClick=${() => copies()}>${Icon.expand}Copias del proyecto</button>`}
         <button class="quiet" onClick=${openSettings}>${Icon.sliders}Ajustes</button>
       </div>
     </aside>
@@ -377,6 +482,19 @@ const OpenProject = ({ onOpen }) => html`
   </div>
 `;
 
+function Stages({ info, cancel }) {
+  const { current, tasks } = info.pipeline;
+  const active = AGENTS.filter((agent) => tasks.some((task) => task.agent === agent && task.stage === current));
+  const pending = AGENTS.filter((agent) => tasks.some((task) => task.agent === agent && task.stage > current));
+  const failed = active.some((agent) => info[agent].status === "failed");
+  return html`<div class="bar">
+    <p><strong>${current === 7 ? "Revisión final" : "Etapa " + current} · ${names(active)}</strong>
+      ${failed ? " Reintenta el turno fallido para continuar." : ""}
+      ${pending.length ? " En espera de su turno, " + names(pending) + "." : ""}</p>
+    ${(pending.length > 0 || failed) && html`<button onClick=${cancel}>Cancelar etapas pendientes</button>`}
+  </div>`;
+}
+
 function PlanBar({ plan, empty, onDrop, onAll, onStart }) {
   const needed = AGENTS.filter((agent) => plan.tasks.some((task) => task.agent === agent));
   const enough = needed.length < plan.team.length;
@@ -402,7 +520,7 @@ const keepDraft = (key, text) => {
   localStorage.setItem(DRAFTS, JSON.stringify([...drafts]));
 };
 
-function Composer({ project, info, tools, settings, choice, choose, attempt, select, onHelp }) {
+function Composer({ project, info, tools, settings, choice, choose, attempt, select, beforeSend, onHelp }) {
   const key = info?.id ?? project.path;
   const [text, setText] = useState(drafts.get(key) ?? "");
   const [sending, setSending] = useState(false);
@@ -434,8 +552,8 @@ function Composer({ project, info, tools, settings, choice, choose, attempt, sel
           : null;
   const ready = !why && !sending && text.trim();
 
-  const send = async () => {
-    if (!ready) return;
+  const send = () => ready && (beforeSend ? beforeSend(submit) : submit());
+  const submit = async () => {
     setSending(true);
     const id = await attempt(() => api.send(project.path, info?.id ?? null, picked, split, text));
     setSending(false);
@@ -469,7 +587,7 @@ function Composer({ project, info, tools, settings, choice, choose, attempt, sel
     <form class="composer" onSubmit=${(event) => (event.preventDefault(), send())}>
       <textarea
         ref=${area}
-        rows="2"
+        rows="1"
         value=${text}
         aria-label="Mensaje"
         placeholder=${info ? "Sigue con este encargo" : `¿Qué hay que hacer en ${project.name}?`}
