@@ -2,7 +2,7 @@
 
 Lo que cambia en cada versión. Al publicarla, su apartado sale también en el aviso de la ventana.
 
-## Sin publicar
+## 0.7.0
 
 ### Modelos locales y respuestas progresivas
 
