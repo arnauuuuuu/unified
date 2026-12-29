@@ -66,7 +66,7 @@ export function Lane({ agent, team, info, entries, tool, models, settings, profi
     <section class="lane ${agent} ${lane?.status ?? "idle"}" aria-labelledby="lane-${agent}">
       <header>
         <h2 id="lane-${agent}">${NAME[agent]}</h2>
-        ${models && !lacking && html`<${Model} ...${{ agent, models }} chosen=${working ? lane : settings} disabled=${working} onChange=${(change) => act.tune(agent, change)} />`}
+        ${agent.startsWith("local") ? html`<button class="link" onClick=${act.openSettings}>${(working ? lane : settings).model || "Elegir modelo"}</button>` : models && !lacking && html`<${Model} ...${{ agent, models }} chosen=${working ? lane : settings} disabled=${working} onChange=${(change) => act.tune(agent, change)} />`}
         <p class="state" aria-live="polite">${info && !(lacking && lane.status === "idle") ? statusText(info, agent) : toolText(tool)}</p>
         ${working && html`<${Clock} since=${lane.since} />`}
         ${working && html`<button class="quiet" onClick=${() => act.stop(agent)}>${Icon.stop}Parar</button>`}

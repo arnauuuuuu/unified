@@ -27,6 +27,7 @@ pub struct Turn {
     refused: HashSet<String>,
     /// El mensaje que está escribiendo, que llega a trozos, y su número si lo tiene.
     text: String,
+    preview_at: Option<std::time::Instant>,
     number: Option<String>,
     /// El último mensaje entero.
     pub last: String,
@@ -132,10 +133,24 @@ impl Turn {
         self.cut = true;
     }
 
+    /// Una vista parcial por cada 100 ms como máximo, sin enseñar planes internos.
+    pub fn preview(&mut self) -> Option<Update> {
+        if self.structured
+            || self.text.trim().is_empty()
+            || self.text.contains("agent executor error:")
+            || self.preview_at.is_some_and(|at| at.elapsed().as_millis() < 100)
+        {
+            return None;
+        }
+        self.preview_at = Some(std::time::Instant::now());
+        Some(Update::Preview(self.text.clone()))
+    }
+
     /// El mensaje que tuviera a medias, que ya no va a seguir.
     pub fn flush(&mut self) -> Option<Update> {
         let text = std::mem::take(&mut self.text).trim().to_owned();
         self.number = None;
+        self.preview_at = None;
         if text.is_empty() {
             return None;
         }
@@ -318,6 +333,20 @@ mod tests {
     use ActionState::{Blocked, Done, Failed, Running};
 
     /// Grok 1.0.118.
+    #[test]
+    fn anticipo_sin_duplicar_el_mensaje_final() {
+        let mut turn = turn();
+        let chunk = serde_json::json!({"sessionUpdate":"agent_message_chunk","content":{"text":"hola"}});
+        turn.update(&chunk);
+        assert_eq!(turn.preview(), Some(Update::Preview("hola".into())));
+        turn.update(&chunk);
+        assert_eq!(turn.flush(), Some(Update::Message("holahola".into())));
+        assert_eq!(turn.preview(), None);
+        turn.structured = true;
+        turn.update(&chunk);
+        assert_eq!(turn.preview(), None);
+    }
+
     #[test]
     fn entiende_a_grok() {
         let mut turn = turn();

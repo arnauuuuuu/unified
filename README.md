@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Run coding agents in parallel. Review their changes in one desktop app.</strong><br>
-  Claude · GPT · Gemini · Grok · Kimi · Mistral
+  Claude · GPT · Gemini · Grok · Kimi · Mistral · Local models
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
 
 Give Claude the checkout screen and GPT the tax calculations. Ask a third agent to review the result, or give two agents the same bug and compare their fixes.
 
-Unified runs each agent’s **official CLI** using your existing account. Each agent gets a **separate working copy** of your project, including uncommitted changes. Inspect the diffs, apply the work you want, and keep editing on your current branch.
+Unified uses the six **official CLIs** with your existing accounts and supports [local models](#local-agents) running on your computer. Each agent gets a **separate working copy** of your project, including uncommitted changes. Inspect the diffs, apply the work you want, and keep editing on your current branch.
 
 <a id="instalarla"></a>
 
@@ -88,7 +88,7 @@ On Ubuntu 24.04, Codex may need a one-time [sandbox permission](https://learn.ch
 
 ## Quickstart
 
-1. **Connect your tools.** Sign in to the CLIs you want to use. Open **Ajustes** (Settings) and enable them under **Tus IA**. Claude and GPT are selected by default.
+1. **Connect your tools.** Sign in to the CLIs you want to use. Open **Ajustes** (Settings) and enable them under **Tus IA**. Claude and GPT are selected by default. You can also use local agents alone.
 2. **Open a project.** Choose **Abrir un proyecto** and select a folder. Use the folder icon to switch projects or reopen a task. A Git repository is optional. Start with a project you trust and check the [file access defaults](#permissions-and-privacy).
 3. **Describe the task.** Select two agents, choose **Repartir** (split the work), and press **Enviar** (send). The first time you send a task, choose which ignored files and folders to include in new copies. Try this in a storefront project.
 
@@ -155,7 +155,7 @@ Install only the tools you plan to use. Each CLI uses its own sign-in and config
 | Kimi | [Kimi Code](https://www.kimi.com/code/docs/en/) | [Kimi Plus or higher](https://www.kimi.com/code/docs/en/kimi-code/membership.html) |
 | Mistral | [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli) | [Mistral account](https://mistral.ai/pricing), including the free tier with lower limits |
 
-**Models and usage.** Each agent starts with its CLI’s default model. Change the model or reasoning level in Unified to affect the next message while keeping your terminal settings intact. Each agent reads the project independently and counts toward your provider’s usage limits. Unified warns you when it detects separately billed API key usage.
+**Models and usage.** Each CLI agent starts with its default model. Change the model or reasoning level in Unified to affect the next message while keeping your terminal settings intact. Each agent reads the project independently and counts toward your provider’s usage limits. Unified warns you when it detects separately billed API key usage.
 
 **Planning.** In **Ajustes**, describe each agent’s strengths, choose who proposes the plan, and decide whether to approve it before work begins. Two agents are a good starting point when the tasks touch different files.
 
@@ -176,6 +176,14 @@ If the model takes more than two minutes, the configured planner makes the decis
 
 </details>
 
+## Local agents
+
+Start Ollama on port 11434 or LM Studio on port 1234. In **Ajustes → Tus IA**, enable **Local 1** or **Local 2**, select a model, and save. Use **+ Añadir IA local** to add more. For llama.cpp or another compatible server, enter a loopback address such as `http://127.0.0.1:8080`. The server must support `/v1/models` and `/v1/chat/completions` without a key. On port 11434 Unified first tries Ollama’s native chat API and requests a ten-minute keep-alive. The server manages memory.
+
+Choose a model that follows JSON instructions. Each agent can search paths, read text files, create files and replace files it has read. A turn allows eight rounds and 48,000 bytes of file content. Unified includes up to six shortened recent messages. Check the diff before applying changes, especially with small models.
+
+**Command approval.** Review the executable, arguments and working directory before choosing **Ejecutar una vez**. Commands run with your user permissions and may access the network and files outside the copy. They time out after two minutes. The model receives the last 4,096 bytes of each output stream. Choose **Denegar** if unsure. Planning and review disable commands and edits. A local endpoint may still forward data to a cloud provider.
+
 ## How changes reach your project
 
 1. **Snapshot.** Unified records your current files, including uncommitted edits, in a separate local Git repository. The original repository’s branch, index, and commit history stay intact.
@@ -187,7 +195,7 @@ The [workspace implementation](core/src/mirror.rs) also handles folders without 
 ## Permissions and privacy
 
 > [!IMPORTANT]
-> Agents can run commands on your computer without asking for approval each time. Separate working copies are not a security sandbox. Review the project, CLI permissions, and shared files before you start.
+> CLI agents can run commands on your computer without asking for approval each time. Separate working copies are not a security sandbox. Review the project, CLI permissions, and shared files before you start.
 
 - **Secrets.** Unified initially suggests copying `.env`, `.env.local`, and `.claude/settings.local.json` if present. Choose **Sin extras** to skip ignored files and shared folders. Tracked files remain included. Open **Proyectos y encargos → Copias del proyecto** to change the selection for future copies. Existing copies keep their settings.
 - **Shared dependencies.** Unified suggests linking `node_modules` and `.venv`. Installing or removing a package in a linked directory can affect your project immediately.
@@ -207,6 +215,7 @@ Planning and review use read-only access. During implementation, the CLI and its
 | Grok | Unified blocks direct writes | Grok reviews commands |
 | Kimi | Unified blocks direct writes | Kimi blocks commands it flags as dangerous. There is no separate review. |
 | Mistral | [Mistral’s automatic review](https://docs.mistral.ai/vibe/code/safety-approvals-permissions) decides | Automatic review |
+| Local models | Direct edits stay in the copy. Approved commands can write elsewhere. | Unified asks before each command. |
 
 Gemini’s automatic mode on Windows requires an up-to-date Windows 11 installation.
 

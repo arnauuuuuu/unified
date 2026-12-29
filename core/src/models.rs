@@ -237,7 +237,7 @@ fn from_codex(offered: &Value, config: &Value) -> Models {
 }
 
 /// Un programa abierto al que se le va preguntando, con un JSON por línea.
-struct Chat {
+pub(crate) struct Chat {
     agent: Agent,
     process: Process,
     input: ChildStdin,
@@ -247,7 +247,7 @@ struct Chat {
 }
 
 impl Chat {
-    fn open(run: &Run, args: &[&str]) -> Result<Self, Failure> {
+    pub(crate) fn open(run: &Run, args: &[impl AsRef<std::ffi::OsStr>]) -> Result<Self, Failure> {
         let mut process = spawn(run, args, &[])?;
         let child = &mut process.child;
         let input = child.stdin.take().expect("stdin");
@@ -256,8 +256,21 @@ impl Chat {
         Ok(Self { agent: run.agent, process, input, lines, errors, asked: 0 })
     }
 
+    pub(crate) fn alive(&mut self) -> bool {
+        matches!(self.process.child.try_wait(), Ok(None))
+    }
+
+    pub(crate) async fn next(&mut self) -> Option<Value> {
+        while let Ok(Some(line)) = self.lines.next_segment().await {
+            if let Ok(message) = serde_json::from_slice(&line) {
+                return Some(message);
+            }
+        }
+        None
+    }
+
     /// Una pregunta como las entiende Claude Code…
-    async fn control(&mut self, request: Value) -> Option<Value> {
+    pub(crate) async fn control(&mut self, request: Value) -> Option<Value> {
         self.asked += 1;
         let id = self.asked.to_string();
         let question = json!({ "type": "control_request", "request_id": id, "request": request });
@@ -266,14 +279,14 @@ impl Chat {
     }
 
     /// … y como las entiende Codex.
-    async fn call(&mut self, method: &str, params: Value) -> Option<Value> {
+    pub(crate) async fn call(&mut self, method: &str, params: Value) -> Option<Value> {
         self.asked += 1;
         let id = self.asked;
         let question = json!({ "id": id, "method": method, "params": params });
         Some(self.ask(question, |m| m["id"] == id && m["method"].is_null()).await?["result"].take())
     }
 
-    async fn tell(&mut self, message: Value) -> Option<()> {
+    pub(crate) async fn tell(&mut self, message: Value) -> Option<()> {
         self.input.write_all(format!("{message}\n").as_bytes()).await.ok()?;
         self.input.flush().await.ok()
     }
@@ -281,10 +294,8 @@ impl Chat {
     /// Lo que conteste, o `None` si se ha cerrado.
     async fn ask(&mut self, question: Value, is_answer: impl Fn(&Value) -> bool) -> Option<Value> {
         self.tell(question).await?;
-        while let Ok(Some(line)) = self.lines.next_segment().await {
-            if let Ok(message) = serde_json::from_slice(&line)
-                && is_answer(&message)
-            {
+        while let Some(message) = self.next().await {
+            if is_answer(&message) {
                 return Some(message);
             }
         }
@@ -297,7 +308,7 @@ impl Chat {
         let _ = timeout(Duration::from_secs(3), self.process.child.wait()).await;
     }
 
-    async fn explain(self) -> Failure {
+    pub(crate) async fn explain(self) -> Failure {
         drop(self.process);
         explain(self.agent, self.errors).await
     }

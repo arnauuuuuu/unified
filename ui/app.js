@@ -5,7 +5,7 @@ import { Confirm, Copies, Dialog, Diff, Handoff, Settings } from "./dialogs.js";
 import { Icon, Mark } from "./icons.js";
 import { Dashboard, Header, Rail, preferences } from "./panel.js";
 import { Lane } from "./lane.js";
-import { AGENTS, NAME, involved, isLocked, isMany, jobState, lanesOf, names, number, statusText } from "./text.js";
+import { AGENTS, NAME, registerLocals, EMPTY_LANE, involved, isLocked, isMany, jobState, lanesOf, names, number, statusText } from "./text.js";
 import { About, Update } from "./update.js";
 
 const EMPTY = { version: null, settings: null, tools: null, models: {}, project: null, projects: [], jobs: [], current: null, entries: {} };
@@ -82,7 +82,15 @@ function App() {
   const [news, setNews] = useState(null);
   const { version, settings, tools, models, project, jobs, current } = state;
   const team = settings?.team ?? [];
-  const info = jobs.find((job) => job.id === current);
+  registerLocals(settings);
+  const displayModels = { ...models };
+  for (const agent of AGENTS) {
+    if (agent.startsWith("local") && settings?.[agent]?.model) {
+      displayModels[agent] = { own: { name: settings[agent].model } };
+    }
+  }
+  const currentJob = jobs.find((job) => job.id === current);
+  const info = currentJob && { ...Object.fromEntries(AGENTS.map((key) => [key, EMPTY_LANE])), ...currentJob };
   // Lo que se elige va con cada encargo; el que aún no existe, con su proyecto.
   const choice = { picked: firstPicked(info, team), split: true, ...choices[current ?? project?.path] };
   const choose = (choice, id = current ?? project.path) => setChoices((old) => ({ ...old, [id]: choice }));
@@ -96,11 +104,15 @@ function App() {
       setError(String(problem));
     }
   };
-  const detectTools = () =>
-    attempt(async () => {
+  // Al recuperar el foco puede seguir en marcha la comprobación inicial.
+  const detection = useRef(null);
+  const detectTools = () => {
+    detection.current ??= attempt(async () => {
       patch({ tools: await api.detectTools() });
       await api.askModels();
-    });
+    }).finally(() => { detection.current = null; });
+    return detection.current;
+  };
   const findUpdate = async () => {
     const found = await api.findUpdate();
     setRelease(found);
@@ -116,7 +128,7 @@ function App() {
       if (before && before !== version) setNews(`Unified ya está en la ${version}.`);
       localStorage.setItem(LAST_VERSION, version);
     });
-    detectTools();
+    attempt(async () => patch({ tools: await api.locateTools() })).then(detectTools);
     // Se ofrece al abrir, pero no a quien ya está escribiendo: para eso queda en la barra lateral.
     let typing = false;
     addEventListener("keydown", () => (typing = true), { once: true });
@@ -126,13 +138,13 @@ function App() {
   }, []);
 
   // Al volver de la terminal, puede que ya esté instalado, con la sesión iniciada o con otro modelo.
-  const allReady = tools && !tools.git_problem && team.every((agent) => tools[agent].state === "ready" && !tools[agent].sandbox_blocked);
+  const allReady = tools && !tools.git_problem && team.every((agent) => tools[agent]?.state === "ready" && !tools[agent].sandbox_blocked);
   useEffect(() => {
     if (!tools) return;
     const onFocus = allReady ? api.askModels : detectTools;
     addEventListener("focus", onFocus);
     return () => removeEventListener("focus", onFocus);
-  }, [tools]);
+  }, [tools, allReady]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -257,7 +269,8 @@ function App() {
       await store(settings);
       // Si ha añadido alguna, es para usarla: que salga marcada.
       if (String(settings.team) !== String(team)) (localStorage.removeItem(LAST_PICKED), setChoices({}));
-      detectTools();
+      if (detection.current) detection.current.then(detectTools);
+      else detectTools();
       return true;
     });
 
@@ -267,8 +280,9 @@ function App() {
     if (!isMany(team)) return info ? lanesOf(info, team) : team;
     const proposed = info?.plan && draftPlan?.map((task) => task.agent);
     if (proposed?.length) return AGENTS.filter((agent) => proposed.includes(agent) || info[agent].changes.length);
-    const picked = team.filter((agent) => choice.picked.includes(agent));
-    return AGENTS.filter((agent) => picked.includes(agent) || (info && lanesOf(info, team).includes(agent)));
+    const visible = new Set(team.filter((agent) => choice.picked.includes(agent)));
+    if (info) lanesOf(info, team).forEach((agent) => visible.add(agent));
+    return AGENTS.filter((agent) => visible.has(agent));
   };
 
   if (!settings) return error && html`<${Toast} text=${error} />`;
@@ -303,7 +317,7 @@ function App() {
     tool=${tools?.[agent]}
     models=${models[agent]}
     profile=${profile}
-    settings=${settings[agent]}
+    settings=${settings[agent] ?? {}}
     proposal=${info?.plan && draftPlan}
     conflicts=${conflicts[`${current}/${agent}`]}
     zoomed=${focused}
@@ -317,7 +331,7 @@ function App() {
     <main>
       <${Header} ...${{ project, info, view, switchView, open: setDialog }} zoom=${focused} />
       ${classic ? html`
-        <div class="lanes n${shown.length}">
+        <div class="lanes n${shown.length > 8 ? 6 : shown.length}">
         <div class="grid">${shown.map(lane)}</div>
         <p class="project-node" title=${project?.path}>
           <span>${project?.name ?? "Tu proyecto"}</span>
@@ -325,7 +339,7 @@ function App() {
         </p>
       </div>
       ` : html`<${Dashboard} key=${current ?? project?.path} agents=${lanes.length ? lanes : team}
-        ...${{ info, project, tools, models, focus, view }} entries=${state.entries} motion=${appearance.motion} />`}
+        ...${{ info, project, tools, models: displayModels, focus, view }} entries=${state.entries} motion=${appearance.motion} />`}
       ${!classic && files.length > 0 && html`<div class="changes-summary">
         <button class="quiet" onClick=${() => setDialog("files")}>Ver cambios de ${names(files)} ${Icon.right}</button>
         ${trial("primary")}
@@ -355,7 +369,7 @@ function App() {
     <//>`}
     ${dialog === "team" && html`<${Dialog} title="Equipo" onClose=${close}>
       ${team.map(agent => html`<button class="team-row ${agent}" onClick=${() => focus(agent)}>
-        <strong>${NAME[agent]}</strong> ${models[agent]?.own?.name}
+        <strong>${NAME[agent]}</strong> ${displayModels[agent]?.own?.name}
         ${info && statusText(info, agent)} ${Icon.right}
       </button>`)}
       <button onClick=${act.openSettings}>Configurar equipo</button>
@@ -445,11 +459,11 @@ function JobRow({ job, lanes, active, removing, onSelect, onRemove }) {
   const status = lanes.map((agent) => `${NAME[agent]}: ${statusText(job, agent).toLowerCase()}`).join(". ");
   // El punto de la U se llena cuando lo que han hecho ya está en el proyecto.
   const joined =
-    AGENTS.some((agent) => job[agent].report?.changed_files) && AGENTS.every((agent) => !job[agent].changes.length);
+    AGENTS.some((agent) => job[agent]?.report?.changed_files) && AGENTS.every((agent) => !job[agent]?.changes.length);
   return html`
     <div class="job">
       <button aria-current=${active ? "true" : null} title=${job.title} disabled=${removing} onClick=${onSelect}>
-        <${Mark} lanes=${lanes.map((agent) => [agent, job[agent].status])} joined=${joined} title=${status} />
+        <${Mark} lanes=${lanes.map((agent) => [agent, job[agent]?.status ?? "idle"])} joined=${joined} title=${status} />
         <span class="title">${job.title}</span>
         <span class="when">${removing ? "Borrando…" : jobState(job)}</span>
       </button>
@@ -522,7 +536,7 @@ function Composer({ project, info, tools, settings, choice, choose, attempt, sel
   const { team, planner } = settings;
   const split = choice.split;
   const picked = team.filter((agent) => choice.picked.includes(agent));
-  const missing = picked.find((agent) => tools?.[agent].state === "missing");
+  const missing = picked.find((agent) => tools?.[agent]?.state === "missing");
   const busy = info && picked.find((agent) => isLocked(info, agent));
   const why = !tools
     ? "Un momento: comprobando tus programas…"

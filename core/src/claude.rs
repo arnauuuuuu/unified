@@ -18,6 +18,9 @@ pub fn args(run: &Run, auto: bool) -> Vec<OsString> {
         ["-p", "--output-format", "stream-json", "--verbose", "--permission-prompts", "none"]
             .map(Into::into)
             .into();
+    if run.schema.is_none() {
+        args.push("--include-partial-messages".into());
+    }
     args.push("--permission-mode".into());
     match run.access {
         Access::ReadOnly => {
@@ -46,6 +49,8 @@ const NO_OUTPUT: &str = " completed with no output)";
 pub struct Events {
     cwd: PathBuf,
     wants_auto: bool,
+    preview: crate::live::Preview,
+    structured: bool,
     /// Tipo de error que Claude Code ha puesto en su último mensaje, si lo hay.
     api_error: Option<String>,
     end: Option<Result<Finished, Failure>>,
@@ -56,6 +61,8 @@ impl Events {
         Self {
             cwd: run.cwd.clone(),
             wants_auto: auto && run.access == Access::Work,
+            preview: Default::default(),
+            structured: run.schema.is_some(),
             api_error: None,
             end: None,
         }
@@ -208,7 +215,22 @@ impl Parser for Events {
         }
         Ok(match event["type"].as_str() {
             Some("system") => self.system(event)?,
-            Some("assistant") => self.assistant(event),
+            Some("stream_event") if !self.structured => {
+                let delta = &event["event"]["delta"];
+                if delta["type"] == "text_delta"
+                    && let Some(text) = delta["text"].as_str()
+                {
+                    return Ok(self.preview.append(text).into_iter().collect());
+                }
+                vec![]
+            }
+            Some("assistant") => {
+                let updates = self.assistant(event);
+                if updates.iter().any(|u| matches!(u, Update::Message(_))) {
+                    self.preview = Default::default();
+                }
+                updates
+            }
             Some("user") => self.tool_results(event),
             Some("result") => {
                 self.result(event);

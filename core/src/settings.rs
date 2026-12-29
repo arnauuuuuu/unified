@@ -45,6 +45,7 @@ pub struct AgentSettings {
     pub effort: Option<String>,
     /// Ruta del programa, si no está donde se espera.
     pub program: Option<PathBuf>,
+    pub endpoint: Option<String>,
 }
 
 pub(crate) const DEFAULT_COPY: [&str; 3] = [".env", ".env.local", ".claude/settings.local.json"];
@@ -87,6 +88,9 @@ impl Default for Each<AgentSettings> {
                      poco."
                 }
                 Agent::Kimi => "Páginas e interfaces vistosas. Tareas largas de muchos pasos parecidos.",
+                Agent::Local1 | Agent::Local2 | Agent::Local(_) => {
+                    "Leer y editar texto y ejecutar pruebas con permiso."
+                }
                 Agent::Mistral => {
                     "Cambios concretos, scripts y traducciones, sobre todo entre lenguas europeas."
                 }

@@ -449,6 +449,11 @@ impl<'a> Link<'a> {
                 let update = &params["update"];
                 if params["sessionId"] == self.session.as_str() {
                     self.turn.update(update).into_iter().for_each(&mut *self.on);
+                    if update["sessionUpdate"] == "agent_message_chunk"
+                        && let Some(part) = self.turn.preview()
+                    {
+                        (self.on)(part);
+                    }
                 } else if let Some(id) = update["toolCallId"].as_str() {
                     self.turn.learn(id, update); // De un ayudante: no se enseña.
                 }

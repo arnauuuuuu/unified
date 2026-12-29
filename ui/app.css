@@ -21,6 +21,8 @@
   --grok-text: #a02d70;
   --kimi: #8a6fe8;
   --kimi-text: #5b3fc4;
+  --local1: #159889;
+  --local2: #a465c6;
   --mistral: #d9a514;
   --mistral-text: #7a5a00;
   --good: #14703d;
@@ -965,45 +967,47 @@ details[open] > .line code {
 }
 
 /* Con más de dos: un cuadro por IA, en filas, y el proyecto debajo. */
-.lanes:is(.n3, .n4, .n5, .n6) {
+.lanes:is(.n3, .n4, .n5, .n6, .n7, .n8) {
   padding: 10px 0 20px;
 }
-:is(.n3, .n4, .n5, .n6) .grid {
+:is(.n3, .n4, .n5, .n6, .n7, .n8) .grid {
   --columns: 6;
   gap: 10px;
   overflow-y: auto;
 }
-:is(.n3, .n4, .n5, .n6) .lane {
+:is(.n3, .n4, .n5, .n6, .n7, .n8) .lane {
   grid-column: span 2;
   padding: 0;
   border-radius: 10px 10px 10px 24px;
 }
 .n4 .lane,
-.n5 .lane:nth-child(n + 4) {
+.n5 .lane:nth-child(n + 4),
+.n7 .lane:nth-child(n + 4),
+.n8 .lane:nth-child(n + 7) {
   grid-column: span 3;
 }
-:is(.n3, .n4, .n5, .n6) .lane > header {
+:is(.n3, .n4, .n5, .n6, .n7, .n8) .lane > header {
   gap: 0 6px;
   min-height: 46px;
   padding: 8px 8px 4px 18px;
 }
-:is(.n3, .n4, .n5, .n6) .lane > header h2 {
+:is(.n3, .n4, .n5, .n6, .n7, .n8) .lane > header h2 {
   font-size: 16px;
 }
-:is(.n3, .n4, .n5, .n6) .flow {
+:is(.n3, .n4, .n5, .n6, .n7, .n8) .flow {
   padding: 4px 16px 0 18px;
 }
-:is(.n3, .n4, .n5, .n6) .flow::after {
+:is(.n3, .n4, .n5, .n6, .n7, .n8) .flow::after {
   flex-basis: 12px;
 }
-:is(.n3, .n4, .n5, .n6) .lane > footer {
+:is(.n3, .n4, .n5, .n6, .n7, .n8) .lane > footer {
   padding: 7px 10px 11px 14px;
 }
-:is(.n3, .n4, .n5, .n6) .strengths p {
+:is(.n3, .n4, .n5, .n6, .n7, .n8) .strengths p {
   font-size: 15px;
 }
 /* Que los dos botones quepan en una línea. */
-:is(.n3, .n5, .n6) .changes :is(.give, .primary) {
+:is(.n3, .n5, .n6, .n7, .n8) .changes :is(.give, .primary) {
   padding-inline: 8px;
 }
 .zoom {
@@ -1390,11 +1394,12 @@ progress {
 }
 
 @media (max-width: 1180px) {
-  :is(.n3, .n4, .n5, .n6) .lane {
+  :is(.n3, .n4, .n5, .n6, .n7, .n8) .lane {
     grid-column: span 3;
   }
   .n3 .lane:last-child,
-  .n5 .lane:last-child {
+  .n5 .lane:last-child,
+  .n7 .lane:last-child {
     grid-column: span 6;
   }
 }
@@ -1426,6 +1431,20 @@ progress {
   .lane.working::after {
     opacity: 0;
   }
+}
+
+:where([class^="local"]:not(.local), [class*=" local"]) {
+  --own: var(--local1);
+  --own-text: var(--local1);
+}
+.add-local { margin-top: 10px; }
+.local1 {
+  --own: var(--local1);
+  --own-text: var(--own);
+}
+.local2 {
+  --own: var(--local2);
+  --own-text: var(--own);
 }
 
 /* Ensayo de la entrega */

@@ -616,7 +616,7 @@ fn git_path(dir: &Path, which: &[&str]) -> Result<PathBuf> {
     read(git(dir).args(["rev-parse", "--path-format=absolute"]).args(which)).map(PathBuf::from)
 }
 
-fn git(dir: &Path) -> Command {
+pub(crate) fn git(dir: &Path) -> Command {
     let mut command = Command::new(tools::git());
     for (name, _) in std::env::vars_os() {
         if name.as_encoded_bytes().starts_with(b"GIT_") {
@@ -661,7 +661,7 @@ fn read(command: &mut Command) -> Result<String> {
 }
 
 /// Ejecuta un comando que devuelve archivos separados por `\0`.
-fn list(command: &mut Command) -> Result<BTreeSet<String>> {
+pub(crate) fn list(command: &mut Command) -> Result<BTreeSet<String>> {
     let output = output(command)?;
     let files = String::from_utf8_lossy(&output.stdout);
     Ok(files.split('\0').filter(|file| !file.is_empty()).map(Into::into).collect())

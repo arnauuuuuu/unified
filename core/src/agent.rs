@@ -1,6 +1,6 @@
 //! Las IA y lo que tienen en común: cómo se lanzan y qué cuentan mientras trabajan.
 //!
-//! Cada una se maneja con su programa oficial, sin modificar y con la sesión que el
+//! Las seis de terminal se manejan con su programa oficial, sin modificar y con la sesión que el
 //! usuario ya tiene iniciada. Unified nunca ve credenciales.
 
 use std::{
@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{acp, claude, codex, models::Level, process::Process};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "String", into = "String")]
 pub enum Agent {
     Claude,
     /// GPT se maneja a través de Codex, el programa oficial de OpenAI.
@@ -34,13 +34,52 @@ pub enum Agent {
     Kimi,
     /// Mistral, a través de Vibe.
     Mistral,
+    Local1,
+    Local2,
+    Local(u32),
+}
+
+impl From<Agent> for String {
+    fn from(agent: Agent) -> String {
+        agent.id()
+    }
+}
+impl TryFrom<String> for Agent {
+    type Error = String;
+    fn try_from(id: String) -> Result<Self, String> {
+        if let Some(agent) = Self::ALL.into_iter().find(|a| a.id() == id) {
+            return Ok(agent);
+        }
+        if let Some(n) = id.strip_prefix("local").and_then(|s| s.parse::<u32>().ok())
+            && n >= 3
+            && id == format!("local{n}")
+        {
+            return Ok(Self::Local(n));
+        }
+        Err(format!("IA desconocida: {id}"))
+    }
 }
 
 impl Agent {
-    pub const ALL: [Agent; 6] =
+    pub const ALL: [Agent; 8] = [
+        Agent::Claude,
+        Agent::Gpt,
+        Agent::Gemini,
+        Agent::Grok,
+        Agent::Kimi,
+        Agent::Mistral,
+        Agent::Local1,
+        Agent::Local2,
+    ];
+
+    pub fn is_local(self) -> bool {
+        matches!(self, Self::Local1 | Self::Local2 | Self::Local(_))
+    }
+
+    pub const CLI: [Agent; 6] =
         [Agent::Claude, Agent::Gpt, Agent::Gemini, Agent::Grok, Agent::Kimi, Agent::Mistral];
 
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
             Agent::Claude => "Claude",
             Agent::Gpt => "GPT",
@@ -48,7 +87,11 @@ impl Agent {
             Agent::Grok => "Grok",
             Agent::Kimi => "Kimi",
             Agent::Mistral => "Mistral",
+            Agent::Local1 => "Local1",
+            Agent::Local2 => "Local2",
+            Agent::Local(n) => return format!("Local{n}"),
         }
+        .into()
     }
 
     /// Como sale en los archivos guardados y en las respuestas en JSON.
@@ -65,13 +108,14 @@ impl Agent {
             Agent::Grok => "grok",
             Agent::Kimi => "kimi",
             Agent::Mistral => "vibe-acp",
+            Agent::Local1 | Agent::Local2 | Agent::Local(_) => "servidor local",
         }
     }
 }
 
 /// Una cosa por cada IA. En los archivos van sueltas, cada una con su nombre.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, bound(deserialize = "Each<T>: Default, T: Deserialize<'de>"))]
+#[serde(default, bound(deserialize = "Each<T>: Default, T: serde::de::DeserializeOwned + Default"))]
 pub struct Each<T> {
     pub claude: T,
     pub gpt: T,
@@ -79,10 +123,33 @@ pub struct Each<T> {
     pub grok: T,
     pub kimi: T,
     pub mistral: T,
+    pub local1: T,
+    pub local2: T,
+    #[serde(flatten, deserialize_with = "extra_locals")]
+    pub extra: std::collections::BTreeMap<Agent, T>,
+    #[serde(skip)]
+    pub(crate) empty: T,
+}
+
+// Each también se aplana dentro de ajustes y encargos. Ignora los campos ajenos.
+fn extra_locals<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
+    d: D,
+) -> Result<std::collections::BTreeMap<Agent, T>, D::Error> {
+    let fields = std::collections::BTreeMap::<String, Value>::deserialize(d)?;
+    let mut extra = std::collections::BTreeMap::new();
+    for (name, value) in fields {
+        if let Ok(agent @ Agent::Local(_)) = Agent::try_from(name) {
+            extra.insert(agent, serde_json::from_value(value).map_err(serde::de::Error::custom)?);
+        }
+    }
+    Ok(extra)
 }
 
 impl<T> Each<T> {
-    pub fn new(mut one: impl FnMut(Agent) -> T) -> Self {
+    pub fn new(mut one: impl FnMut(Agent) -> T) -> Self
+    where
+        T: Default,
+    {
         Self {
             claude: one(Agent::Claude),
             gpt: one(Agent::Gpt),
@@ -90,11 +157,18 @@ impl<T> Each<T> {
             grok: one(Agent::Grok),
             kimi: one(Agent::Kimi),
             mistral: one(Agent::Mistral),
+            local1: one(Agent::Local1),
+            local2: one(Agent::Local2),
+            extra: Default::default(),
+            empty: T::default(),
         }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (Agent, &T)> {
-        Agent::ALL.into_iter().map(|agent| (agent, &self[agent]))
+        Agent::ALL
+            .into_iter()
+            .map(|agent| (agent, &self[agent]))
+            .chain(self.extra.iter().map(|(a, v)| (*a, v)))
     }
 }
 
@@ -109,11 +183,14 @@ impl<T> Index<Agent> for Each<T> {
             Agent::Grok => &self.grok,
             Agent::Kimi => &self.kimi,
             Agent::Mistral => &self.mistral,
+            Agent::Local1 => &self.local1,
+            Agent::Local2 => &self.local2,
+            Agent::Local(_) => self.extra.get(&agent).unwrap_or(&self.empty),
         }
     }
 }
 
-impl<T> IndexMut<Agent> for Each<T> {
+impl<T: Default> IndexMut<Agent> for Each<T> {
     fn index_mut(&mut self, agent: Agent) -> &mut T {
         match agent {
             Agent::Claude => &mut self.claude,
@@ -122,6 +199,9 @@ impl<T> IndexMut<Agent> for Each<T> {
             Agent::Grok => &mut self.grok,
             Agent::Kimi => &mut self.kimi,
             Agent::Mistral => &mut self.mistral,
+            Agent::Local1 => &mut self.local1,
+            Agent::Local2 => &mut self.local2,
+            Agent::Local(_) => self.extra.entry(agent).or_default(),
         }
     }
 }
@@ -159,6 +239,7 @@ pub struct Run {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
     Session(String),
+    Preview(String),
     Message(String),
     Action(Action),
     Notice(String),
@@ -264,7 +345,7 @@ pub async fn run(
     }
 }
 
-async fn attempt(
+pub(crate) async fn attempt(
     run: &Run,
     auto: bool,
     stop: &CancellationToken,
@@ -360,9 +441,19 @@ pub(crate) fn spawn(run: &Run, args: &[impl AsRef<OsStr>], env: &[(&str, &str)])
 /// Va leyendo la salida de errores, que si se llena para al programa.
 pub(crate) fn collect(mut stderr: ChildStderr) -> JoinHandle<String> {
     tokio::spawn(async move {
-        let mut all = Vec::new();
-        let _ = stderr.read_to_end(&mut all).await;
-        String::from_utf8_lossy(&all).into_owned()
+        // Un CLI persistente puede escribir diagnósticos durante muchos turnos.
+        let mut recent = Vec::new();
+        let mut buf = [0; 8192];
+        while let Ok(n) = stderr.read(&mut buf).await {
+            if n == 0 {
+                break;
+            }
+            recent.extend_from_slice(&buf[..n]);
+            if recent.len() > 128 * 1024 {
+                recent.drain(..recent.len() - 64 * 1024);
+            }
+        }
+        String::from_utf8_lossy(&recent).into_owned()
     })
 }
 
