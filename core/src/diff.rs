@@ -47,7 +47,8 @@ pub struct Line {
 /// `git diff` normal (el contenido). Los dos listan los archivos en el mismo orden.
 pub fn parse(numstat: &str, patch: &str) -> Vec<FileDiff> {
     let files = parse_numstat(numstat);
-    let patches = split_patch(patch);
+    let mut patches = split_patch(patch);
+    join_type_changes(&mut patches);
     let aligned = files.len() == patches.len();
     files
         .into_iter()
@@ -90,12 +91,32 @@ fn split_patch(patch: &str) -> Vec<Vec<&str>> {
     for line in patch.split('\n') {
         // El contenido siempre empieza por ' ', '+' o '-': esto solo puede ser una cabecera.
         if line.starts_with("diff --git ") {
-            files.push(Vec::new());
+            files.push(vec![line]);
         } else if let Some(file) = files.last_mut() {
             file.push(line);
         }
     }
     files
+}
+
+/// Un archivo que pasa a ser un enlace, o al revés, sale una vez en los totales y dos en el
+/// contenido: borrado y vuelto a crear.
+fn join_type_changes(patches: &mut Vec<Vec<&str>>) {
+    let starts = |patch: &[&str], with: &str| {
+        patch.iter().take_while(|line| !line.starts_with("@@")).any(|line| line.starts_with(with))
+    };
+    let mut i = 0;
+    while i + 1 < patches.len() {
+        let same = patches[i].first() == patches[i + 1].first();
+        if same && starts(&patches[i], "deleted file") && starts(&patches[i + 1], "new file") {
+            let created = patches.remove(i + 1);
+            // Sin la cabecera que lo daría por borrado.
+            patches[i].retain(|line| !line.starts_with("deleted file"));
+            let content = created.into_iter().skip_while(|line| !line.starts_with("@@"));
+            patches[i].extend(content);
+        }
+        i += 1;
+    }
 }
 
 fn parse_file(mut file: FileChange, patch: &[&str]) -> FileDiff {

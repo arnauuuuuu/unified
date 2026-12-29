@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { historyOf, segments, snapshot } from "../ui/activity.js";
+import { historyOf, scaleOf, segments, snapshot } from "../ui/activity.js";
 
 const agents = ["claude", "gpt"];
 
@@ -57,4 +57,26 @@ test("Un encargo nuevo todavía no tiene actividad", () => {
   const { rows, start } = historyOf({}, agents);
   assert.equal(start, undefined);
   assert.deepEqual(snapshot(rows, 0).last, {});
+});
+
+test("Los días sin actividad no aplastan lo demás en la línea de tiempo", () => {
+  const minute = 60000;
+  const day = 24 * 60 * minute;
+  const at = (start) => Array.from({ length: 10 }, (_, i) => start + i * minute);
+  const events = [...at(0), ...at(2 * day)].map((at, id) => ({ id, at, lane: "gpt", type: "action", kind: id % 2 ? "read" : "edit" }));
+  const { rows, start, last } = historyOf(events, agents);
+  const scale = scaleOf(rows, start, last);
+  const last10 = scale.at(last) - scale.at(2 * day);
+  assert.ok(last10 / scale.length > 0.4, `los últimos diez minutos ocupan ${last10 / scale.length}`);
+  for (const time of [start, 90000, day, 2 * day + 30000, last]) assert.ok(Math.abs(scale.time(scale.at(time)) - time) < 5);
+  assert.equal(segments(rows[1].own, start, last, scale.at).length, 20);
+});
+
+test("Sin pausas largas, la línea de tiempo va al ritmo del reloj", () => {
+  const events = [0, 1000, 5000, 60000].map((at, id) => ({ id, at, lane: "gpt", type: "message" }));
+  const { rows, start, last } = historyOf(events, agents);
+  const scale = scaleOf(rows, start, last);
+  assert.equal(scale.length, 60000);
+  assert.equal(scale.at(30000), 30000);
+  assert.equal(scale.time(12345), 12345);
 });

@@ -450,3 +450,257 @@ fn no_acepta_carpetas_que_no_son_un_proyecto() {
     assert!(check_project(&scene.project.join("no-existe"), &scene.data).is_err());
     assert!(check_project(&scene.project, &scene.data).is_ok());
 }
+
+fn sh(dir: &Path, script: &str) -> String {
+    let output = Command::new("sh").arg("-c").arg(script).current_dir(dir).output().unwrap();
+    format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+}
+
+fn changed(mirror: &Mirror, copy: &Workspace) -> Vec<String> {
+    let files = mirror.diff(&copy.base, &copy.head).unwrap();
+    files.into_iter().map(|diff| diff.file.path).collect()
+}
+
+#[test]
+fn un_repositorio_dentro_del_proyecto_es_una_carpeta_mas() {
+    let scene = Scene::new();
+    for name in ["web", "api"] {
+        scene.write(&format!("{name}/main.js"), "código\n");
+        scene.write(&format!("{name}/.gitignore"), "basura/\n");
+        scene.write(&format!("{name}/basura/x"), "x\n");
+        sh(
+            &scene.project.join(name),
+            "git init -q; git add main.js; git -c user.name=t -c user.email=t@t commit -qm i",
+        );
+    }
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    assert_eq!(fs::read_to_string(copy.dir.join("web/main.js")).unwrap(), "código\n");
+    assert!(!copy.dir.join("web/basura").exists(), "cada uno ignora lo suyo");
+    write(&copy.dir, "web/index.html", "hecho\n");
+    done(mirror.apply(&mut copy).unwrap());
+    assert_eq!(scene.read("web/index.html"), "hecho\n");
+    assert!(scene.project.join("web/.git").is_dir() && scene.project.join("web/basura/x").exists());
+}
+
+#[test]
+fn si_la_ia_crea_un_repositorio_su_trabajo_llega_igual() {
+    for commit in ["true", "git add -A; git -c user.name=t -c user.email=t@t commit -qm i"] {
+        for add in ["true", "git add -A"] {
+            let scene = Scene::with_git();
+            scene.write("a.txt", "a\n");
+            scene.commit_all();
+            let mirror = scene.mirror();
+            let mut copy = scene.copy(&mirror, "claude");
+            write(&copy.dir, "app/src/main.js", "hecho\n");
+            sh(&copy.dir, &format!("cd app && git init -q && {{ {commit}; }}; cd ..; {add}"));
+            mirror.record(&mut copy).unwrap();
+            assert_eq!(changed(&mirror, &copy), ["app/src/main.js"], "{commit} / {add}");
+            done(mirror.apply(&mut copy).unwrap());
+            assert_eq!(scene.read("app/src/main.js"), "hecho\n");
+            assert!(!scene.project.join("app/.unified").exists());
+        }
+    }
+}
+
+#[test]
+fn si_la_ia_borra_o_rehace_el_git_de_su_copia_se_recupera() {
+    for script in ["rm -rf .git", "rm -rf .git; git init -q; git add -A"] {
+        let scene = Scene::with_git();
+        scene.write("a.txt", "a\n");
+        scene.commit_all();
+        let mirror = scene.mirror();
+        let mut copy = scene.copy(&mirror, "claude");
+        write(&copy.dir, "nuevo.txt", "hecho\n");
+        sh(&copy.dir, script);
+        done(mirror.apply(&mut copy).unwrap());
+        assert_eq!(scene.read("nuevo.txt"), "hecho\n");
+        mirror.discard(&mut copy).unwrap();
+    }
+}
+
+#[test]
+fn una_linea_que_parece_un_conflicto_no_lo_es() {
+    let scene = Scene::with_git();
+    scene.write("a.rst", "Hola\n");
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    write(&copy.dir, "a.rst", "License\n=======\n<<<<<<< HEAD\na\n||||||| base\n=======\nb\n>>>>>>> rama\n");
+    done(mirror.apply(&mut copy).unwrap());
+}
+
+#[test]
+fn se_puede_repetir_una_copia_que_se_quedo_a_medias() {
+    let scene = Scene::with_git();
+    scene.write("a.txt", "a\n");
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let copy = scene.copy(&mirror, "claude");
+    // Así lo deja git si lo matan mientras escribe los archivos.
+    let home = fs::read_dir(scene.data.join("espejos")).unwrap().next().unwrap().unwrap().path();
+    let apunte = fs::read_dir(home.join(".git/worktrees")).unwrap().next().unwrap().unwrap().path();
+    fs::write(apunte.join("locked"), "initializing").unwrap();
+    fs::remove_file(copy.dir.join("a.txt")).unwrap();
+    let again = scene.copy(&mirror, "claude");
+    assert_eq!(fs::read_to_string(again.dir.join("a.txt")).unwrap(), "a\n");
+}
+
+#[test]
+fn sacar_un_archivo_de_git_no_borra_el_del_usuario() {
+    let scene = Scene::with_git();
+    scene.write(".env", "CLAVE=1\n");
+    scene.write("dist/a.js", "x\n");
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    sh(&copy.dir, "git rm -q --cached .env; rm -r dist; printf '.env\\ndist/\\n' > .gitignore");
+    let (before, after) = done(mirror.apply(&mut copy).unwrap());
+    assert_eq!(scene.read(".env"), "CLAVE=1\n");
+    assert!(!scene.project.join("dist").exists(), "lo que la IA borra de verdad sí se borra");
+    done(mirror.undo(&before, &after).unwrap());
+    assert_eq!((scene.read(".env"), scene.read("dist/a.js")), ("CLAVE=1\n".into(), "x\n".into()));
+}
+
+#[test]
+fn no_se_lleva_por_delante_lo_ignorado_aunque_cambie_la_carpeta_entera() {
+    let scene = Scene::with_git();
+    scene.write(".gitignore", "*.local\n/datos\n");
+    scene.write("config/app.json", "a\n");
+    scene.commit_all();
+    scene.write("config/claves.local", "SECRETO\n");
+    scene.write("datos", "mi base de datos\n");
+    let mirror = scene.mirror();
+    for script in ["rm -r config; echo todo > config", "echo > .gitignore; mkdir datos; echo x > datos/x"] {
+        let mut copy = scene.copy(&mirror, "claude");
+        sh(&copy.dir, script);
+        let error = format!("{:#}", mirror.apply(&mut copy).unwrap_err());
+        assert!(error.contains("No se ha pasado nada"), "{error}");
+        assert_eq!(scene.read("config/claves.local"), "SECRETO\n");
+        assert_eq!(scene.read("datos"), "mi base de datos\n");
+        mirror.remove(&copy).unwrap();
+    }
+}
+
+/// Impide escribir en una carpeta mientras existe. Al administrador no se lo impide nadie.
+#[cfg(unix)]
+fn locked(dir: &Path, work: impl FnOnce()) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |mode| fs::set_permissions(dir, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o555);
+    if fs::write(dir.join("prueba"), "").is_ok() {
+        fs::remove_file(dir.join("prueba")).unwrap();
+        mode(0o755);
+        eprintln!("sin comprobar: con permisos de administrador no se puede bloquear una carpeta");
+        return;
+    }
+    work();
+    mode(0o755);
+}
+
+#[cfg(unix)]
+#[test]
+fn si_no_se_puede_escribir_todo_el_proyecto_se_queda_como_estaba() {
+    let scene = Scene::with_git();
+    for file in ["a.txt", "b/b.txt", "c.txt", "sobra.txt"] {
+        scene.write(file, "viejo\n");
+    }
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    for file in ["a.txt", "b/b.txt", "c.txt", "nuevo.txt"] {
+        write(&copy.dir, file, "nuevo\n");
+    }
+    fs::remove_file(copy.dir.join("sobra.txt")).unwrap();
+    locked(&scene.project.join("b"), || {
+        let error = format!("{:#}", mirror.apply(&mut copy).unwrap_err());
+        assert!(error.contains("se ha quedado como estaba"), "{error}");
+        for file in ["a.txt", "b/b.txt", "c.txt", "sobra.txt"] {
+            assert_eq!(scene.read(file), "viejo\n", "{file}");
+        }
+        assert!(!scene.project.join("nuevo.txt").exists());
+        assert_eq!(changed(&mirror, &copy).len(), 5, "su trabajo sigue pendiente");
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn si_la_copia_no_se_puede_poner_al_dia_lo_del_usuario_no_pasa_por_suyo() {
+    let scene = Scene::with_git();
+    scene.write("x/a.txt", "uno\n");
+    scene.write("b.txt", "uno\n");
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    write(&copy.dir, "b.txt", "de la ia\n");
+    scene.write("x/a.txt", "del usuario\n");
+    let locked_dir = copy.dir.join("x");
+    locked(&locked_dir, || assert!(mirror.sync(&mut copy).is_err()));
+    mirror.sync(&mut copy).unwrap();
+    assert_eq!(changed(&mirror, &copy), ["b.txt"]);
+    scene.write("x/a.txt", "otra vez\n");
+    locked(&locked_dir, || {
+        done(mirror.apply(&mut copy).unwrap());
+    });
+    mirror.apply(&mut copy).unwrap();
+    assert_eq!((scene.read("x/a.txt"), scene.read("b.txt")), ("otra vez\n".into(), "de la ia\n".into()));
+}
+
+#[test]
+fn una_ia_no_puede_llevarse_el_trabajo_de_otra_con_git_stash() {
+    let scene = Scene::with_git();
+    scene.write("a.txt", "a\n");
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let copy = scene.copy(&mirror, "claude");
+    write(&copy.dir, "a.txt", "a medias\n");
+    let said = sh(&copy.dir, "git stash");
+    assert!(said.contains("disabled"), "{said}");
+    assert_eq!(fs::read_to_string(copy.dir.join("a.txt")).unwrap(), "a medias\n");
+    let commit = "git -c user.name=t -c user.email=t@t commit -qam x && git switch -qc rama && echo bien";
+    assert_eq!(sh(&copy.dir, commit), "bien\n", "lo demás de git funciona");
+}
+
+#[cfg(unix)]
+#[test]
+fn en_un_proyecto_con_varios_paquetes_se_prueban_los_de_la_copia() {
+    let scene = Scene::with_git();
+    scene.write(".gitignore", ".env\nnode_modules/\n");
+    scene.write("packages/ui/index.js", "original\n");
+    scene.write("apps/web/a.js", "a\n");
+    scene.commit_all();
+    scene.write("apps/web/.env", "B=1\n");
+    scene.write("apps/web/node_modules/otro/x.js", "otro\n");
+    scene.write("node_modules/react/x.js", "react\n");
+    fs::create_dir(scene.project.join("node_modules/@m")).unwrap();
+    std::os::unix::fs::symlink("../../packages/ui", scene.project.join("node_modules/@m/ui")).unwrap();
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    write(&copy.dir, "packages/ui/index.js", "cambiado\n");
+    let read = |file: &str| fs::read_to_string(copy.dir.join(file)).unwrap();
+    assert_eq!(read("node_modules/@m/ui/index.js"), "cambiado\n");
+    assert_eq!(read("node_modules/react/x.js"), "react\n");
+    assert_eq!(
+        (read("apps/web/.env"), read("apps/web/node_modules/otro/x.js")),
+        ("B=1\n".into(), "otro\n".into())
+    );
+    mirror.record(&mut copy).unwrap();
+    assert_eq!(changed(&mirror, &copy), ["packages/ui/index.js"], "nada de eso cuenta como trabajo suyo");
+}
+
+#[cfg(unix)]
+#[test]
+fn un_archivo_que_pasa_a_ser_enlace_se_ve_y_los_demas_tambien() {
+    let scene = Scene::with_git();
+    scene.write("CLAUDE.md", "reglas\n");
+    scene.write("a.txt", "a\n");
+    scene.commit_all();
+    let mirror = scene.mirror();
+    let mut copy = scene.copy(&mirror, "claude");
+    sh(&copy.dir, "mv CLAUDE.md AGENTS.md; ln -s AGENTS.md CLAUDE.md; echo b > a.txt");
+    mirror.record(&mut copy).unwrap();
+    let files = mirror.diff(&copy.base, &copy.head).unwrap();
+    assert!(files.iter().all(|diff| !diff.truncated && diff.lines.len() >= 2), "{files:#?}");
+    let link = files.iter().find(|diff| diff.file.path == "CLAUDE.md").unwrap();
+    assert_eq!(link.file.status, Status::Modified);
+}

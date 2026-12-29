@@ -146,7 +146,8 @@ impl Gate {
     fn can_read(&self, path: &str) -> bool {
         let named = !path.starts_with('~')
             && !Path::new(path).components().any(|part| part == Component::ParentDir)
-            && self.cwd.join(path).starts_with(&self.cwd);
+            && self.cwd.join(path).starts_with(&self.cwd)
+            && !looks::escapes(&self.cwd.join(path), &self.cwd);
         named || self.inside(&self.cwd, path).is_some()
     }
 
@@ -320,6 +321,7 @@ mod tests {
             std::os::unix::fs::symlink(to, scene.copy.join(name)).unwrap();
         };
         link("../fuera", "modulos");
+        link("../fuera", "node_modules");
         link("../fuera/no-existe", "roto");
         link("src", "fuentes");
         std::fs::create_dir_all(scene.copy.join("src/una/dos")).unwrap();
@@ -338,8 +340,10 @@ mod tests {
         assert!(scene.write(Access::Work, "fuentes/c.js").is_ok());
         assert!(scene.copy.join("src/c.js").is_file());
         // Leerlo sí: `node_modules` es un enlace a la del proyecto.
-        let read = scene.gate(Access::ReadOnly).read(&json!({ "path": "modulos/a.txt" }));
+        let read = scene.gate(Access::ReadOnly).read(&json!({ "path": "node_modules/a.txt" }));
         assert_eq!(read, Ok(json!({ "content": "secreto" })));
+        // Con otro que salga, no.
+        assert!(scene.gate(Access::ReadOnly).read(&json!({ "path": "modulos/a.txt" })).is_err());
     }
 
     #[test]

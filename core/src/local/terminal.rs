@@ -9,7 +9,16 @@ use tokio::{
     sync::oneshot,
 };
 
-pub type Approval = dyn Fn(String, oneshot::Sender<bool>) + Send + Sync;
+/// Lo que quiere ejecutar un modelo local, para que el usuario lo autorice.
+pub struct Request {
+    pub agent: Agent,
+    pub folder: std::path::PathBuf,
+    pub program: std::path::PathBuf,
+    /// Los argumentos en JSON, con el programa delante.
+    pub args: String,
+}
+
+pub type Approval = dyn Fn(Request, oneshot::Sender<bool>) + Send + Sync;
 
 async fn output(mut pipe: impl AsyncRead + Unpin) -> Result<String> {
     let mut buffer = [0; 4096];
@@ -64,12 +73,12 @@ pub async fn execute(
     let (send, receive) = oneshot::channel();
     if let Some(ask) = approval {
         ask(
-            format!(
-                "{} solicita ejecutar una orden con tus permisos. Puede acceder a archivos fuera de la copia, usar la red y ejecutar código del proyecto. La salida se enviará al modelo local.\n\nCarpeta: {}\nPrograma: {}\nArgumentos (incluido el programa): {label}",
-                run.agent.name(),
-                run.cwd.display(),
-                executable.display()
-            ),
+            Request {
+                agent: run.agent,
+                folder: run.cwd.clone(),
+                program: executable.clone(),
+                args: label.clone(),
+            },
             send,
         );
     } else {

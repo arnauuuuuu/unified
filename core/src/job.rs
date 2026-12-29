@@ -182,8 +182,21 @@ pub struct Entry {
     pub reviewed: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub participants: Vec<Agent>,
+    /// En una entrega, el trabajo de cada una, para devolvérselo si se deshace.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub delivered: Vec<Delivered>,
     #[serde(flatten)]
     pub content: Content,
+}
+
+/// El trabajo de una IA en una entrega: lo que va de `base` a `head`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Delivered {
+    pub agent: Agent,
+    pub base: String,
+    pub head: String,
+    #[serde(default)]
+    pub inputs: Vec<(Agent, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -220,6 +233,9 @@ pub enum Content {
 
 /// Pone al día un encargo guardado por Unified 0.1, en el que solo podían estar Claude y GPT.
 pub fn upgrade(job: &mut Value) {
+    if !job.is_object() {
+        return; // No es un encargo: ya fallará al leerlo.
+    }
     let other = |agent: &str| if agent == "claude" { "gpt" } else { "claude" };
     let both = json!(["claude", "gpt"]);
     let add = |place: &mut Value, key: &str, value: Value| {

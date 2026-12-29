@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     time::Duration,
 };
-pub use terminal::Approval;
+pub use terminal::{Approval, Request};
 
 use anyhow::{Context, Result, anyhow, ensure};
 use reqwest::{Client, StatusCode};
