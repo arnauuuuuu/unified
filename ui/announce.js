@@ -9,7 +9,7 @@ const REST = 1200;
 
 /** Avisa cuando un encargo se queda parado: porque ha acabado, porque espera al usuario o porque ha fallado. */
 export function announce(job) {
-  const active = AGENTS.some((agent) => job[agent].status === "working");
+  const active = AGENTS.some((agent) => job[agent]?.status === "working");
   const before = working.has(job.id);
   if (active || before) working.set(job.id, active);
   if (active || !before) return;
@@ -23,11 +23,11 @@ export function announce(job) {
 
 export function outcome(job) {
   if (job.plan) return t`El reparto espera tu visto bueno.`;
-  const failed = AGENTS.filter((agent) => job[agent].status === "failed");
+  const failed = AGENTS.filter((agent) => job[agent]?.status === "failed");
   // Si lo ha parado el usuario, ya lo sabe.
   const broken = failed.filter((agent) => job[agent].failure?.kind !== "stopped");
   if (broken.length) return broken.length > 1 ? t`${names(broken)} no han podido acabar.` : t`${names(broken)} no ha podido acabar.`;
   if (failed.length || job.pipeline) return null;
-  const done = AGENTS.filter((agent) => job[agent].status === "done");
+  const done = AGENTS.filter((agent) => job[agent]?.status === "done");
   return done.length > 1 ? t`${names(done)} han terminado.` : t`${names(done)} ha terminado.`;
 }

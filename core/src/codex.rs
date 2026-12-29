@@ -46,7 +46,7 @@ pub fn args(run: &Run, schema: Option<&Path>) -> Vec<OsString> {
 /// en una terminal. Sin él aprueba o rechaza cada orden una a una, y para revisar o repartir las
 /// rechaza todas. Si el usuario no ha elegido, se usa el que no pide permisos de administrador.
 #[cfg(any(windows, test))]
-fn chooses_sandbox(config: &str) -> bool {
+pub(crate) fn chooses_sandbox(config: &str) -> bool {
     let config: toml::Table = config.parse().unwrap_or_default();
     let get = |table: &str, key: &str| config.get(table)?.get(key);
     // La segunda es como se elegía antes, y sigue valiendo.
@@ -56,7 +56,7 @@ fn chooses_sandbox(config: &str) -> bool {
 
 /// La configuración del usuario para Codex. No tiene credenciales: van en otro archivo.
 #[cfg(windows)]
-fn user_config() -> String {
+pub(crate) fn user_config() -> String {
     let home = std::env::var_os("CODEX_HOME").map(PathBuf::from);
     let home = home.or_else(|| Some(dirs::home_dir()?.join(".codex")));
     home.and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok()).unwrap_or_default()
@@ -79,7 +79,7 @@ impl Events {
         }
     }
 
-    fn item(&mut self, item: &Value) -> Vec<Update> {
+    pub(crate) fn item(&mut self, item: &Value) -> Vec<Update> {
         let text = |key: &str| item[key].as_str().unwrap_or_default();
         let kind_and_label = match item["type"].as_str() {
             Some("agent_message") => {

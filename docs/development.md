@@ -22,6 +22,12 @@ cargo run --release
 
 The default workspace member is [`app/`](../app/). Tauri loads [`ui/`](../ui/) directly. A normal build does not require installing JavaScript packages.
 
+## Measuring response time
+
+Launch Unified with `UNIFIED_TIMINGS=1` to log cumulative time to prepare a copy, receive the first action or visible text, and finish the response. These measurements exclude the optional planning advisor and final integration. Compare cold and warm turns separately.
+
+Claude Code 2.1+ and Codex 0.172+ can reuse interactive processes after text-only turns. The pool holds two idle processes for up to two minutes, scoped to the task, agent, session, executable, path, working directory and model settings. Planning and review run separately. Restart Unified before switching CLI accounts.
+
 ## Run tests
 
 | Command | Coverage |

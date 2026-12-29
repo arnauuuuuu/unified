@@ -8,9 +8,28 @@ case $(basename "$0") in
     vibe-acp) me=mistral ;;
     *) me=$(basename "$0") ;;
 esac
+if [ -e "$here/interactivo" ]; then
+    case "$me $*" in
+        "claude --version") echo 2.1.355; exit ;;
+        "gpt --version") echo 0.180.0; exit ;;
+        "claude "*--safe-mode*) ;;
+        "claude "*--input-format*)
+            echo start >> "$here/claude.starts"
+            while IFS= read -r line; do
+                case "$line" in
+                    *'"initialize"'*) echo '{"type":"control_response","response":{"request_id":"1","response":{}}}'; continue ;;
+                esac
+                echo '{"type":"system","subtype":"init","session_id":"uno","permissionMode":"auto"}'
+                echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Ho"}}}'
+                echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Hola"}]}}'
+                echo '{"type":"result","result":"Hola"}'
+            done
+            exit ;;
+    esac
+fi
 echo "$*" >> "$here/$me.llamadas"
 case "$*" in
-    --version) echo "1.0.0"; exit ;;
+    --version) [ "$me" = gpt ] && echo 0.150.0 || echo 1.0.0; exit ;;
     "auth status --json") echo '{"loggedIn": true}'; exit ;;
     "login status" | "provider list") exit ;;
     models) echo "You are not authenticated."; exit ;;
@@ -69,6 +88,19 @@ case "$me $*" in
         niveles='[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]'
         while IFS= read -r line; do
             case "$line" in
+                *'"initialize"'*) answer='{"userAgent":"codex"}' ;;
+                *'"thread/start"'*|*'"thread/resume"'*)
+                    echo start >> "$here/gpt.starts"
+                    answer='{"thread":{"id":"dos"},"sandbox":{"type":"workspaceWrite"},"approvalsReviewer":"auto_review"}' ;;
+                *'"turn/start"'*)
+                    echo turn >> "$here/gpt.turns"
+                    [ -e "$here/corte" ] && exit 1
+                    echo '{"id":"work","result":{"turn":{"id":"turn"}}}'
+                    echo '{"method":"item/agentMessage/delta","params":{"threadId":"otro","turnId":"turn","delta":"Otra sesión"}}'
+                    echo '{"method":"item/agentMessage/delta","params":{"threadId":"dos","turnId":"turn","delta":"Ho"}}'
+                    echo '{"method":"item/completed","params":{"threadId":"dos","turnId":"turn","item":{"type":"agentMessage","id":"a","text":"Hola"}}}'
+                    echo '{"method":"turn/completed","params":{"threadId":"dos","turn":{"id":"turn","status":"completed"}}}'
+                    continue ;;
                 *'"config/read"'*) answer='{"config":{"model":null,"model_reasoning_effort":null}}' ;;
                 *'"model/list"'*) answer="{\"data\":[{\"model\":\"gpt-6\",\"displayName\":\"GPT-6\",\"isDefault\":true,\"defaultReasoningEffort\":\"low\",\"supportedReasoningEfforts\":$niveles}]}" ;;
                 *'"initialized"'*) continue ;;

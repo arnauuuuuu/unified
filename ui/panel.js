@@ -110,6 +110,7 @@ export function Header({ project, info, view, switchView, zoom, open }) {
 }
 
 const marks = {
+  local: html`<path fill="none" stroke="currentColor" stroke-width="2" d="M3 4h18v13H3zM12 17v4M7 21h10M6 8l3 3-3 3m6 0h5"/>`,
   claude: Array.from(
     { length: 12 },
     (_, k) => html`<path d="M12 2v7" stroke="currentColor" stroke-width="2.5" transform=${`rotate(${k * 30} 12 12)`}/>`,
@@ -162,7 +163,7 @@ function MapView({ rows, info, tools, project, last, past, animate, focus, model
   const left = Math.ceil(rows.length / 2);
   const nodes = rows.map(({ agent }, i) => {
     const x = i < left ? 18 : 82;
-    const y = 50 + ((i % left) - ((i < left ? left : rows.length - left) - 1) / 2) * 32;
+    const y = 50 + ((i % left) - ((i < left ? left : rows.length - left) - 1) / 2) * Math.min(32, 100 / left);
     const lane = info?.[agent];
     const event = last[agent];
     const working = lane?.status === "working";
@@ -182,7 +183,7 @@ function MapView({ rows, info, tools, project, last, past, animate, focus, model
       state;
     return { agent, x, y, state, sub, moving: !past && working, attention: !past && (missing || lane?.status === "failed") };
   });
-  return html`<div class=${`panel map ${animate ? "" : "stopped"}`}>
+  return html`<div class=${`panel map ${animate ? "" : "stopped"}`} style=${left > 3 ? { minHeight: left * 86 + "px" } : {}}>
     <svg class="links" viewBox="0 0 1000 300" preserveAspectRatio="none" stroke-linecap="round" fill="none" aria-hidden="true">
       ${nodes.map(({ agent, x, y, moving, attention }, i) => {
         const d = `M${x * 10} ${y * 3} C${x < 50 ? 490 : 510} ${y * 3} ${x < 50 ? 345 : 655} 150 500 150`;
@@ -201,7 +202,7 @@ function MapView({ rows, info, tools, project, last, past, animate, focus, model
       ({ agent, x, y, state, sub, attention }) => html`<button class=${`person node ${agent}`}
       title=${t`${NAME[agent]} · ${state} · ${sub} — Abrir conversación actual`}
       style=${{ left: x + "%", top: y + "%" }} onClick=${() => focus(agent)}>
-      <span class="badge"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${marks[agent]}</svg></span>
+      <span class="badge"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${marks[agent] ?? marks.local}</svg></span>
       <span class="identity"><span class="agentname">${NAME[agent]}</span>
         ${sub !== state && html`<span class="what">${sub}</span>`}</span>
       <span class=${attention ? "state ask" : "state"}>${state}</span>
@@ -261,7 +262,7 @@ export function Dashboard({ agents, info, entries, project, tools, models, focus
   const key = agents.join(" ");
   const history = useMemo(() => historyOf(entries, agents), [entries, key]);
   const { rows, start, last } = history;
-  const active = agents.filter((a) => info?.[a].status === "working").length;
+  const active = agents.filter((a) => info?.[a]?.status === "working").length;
   const [now, setNow] = useState(Date.now);
   const [cursor, setCursor] = useState(null);
   const [playing, setPlaying] = useState(false);

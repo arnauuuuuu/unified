@@ -17,6 +17,15 @@ Elige el idioma en Ajustes → Apariencia. Si estás en otra ventana, Unified te
 - Se maneja mejor con el teclado, y los errores se ven también dentro de los diálogos.
 - Las IA que solo tienen que mirar tienen menos formas de tocar algo.
 
+## 0.7.0
+
+### Modelos locales y respuestas progresivas
+
+- En Ajustes → Tus IA puedes añadir modelos de Ollama, LM Studio y servidores compatibles. Trabajan en su propia copia y piden permiso para cada comando.
+- El panel muestra los modelos locales junto a las seis IA de terminal. Puedes combinar sus cambios en un ensayo antes de aplicarlos.
+- Puedes enviar encargos mientras se comprueban las versiones y sesiones. Las respuestas aparecen por fragmentos cuando el programa lo permite.
+- Claude y GPT pueden reutilizar el proceso en conversaciones de texto. Unified lo cierra al usar herramientas o tras dos minutos sin actividad.
+
 ## 0.6.0
 
 ### Prueba los cambios antes de pasarlos a tu proyecto

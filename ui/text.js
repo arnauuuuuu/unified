@@ -1,10 +1,19 @@
 // Textos que dependen de los datos.
 import { LOCALE, t } from "./i18n.js";
 
-export const NAME = { claude: "Claude", gpt: "GPT", gemini: "Gemini", grok: "Grok", kimi: "Kimi", mistral: "Mistral" };
+export const NAME = { claude: "Claude", gpt: "GPT", gemini: "Gemini", grok: "Grok", kimi: "Kimi", mistral: "Mistral", local1: "Local 1", local2: "Local 2" };
 export const AGENTS = Object.keys(NAME);
+export function registerLocals(source) {
+  for (const key of Object.keys(source ?? {})) {
+    if (!/^local[1-9]\d*$/.test(key) || NAME[key]) continue;
+    NAME[key] = "Local " + key.slice(5);
+    SETUP[key] = SETUP.local1;
+    AGENTS.push(key);
+  }
+}
+export const EMPTY_LANE = { status: "idle", changes: [], since: 0 };
 
-const NUMBER = [t`ninguna`, t`una`, t`dos`, t`tres`, t`cuatro`, t`cinco`, t`seis`];
+const NUMBER = [t`ninguna`, t`una`, t`dos`, t`tres`, t`cuatro`, t`cinco`, t`seis`, t`siete`, t`ocho`];
 export const number = (n) => NUMBER[n] ?? String(n);
 
 const list = new Intl.ListFormat(LOCALE);
@@ -36,7 +45,7 @@ export function clock(ms) {
 
 /** Qué está haciendo una IA en un encargo, en dos o tres palabras. */
 export function statusText(info, agent) {
-  const lane = info[agent];
+  const lane = info[agent] ?? EMPTY_LANE;
   const stage = info.pipeline?.tasks.find((task) => task.agent === agent)?.stage;
   if (stage > info.pipeline?.current) return stage === 7 ? t`Espera la revisión final` : t`Espera la etapa ${stage}`;
   if (lane.status === "working") {
@@ -60,7 +69,7 @@ export function statusText(info, agent) {
 
 /** Lo que conviene saber de un encargo sin abrirlo. */
 export function jobState(job) {
-  const some = (test) => AGENTS.some((agent) => test(job[agent]));
+  const some = (test) => AGENTS.some((agent) => test(job[agent] ?? EMPTY_LANE));
   if (some((lane) => lane.status === "working")) return t`Trabajando`;
   if (job.plan) return t`Espera tu visto bueno`;
   if (some((lane) => lane.changes.length)) return t`Hay cambios sin pasar`;
@@ -69,7 +78,7 @@ export function jobState(job) {
 }
 
 const doingNow = (info, type) =>
-  AGENTS.filter((agent) => info[agent].status === "working" && info[agent].order?.type === type);
+  AGENTS.filter((agent) => info[agent]?.status === "working" && info[agent].order?.type === type);
 
 /** Lo que se le ha pedido a quien está preparando el reparto, si hay alguien. */
 const planner = (info) => info[doingNow(info, "plan")[0]]?.order;
@@ -78,7 +87,7 @@ const planner = (info) => info[doingNow(info, "plan")[0]]?.order;
 export const reviewers = (info, agent) =>
   doingNow(info, "review").filter((reviewer) => info[reviewer].order.author === agent);
 
-export const isWorking = (info, agent) => info[agent].status === "working";
+export const isWorking = (info, agent) => info[agent]?.status === "working";
 export const isLocked = (info, agent) => isWorking(info, agent) || reviewers(info, agent).length > 0;
 
 /** Con una o dos en Ajustes, el usuario no elige carriles: se ven siempre. */
@@ -88,7 +97,7 @@ export const isMany = (team) => team.length > 2;
 export function involved(info) {
   const waiting = info.pipeline?.tasks.map((t) => t.agent) ?? info.plan?.team ?? planner(info)?.team ?? [];
   return AGENTS.filter((agent) => {
-    const { status, order, report, changes } = info[agent];
+    const { status, order, report, changes } = info[agent] ?? EMPTY_LANE;
     // Quien solo ha hecho el reparto no cuenta.
     const planned = order?.type === "plan" && status === "done";
     return waiting.includes(agent) || report || changes.length || (order && !planned);
@@ -99,7 +108,7 @@ export function involved(info) {
 export function lanesOf(info, team) {
   const own = involved(info);
   if (!isMany(team)) return AGENTS.filter((agent) => own.includes(agent) || team.includes(agent));
-  return own.length ? own : AGENTS.filter((agent) => info[agent].status !== "idle");
+  return own.length ? own : AGENTS.filter((agent) => (info[agent] ?? EMPTY_LANE).status !== "idle");
 }
 
 const DOING = {
@@ -168,6 +177,8 @@ const BROWSER = t`Se abre el navegador: entra con tu cuenta y acepta.`;
 
 /** Cómo se instala cada programa y qué pregunta al entrar, según su documentación y él mismo. */
 export const SETUP = {
+  local1: { program: t`servidor local` },
+  local2: { program: t`servidor local` },
   claude: {
     program: "Claude Code",
     install: windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash",

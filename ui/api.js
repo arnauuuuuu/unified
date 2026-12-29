@@ -5,9 +5,21 @@ const on = (name) => (handler) => window.__TAURI__.event.listen(name, (event) =>
 export const onEngine = on("engine");
 export const onUpdate = on("update");
 
+// Los selectores abiertos a la vez comparten la consulta al mismo servidor.
+const pendingModels = new Map();
+function localModels(url) {
+  const key = url || null;
+  if (!pendingModels.has(key)) {
+    const request = invoke("local_models", { url: key }).finally(() => pendingModels.delete(key));
+    pendingModels.set(key, request);
+  }
+  return pendingModels.get(key);
+}
+
 export const api = {
   start: () => invoke("start"),
   speak: (language) => invoke("speak", { language }),
+  locateTools: () => invoke("locate_tools"),
   detectTools: () => invoke("detect_tools"),
   askModels: () => invoke("ask_models"),
   saveSettings: (settings) => invoke("save_settings", { settings }),
@@ -16,7 +28,7 @@ export const api = {
   rename: (id, title) => invoke("rename", { id, title }),
   notify: (title, body, show) => invoke("notify", { title, body, show }),
   job: (id) => invoke("job", { id }),
-  localModels: (url) => invoke("local_models", { url }),
+  localModels,
   send: (project, job, agents, split, text) => invoke("send", { project, job, agents, split, text }),
   startPlan: (id, tasks) => invoke("start_plan", { id, tasks }),
   useAll: (id) => invoke("use_all", { id }),

@@ -86,12 +86,15 @@ struct Inner {
     writing: AtomicUsize,
     /// Lo que no ha ido bien al abrir, para contárselo al usuario.
     warnings: Vec<String>,
+    live: crate::live::Pool,
+    approval: std::sync::OnceLock<Box<local::Approval>>,
 }
 
 #[derive(Default)]
 struct State {
     settings: Settings,
     tools: Tools,
+    initial_path: Option<std::ffi::OsString>,
     models: Each<Option<Known>>,
     /// A quién se le están preguntando sus modelos, y desde qué carpeta.
     asking: HashMap<Agent, PathBuf>,
@@ -127,11 +130,17 @@ impl Engine {
                 projects: Mutex::default(),
                 writing: AtomicUsize::new(0),
                 warnings,
+                live: Default::default(),
+                approval: Default::default(),
             }),
         })
     }
 
     // --- Consultas -------------------------------------------------------------------
+
+    pub fn set_command_approval(&self, approve: Box<local::Approval>) {
+        let _ = self.inner.approval.set(approve);
+    }
 
     pub fn settings(&self) -> Settings {
         self.state().settings.clone()
@@ -218,14 +227,42 @@ impl Engine {
     pub fn save_settings(&self, mut settings: Settings) -> Result<()> {
         settings.team = in_order(&settings.team);
         ensure!(!settings.team.is_empty(), "Deja puesta al menos una IA.");
+        for agent in settings.team.iter().filter(|a| a.is_local()) {
+            let config = &settings.agents[*agent];
+            local::worker_url(config.endpoint.as_deref().context("Elige un servidor local.")?)?;
+            ensure!(config.model.as_ref().is_some_and(|m| !m.trim().is_empty()), "Elige un modelo local.");
+        }
         settings.save(&self.inner.data.join("ajustes.json"))?;
-        self.state().settings = settings;
+        let mut state = self.state();
+        if settings.agents != state.settings.agents || settings.team != state.settings.team {
+            self.inner.live.clear();
+        }
+        state.settings = settings;
         Ok(())
+    }
+
+    /// Permite enviar mientras se comprueban versiones y sesiones.
+    pub async fn locate_tools(&self) -> Tools {
+        let mut tools = Tools::locate(&self.settings()).await;
+        let mut state = self.state();
+        // La detección completa sustituye esta pista en cuanto termina.
+        for agent in [Agent::Claude, Agent::Gpt] {
+            tools.agents[agent].version =
+                state.models[agent].as_ref().and_then(|known| known.version.clone());
+        }
+        state.initial_path = Some(tools.path.clone());
+        state.tools = tools.clone();
+        tools
     }
 
     /// Vuelve a mirar qué programas hay instalados y con sesión.
     pub async fn detect_tools(&self) -> Tools {
-        let mut tools = Tools::detect(&self.settings()).await;
+        let initial_path = self.state().initial_path.take();
+        let settings = self.settings();
+        let mut tools = match initial_path {
+            Some(path) => Tools::inspect(&settings, path).await,
+            None => Tools::detect(&settings).await,
+        };
         let mut state = self.state();
         for agent in state.settings.team.clone() {
             let (tool, before) = (&mut tools.agents[agent], &state.tools.agents[agent]);
@@ -697,6 +734,7 @@ impl Engine {
             !state.checks.contains_key(id) && !state.running.keys().any(|(job, _)| job == id)
         })
         .await;
+        self.inner.live.remove(id);
         let info = self.job(id)?.info;
         let workspaces: Vec<Workspace> =
             info.lanes.iter().filter_map(|(_, lane)| lane.workspace.clone()).collect();
@@ -754,7 +792,8 @@ impl Engine {
             .map(|job| job.info.id.clone())
             .collect();
         for id in &ids {
-            state.check_idle(id, &Agent::ALL)?;
+            let agents: Vec<Agent> = state.job(id)?.info.lanes.iter().map(|(agent, _)| agent).collect();
+            state.check_idle(id, &agents)?;
         }
         let copies: Vec<Workspace> = ids
             .iter()
@@ -791,6 +830,7 @@ impl Engine {
         for _ in 0..10 {
             self.wait_until_idle(|_| !self.writing()).await;
         }
+        self.inner.live.clear();
     }
 
     async fn wait_until_idle(&self, idle: impl Fn(&State) -> bool) {
@@ -821,7 +861,7 @@ impl Engine {
         tasks: Vec<Task>,
         current: u8,
     ) -> Result<()> {
-        for agent in Agent::ALL {
+        for agent in tasks.iter().map(|t| t.agent).collect::<std::collections::BTreeSet<_>>() {
             if !tasks.iter().any(|t| t.agent == agent && t.stage == current) {
                 continue;
             }
@@ -849,6 +889,7 @@ impl Engine {
     /// Apunta que `agent` está trabajando y lo pone a ello en segundo plano.
     fn start(&self, state: &mut State, id: &str, agent: Agent, order: Order) -> Result<()> {
         let chosen = &state.settings.agents[agent];
+        let endpoint = chosen.endpoint.clone();
         let (model, effort) = (chosen.model.clone(), chosen.effort.clone());
         let lane = &mut state.job_mut(id)?.info.lanes[agent];
         (lane.model, lane.effort) = (model, effort);
@@ -863,7 +904,8 @@ impl Engine {
 
         let (engine, id) = (self.clone(), id.to_owned());
         tokio::spawn(async move {
-            let turn = tokio::spawn(engine.clone().turn(id.clone(), agent, order.clone(), stop));
+            let turn = engine.clone().turn(id.clone(), agent, order.clone(), stop, endpoint);
+            let turn = tokio::spawn(turn);
             if let Err(e) = turn.await {
                 // Un fallo de Unified no puede dejarla «trabajando» para siempre.
                 eprintln!("unified: el turno de {} se ha roto: {e}", agent.name());
@@ -881,7 +923,14 @@ impl Engine {
         Ok(())
     }
 
-    async fn turn(self, id: String, agent: Agent, order: Order, stop: CancellationToken) {
+    async fn turn(
+        self,
+        id: String,
+        agent: Agent,
+        order: Order,
+        stop: CancellationToken,
+        endpoint: Option<String>,
+    ) {
         if let Some(plan) = self.advise(&id, agent, &order, &stop).await {
             let mut state = self.state();
             state.running.remove(&(id.clone(), agent));
@@ -892,7 +941,7 @@ impl Engine {
             }
             return;
         }
-        let result = self.work(&id, agent, &order, &stop).await;
+        let result = self.work(&id, agent, &order, &stop, endpoint.as_deref()).await;
         self.finish(&id, agent, order, result).await;
     }
 
@@ -957,22 +1006,51 @@ impl Engine {
         agent: Agent,
         order: &Order,
         stop: &CancellationToken,
+        endpoint: Option<&str>,
     ) -> Result<Finished, Failure> {
         if stop.is_cancelled() {
             return Err(Failure::stopped());
         }
         let other_failure = |e: anyhow::Error| Failure::new(FailureKind::Other, format!("{e:#}"));
+        let trace = std::env::var_os("UNIFIED_TIMINGS").is_some();
+        let started = std::time::Instant::now();
         let (cwd, conflicts, _temporary) = self.prepare(id, agent, order).await.map_err(other_failure)?;
         let mut log = RunLog {
             reviewing: matches!(order, Order::Review { .. }) || order.final_review(),
             ..RunLog::default()
         };
-        // Por si el usuario ha cambiado de modelo en su programa desde la última vez.
-        self.ask(agent);
         loop {
             let (run, heard) = self.brief(id, agent, order, &cwd, &conflicts).map_err(other_failure)?;
-            let result =
-                agent::run(&run, stop, &mut |update| self.on_update(id, agent, &mut log, update)).await;
+            let prepared = started.elapsed();
+            let mut first = None;
+            let mut report = |update| {
+                if matches!(update, Update::Preview(_) | Update::Message(_) | Update::Action(_)) {
+                    first.get_or_insert_with(|| started.elapsed());
+                }
+                self.on_update(id, agent, &mut log, update)
+            };
+            let result = if agent.is_local() {
+                let endpoint = endpoint.context("Falta el servidor local").map_err(other_failure)?;
+                tokio::select! {
+                    biased;
+                    _ = stop.cancelled()=>Err(Failure::stopped()),
+                    answer=local::work(&run,endpoint,self.inner.approval.get().map(Box::as_ref),&mut report)=>answer.map_err(other_failure),
+                }
+            } else {
+                let version = self.state().tools.agents[agent].version.clone();
+                if crate::live::supported(&run, version.as_deref()) {
+                    let models = models_in(&self.state().models[agent]);
+                    self.inner.live.run(id, &run, &models, stop, &mut report).await
+                } else {
+                    agent::run(&run, stop, &mut report).await
+                }
+            };
+            if trace {
+                eprintln!(
+                    "unified {agent:?}: preparación {prepared:?}, primera actividad {first:?}, total {:?}",
+                    started.elapsed()
+                );
+            }
             let mut state = self.state();
             let Ok(job) = state.job_mut(id) else { return result };
             let lane = &mut job.info.lanes[agent];
@@ -1015,7 +1093,7 @@ impl Engine {
             }
         }
         let context = Context {
-            first: lane.session.is_none(),
+            first: !agent.is_local() && lane.session.is_none(),
             discarded: lane.discarded && !reviewing,
             news,
             conflicts: conflicts.to_vec(),
@@ -1024,12 +1102,34 @@ impl Engine {
         let session = lane.session.clone().filter(|_| !reviewing);
         let models = models_in(&state.models[agent]);
         let (model, effort) = models.pick(lane.model.as_deref(), lane.effort.as_deref(), session.is_some());
+        let mut prompt = prompts::compose(order, &context, &state.settings);
+        if agent.is_local() && !reviewing {
+            let history = job
+                .entries
+                .iter()
+                .rev()
+                .filter_map(|entry| match &entry.content {
+                    Content::Request { text, to } if to.contains(&agent) => Some(("usuario", text)),
+                    Content::Message { text } if entry.lane == Some(agent) => Some(("asistente", text)),
+                    _ => None,
+                })
+                .skip_while(|(role, _)| *role == "usuario")
+                .take(6)
+                .map(|(role, text)| format!("{role}: {}", text.chars().take(1000).collect::<String>()))
+                .collect::<Vec<_>>();
+            if !history.is_empty() {
+                prompt = format!(
+                    "Conversación reciente:\n{}\nPetición actual:\n{prompt}",
+                    history.into_iter().rev().collect::<Vec<_>>().join("\n")
+                );
+            }
+        }
         let run = Run {
             agent,
             program: tool.program.clone().unwrap_or_else(|| agent.program().into()),
             path: state.tools.path.clone(),
             cwd: cwd.to_owned(),
-            prompt: prompts::compose(order, &context, &state.settings),
+            prompt,
             access: if order.edits() { Access::Work } else { Access::ReadOnly },
             session,
             model,
@@ -1106,6 +1206,7 @@ impl Engine {
             Update::Session(session) => {
                 if !log.reviewing
                     && let Ok(job) = state.job_mut(id)
+                    && job.info.lanes[agent].session.as_ref() != Some(&session)
                 {
                     job.info.lanes[agent].session = Some(session);
                     self.save(job);
@@ -1119,7 +1220,25 @@ impl Engine {
                 }
                 return;
             }
-            Update::Message(text) => (None, Content::Message { text }),
+            Update::Preview(text) => {
+                let content = Content::Message { text };
+                if let Some(entry) = log.preview {
+                    let _ = self.replace(&mut state, id, entry, content);
+                } else {
+                    log.preview = self.push(&mut state, id, Some(agent), content).ok();
+                }
+                return;
+            }
+            Update::Message(text) => {
+                if let Some(entry) = log.preview.take() {
+                    let _ = self.replace(&mut state, id, entry, Content::Message { text });
+                    if let Ok(job) = state.job(id) {
+                        self.save(job);
+                    }
+                    return;
+                }
+                (None, Content::Message { text })
+            }
             Update::Notice(text) => (None, Content::Notice { text }),
             Update::Retrying(text) => (Some("retry".to_owned()), Content::Notice { text }),
             Update::Action(action) => {
@@ -1292,6 +1411,9 @@ impl Engine {
         let lane = job.entries.iter().find(|e| e.id == entry).and_then(|e| e.lane);
         let reviewed = job.reviewed(lane, &content);
         let found = job.entries.iter_mut().find(|e| e.id == entry).context("entrada perdida")?;
+        if found.content == content && found.reviewed == reviewed {
+            return Ok(entry);
+        }
         found.reviewed = reviewed;
         found.content = content;
         self.emit(Event::Entry { job_id: id.into(), entry: found.clone() });
@@ -1381,6 +1503,7 @@ impl Drop for Writing {
 #[derive(Default)]
 struct RunLog {
     reviewing: bool,
+    preview: Option<u64>,
     entries: HashMap<String, u64>,
 }
 
@@ -1418,6 +1541,15 @@ impl State {
             return Err(anyhow!("{problem}"));
         }
         for agent in agents {
+            if agent.is_local() {
+                let chosen = &self.settings.agents[*agent];
+                ensure!(
+                    chosen.model.is_some() && chosen.endpoint.is_some(),
+                    "Elige el modelo de {} en Ajustes.",
+                    agent.name()
+                );
+                continue;
+            }
             let found = self.tools.agents[*agent].program.is_some();
             ensure!(found, "Falta instalar el programa de {} (`{}`).", agent.name(), agent.program());
         }
@@ -1547,7 +1679,7 @@ impl Job {
 
 /// Sin repetir y siempre en el mismo orden.
 fn in_order(agents: &[Agent]) -> Vec<Agent> {
-    Agent::ALL.into_iter().filter(|agent| agents.contains(agent)).collect()
+    agents.iter().copied().collect::<std::collections::BTreeSet<_>>().into_iter().collect()
 }
 
 fn read_plan(finished: &Finished, request: &str, team: &[Agent]) -> Option<Plan> {
@@ -1624,7 +1756,7 @@ fn load_jobs(data: &Path, settings: &Settings) -> (HashMap<String, Job>, Vec<Str
             if let Err(e) = delivery::recover(&mut job, &dir.path(), data, settings) {
                 eprintln!("unified: no se pudo comprobar la última entrega: {e:#}");
             }
-            for agent in Agent::ALL {
+            for agent in job.info.lanes.iter().map(|(a, _)| a).collect::<Vec<_>>() {
                 for id in job.unfinished(agent) {
                     if let Some(Content::Action(action)) =
                         job.entries.iter_mut().find(|e| e.id == id).map(|e| &mut e.content)

@@ -76,6 +76,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             start,
             speak,
+            locate_tools,
             detect_tools,
             ask_models,
             local_models,
@@ -179,11 +180,38 @@ fn open_engine(app: AppHandle) -> Result<Engine> {
         Some(dir) => PathBuf::from(dir),
         None => dirs::home_dir().context("No encuentro tu carpeta personal.")?.join(".unified"),
     };
-    Engine::open(data, move |event| {
+    let dialogs = app.clone();
+    let engine = Engine::open(data, move |event| {
         // Nada de preguntar aquí a la ventana: puede estar esperando al motor, que no contesta
         // hasta que esto vuelve, y se quedarían los dos parados.
         let _ = app.emit("engine", to_view(&event));
-    })
+    })?;
+    engine.set_command_approval(Box::new(move |request, reply| {
+        let (agent, folder) = (request.agent.name(), request.folder.display());
+        let (program, args) = (request.program.display(), &request.args);
+        let message = if ENGLISH.load(Ordering::Relaxed) {
+            format!(
+                "{agent} wants to run a command with your permissions. It can access files outside the copy, use the network and run code from the project. Its output will be sent to the local model.\n\nFolder: {folder}\nProgram: {program}\nArguments (including the program): {args}"
+            )
+        } else {
+            format!(
+                "{agent} solicita ejecutar una orden con tus permisos. Puede acceder a archivos fuera de la copia, usar la red y ejecutar código del proyecto. La salida se enviará al modelo local.\n\nCarpeta: {folder}\nPrograma: {program}\nArgumentos (incluido el programa): {args}"
+            )
+        };
+        dialogs
+            .dialog()
+            .message(message)
+            .title(tr("¿Permitir este comando una vez?", "Allow this command once?"))
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                tr("Ejecutar una vez", "Run once").into(),
+                tr("Denegar", "Deny").into(),
+            ))
+            .show(move |allowed| {
+                let _ = reply.send(allowed);
+            });
+    }));
+    Ok(engine)
 }
 
 /// Trae la ventana delante, aunque esté minimizada.
@@ -332,6 +360,11 @@ async fn speak(app: AppHandle, language: String) -> Answer<()> {
     }
     let _ = app;
     Ok(())
+}
+
+#[tauri::command]
+async fn locate_tools(engine: State<'_, Engine>) -> Answer<Tools> {
+    Ok(engine.locate_tools().await)
 }
 
 #[tauri::command]

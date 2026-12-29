@@ -4,7 +4,7 @@ import { say, t } from "./i18n.js";
 import { Icon } from "./icons.js";
 import { Appearance } from "./panel.js";
 import { Model } from "./model.js";
-import { AGENTS, NAME, SETUP, plural } from "./text.js";
+import { AGENTS, NAME, registerLocals, SETUP, plural } from "./text.js";
 
 /** El aviso que haya. Un diálogo tapa lo de fuera, así que mientras está abierto lo enseña él. */
 export const Notice = createContext(null);
@@ -137,14 +137,22 @@ export function Settings({ settings, tools, models, about, onSave, onClose, appe
   const [visual, setVisual] = useState(appearance);
   const [draft, setDraft] = useState(() => ({
     ...settings,
-    ...Object.fromEntries(AGENTS.map((agent) => [agent, { ...settings[agent], strengths: say(settings[agent].strengths) }])),
+    ...Object.fromEntries(AGENTS.filter((agent) => settings[agent]).map((agent) => [agent, { ...settings[agent], strengths: say(settings[agent].strengths) }])),
   }));
   const [lists, setLists] = useState({ copy: settings.copy.join("\n"), link: settings.link.join("\n") });
   const set = (patch) => setDraft((old) => ({ ...old, ...patch }));
   const setAgent = (agent, patch) => setDraft((old) => ({ ...old, [agent]: { ...old[agent], ...patch } }));
   const { team } = draft;
+  registerLocals(draft);
+  const available = AGENTS.filter((key) => !key.startsWith("local") || key === "local1" || key === "local2" || draft[key]);
+  const addLocal = () => {
+    let n = 3;
+    while (draft["local" + n]) n++;
+    const key = "local" + n;
+    set({ [key]: { strengths: t`Leer y editar texto y ejecutar pruebas con permiso.`, model: null, endpoint: null }, team: [...team, key] });
+  };
   const toggle = (agent) =>
-    set({ team: AGENTS.filter((other) => (other === agent ? !team.includes(agent) : team.includes(other))) });
+    set({ team: available.filter((other) => (other === agent ? !team.includes(agent) : team.includes(other))) });
   const submit = async (event) => {
     event.preventDefault();
     if (await onSave({ ...draft, copy: toLines(lists.copy), link: toLines(lists.link) }, visual)) onClose();
@@ -157,18 +165,20 @@ export function Settings({ settings, tools, models, about, onSave, onClose, appe
         ${t`Se le da mejor`}
         <textarea rows="4" value=${draft[agent].strengths} onInput=${(e) => setAgent(agent, { strengths: e.target.value })} />
       </label>
-      ${models[agent]?.list.length
+      ${agent.startsWith("local")
+        ? html`<${Worker} chosen=${draft[agent]} change=${(patch) => setAgent(agent, patch)} />`
+        : models[agent]?.list.length
         ? html`<${Model} ...${{ agent, models: models[agent] }} chosen=${draft[agent]} onChange=${(change) => setAgent(agent, change)} />`
         : html`<label>
             ${t`Modelo`}
             <input value=${draft[agent].model ?? ""} placeholder=${t`El que tengas puesto en ${SETUP[agent].program}`} spellcheck="false"
               onInput=${(e) => setAgent(agent, { model: e.target.value.trim() || null })} />
           </label>`}
-      <label>
+      ${!agent.startsWith("local") && html`<label>
         ${t`Ruta del programa`}
-        <input value=${draft[agent].program ?? ""} placeholder=${tools?.[agent].program ?? t`Se busca sola`} spellcheck="false"
+        <input value=${draft[agent].program ?? ""} placeholder=${tools?.[agent]?.program ?? t`Se busca sola`} spellcheck="false"
           onInput=${(e) => setAgent(agent, { program: e.target.value.trim() || null })} />
-      </label>
+      </label>`}
     </fieldset>
   `;
   return html`
@@ -177,15 +187,16 @@ export function Settings({ settings, tools, models, about, onSave, onClose, appe
         <${Appearance} value=${visual} change=${setVisual} />
         <fieldset>
           <legend>${t`Tus IA`}</legend>
-          <p>${t`Marca las que tengas. Cada una trabaja con tu cuenta y gasta del uso de tu plan.`}</p>
+          <p>${t`Las seis primeras usan tu cuenta. Para trabajar en tu PC, activa una IA local o añade otra.`}</p>
           <div class="chips">
-            ${AGENTS.map(
+            ${available.map(
               (agent) => html`<label class=${agent}>
                 <input type="checkbox" checked=${team.includes(agent)} disabled=${team.length === 1 && team[0] === agent} onChange=${() => toggle(agent)} />
                 <span>${NAME[agent]}</span>
               </label>`,
             )}
           </div>
+          <button type="button" class="link add-local" onClick=${addLocal}>${t`+ Añadir IA local`}</button>
         </fieldset>
         <div class="pair">${team.map(agentFields)}</div>
         ${team.length > 1 &&
@@ -225,6 +236,40 @@ export function Settings({ settings, tools, models, about, onSave, onClose, appe
       </form>
     <//>
   `;
+}
+
+function Worker({ chosen, change }) {
+  const [server, setServer] = useState(["http://127.0.0.1:11434", "http://127.0.0.1:1234"].includes(chosen.endpoint) ? "" : chosen.endpoint ?? "");
+  const [attempt, refresh] = useState(0);
+  const [found, setFound] = useState(null);
+  useEffect(() => {
+    let active = true;
+    setFound(null);
+    const timer = setTimeout(async () => {
+      const models = await api.localModels(server || null).catch(() => []);
+      if (active) setFound(models);
+    }, server ? 400 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [server, attempt]);
+  const options = [...(found ?? [])];
+  const selected = chosen.endpoint && { url: chosen.endpoint, model: chosen.model };
+  const id = (item) => JSON.stringify([item.url, item.model]);
+  if (selected && !options.some((item) => id(item) === id(selected))) options.unshift(selected);
+  return html`<p>${t`Abre Ollama o LM Studio. Puede editar su copia. Cada comando necesita tu autorización.`}</p>
+    <label>${t`Servidor opcional`}
+      <input placeholder=${t`Automático · Ollama y LM Studio`} value=${server}
+        onInput=${(e) => { setServer(e.target.value.trim()); change({ endpoint: null, model: null }); }} />
+    </label>
+    <label>${t`Modelo local`}
+      <select required value=${selected ? id(selected) : ""} onChange=${(e) => {
+        const item = options.find((one) => id(one) === e.target.value);
+        change({ endpoint: item?.url ?? null, model: item?.model ?? null });
+      }}>
+        <option value="">${!found ? t`Buscando…` : found.length ? t`Elige un modelo` : t`Sin modelos disponibles`}</option>
+        ${options.map((item) => html`<option value=${id(item)}>${item.model} · ${item.url}</option>`)}
+      </select>
+    </label>
+    <button type="button" class="link" onClick=${() => refresh(attempt + 1)}>${t`Volver a buscar`}</button>`;
 }
 
 /** Quién dice si merece la pena repartir: quien reparte o, sin gastar uso, una IA de casa. */
